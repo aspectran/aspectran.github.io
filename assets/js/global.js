@@ -69,7 +69,7 @@ $(function () {
     if (langCode) {
       setPreferredLangCodeToLocalStorage(langCode);
     }
-    location.href = $(this).attr("href");
+    window.location.href = $(this).attr("href");
   });
 
   /* google search */

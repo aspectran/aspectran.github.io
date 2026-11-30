@@ -4,7 +4,7 @@
     {% include _lang-detect.js %}
     const langCode = getPreferredLangCode();
     if (langCode) {
-      location.href = "/" + langCode + "{% if include.permalink %}{{ include.permalink }}{% else %}/{% endif %}";
+      window.location.href = "/" + langCode + "{% if include.permalink %}{{ include.permalink }}{% else %}/{% endif %}";
     }
   })();
 </script>
