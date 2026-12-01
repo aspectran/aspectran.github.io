@@ -11,11 +11,12 @@ Console의 환경 구성 파일은 크게 노드 및 클러스터 제어 설정(
 
 ### 주요 구성 파일 위치 (`/config/console/`)
 
-*   **`console-rules.xml`**: 노드 관리 규칙(`node-rules.xml`) 및 AppMon 모니터링 규칙(`appmon-rules.xml`)을 통합 포함하며, Console 전용 환경 프로퍼티를 구성하는 최상위 Aspectran XML 정의 파일
+*   **`console-rules.xml`**: 노드 관리 규칙(`node-rules.xml`), AppMon 모니터링 규칙(`appmon-rules.xml`), 알림 및 Web Push 규칙(`notification-rules.xml`)을 통합 포함하며, Console 전용 환경 프로퍼티를 구성하는 최상위 Aspectran XML 정의 파일
 *   **`node-config.apon`**: 클러스터 식별자, 통신 모드(`direct` / `gateway`), 암호화 보안 키, 핑 주기를 정의하는 노드 관리자 핵심 설정 파일
 *   **`node-rules.xml`**: `NodeConfigResolver`, `NodeManagerFactoryBean`, `RemoteNodeManager`, `RemoteCommandManager`, `RemoteSchedulerManager` 등의 핵심 컴포넌트를 등록하는 Aspectran XML 정의 파일
 *   **`appmon-config.apon`**: Console에 내장 탑재된 AppMon 모니터링 엔진의 데이터 수집기(`app`), 이벤트, 메트릭, 로그 및 집계 주기 설정 파일
 *   **`appmon-rules.xml`**: AppMon 모니터링 수집 엔진 및 DB 영속성 스케줄러를 초기화하는 Aspectran XML 정의 파일
+*   **`notification-rules.xml`**: 실시간 인앱 알림, W3C 표준 Web Push 매니저(`WebPushManager`), 모니터링 경보 평가기(`MonitoringAlertEvaluator`) 및 비동기 디스패치 서비스를 등록하는 Aspectran XML 정의 파일
 *   **`aspectow-console.db-*.properties`**: Console 데이터베이스(H2, MariaDB, MySQL, Oracle, Supabase 지원) 접속 정보 프로퍼티 파일
 *   **`redis-*.properties`**: Gateway 클러스터 모드 구동 시 Pub/Sub 메시지 브릿지로 활용되는 Redis 연결 풀 설정 파일
 
@@ -232,7 +233,7 @@ Console 및 워커 노드는 `RedisConnectionPoolConfig`를 통해 이 URI를 �
 
 ## 6. Console 데이터베이스 접속 및 프로필 설정 (`aspectow-console.db-*.properties`)
 
-Aspectow Console은 관리자 계정, RBAC 권한, Vault 보안 토큰, Remember-Me 자동 로그인 영속 토큰(`asc_persistent_login`), 클러스터 감사 이력(Audit Trail), 빌드 및 배포 실행 이력, 그리고 내장 AppMon의 5분/시간/일/월/년 사전 집계(Pre-aggregation) 통계를 데이터베이스에 보관합니다.
+Aspectow Console은 관리자 계정, RBAC 권한, Vault 보안 토큰, Remember-Me 자동 로그인 영속 토큰(`asc_persistent_login`), 클러스터 감사 이력(Audit Trail), 빌드 및 배포 실행 이력, 내장 AppMon의 5분/시간/일/월/년 사전 집계(Pre-aggregation) 통계, 그리고 사용자별 알림 수신 설정(`asc_user_notification_setting`), 단말기 푸시 구독(`asc_push_subscription`), 인앱 알림 이력(`asc_notification_history`), 클러스터 전역 VAPID 키 쌍(`asc_vapid_key`)을 데이터베이스에 보관합니다.
 
 ### 6.1. 클러스터 환경에서의 데이터베이스 아키텍처 원칙 (Shared Database Architecture)
 
@@ -297,7 +298,7 @@ Aspectow Console 환경에서는 모듈화된 규칙 구성을 위해 최상위 
 
 ### 7.1. 최상위 콘솔 통합 룰 (`console-rules.xml`)
 
-`console-rules.xml`은 Console 환경의 제어 룰들과 전역 환경 프로퍼티를 하나로 묶어 제공하는 대표 규칙 파일입니다. 노드 제어 규칙(`node-rules.xml`)과 AppMon 모니터링 규칙(`appmon-rules.xml`)을 하위로 어펜드(`<append>`)하여 포함하며, 콘솔 전역 환경 변수를 `<environment>` 블록을 통해 선언적으로 구성합니다.
+`console-rules.xml`은 Console 환경의 제어 룰들과 전역 환경 프로퍼티를 하나로 묶어 제공하는 대표 규칙 파일입니다. 노드 제어 규칙(`node-rules.xml`), AppMon 모니터링 규칙(`appmon-rules.xml`), 알림 및 Web Push 규칙(`notification-rules.xml`)을 하위로 어펜드(`<append>`)하여 포함하며, 콘솔 전역 환경 변수를 `<environment>` 블록을 통해 선언적으로 구성합니다.
 
 ```xml
 <?xml version="1.0" encoding="UTF-8"?>
@@ -321,6 +322,9 @@ Aspectow Console 환경에서는 모듈화된 규칙 구성을 위해 최상위 
     <!-- 내장 AppMon 모니터링 룰 포함 -->
     <append file="/config/console/appmon-rules.xml"/>
 
+    <!-- 실시간 알림 및 Web Push 룰 포함 -->
+    <append file="/config/console/notification-rules.xml"/>
+
 </aspectran>
 ```
 
@@ -343,7 +347,7 @@ Aspectow Console 환경에서는 모듈화된 규칙 구성을 위해 최상위 
     *   **설명**: 독립 포털이나 외부 대시보드가 존재하는 환경에서, 로그인 화면 하단에 표시되는 "Back to Main" 링크의 대상 URL을 지정합니다.
     *   **표현식 지원**: `%{system:aspectow.console.portalUrl}`과 같이 시스템 프로퍼티나 환경 변수 표현식을 사용하여 배포 환경별로 동적 주입할 수 있습니다. 설정값이 비어 있거나 누락된 경우 해당 링크는 UI 화면에 노출되지 않습니다.
 
-`aspectran-config.apon`에는 `/config/console/console-rules.xml` 하나만 명시하면 노드 관리와 AppMon 모니터링 컴포넌트, 그리고 콘솔 전역 환경 프로퍼티가 함께 일괄 로드됩니다.
+`aspectran-config.apon`에는 `/config/console/console-rules.xml` 하나만 명시하면 노드 관리, AppMon 모니터링 컴포넌트, 실시간 알림 시스템, 그리고 콘솔 전역 환경 프로퍼티가 함께 일괄 로드됩니다.
 
 ### 7.2. 노드 관리 및 제어 룰 (`node-rules.xml`)
 
@@ -432,3 +436,62 @@ Console에 내장 탑재된 AppMon 모니터링 엔진은 `appmon-rules.xml`을 
 #### 독립형 AppMon (Standalone AppMon) 구동 방식과의 차이점
 * **Aspectow Console 환경**: `console-rules.xml`을 사용하여 노드 제어 기능(`node-rules.xml`)과 AppMon 모니터링 기능(`appmon-rules.xml`)을 동시에 활성화합니다.
 * **Console 없는 독립형 AppMon 환경**: Console UI 컨텍스트 없이 순수 모니터링 수집 노드로 구동할 경우 `console-rules.xml` 없이 **`appmon-rules.xml`만 단독으로 지정하여 실행**함으로써 자원 소모를 최소화하고 가볍게 구동할 수 있습니다.
+
+### 7.4. 실시간 알림 및 Web Push 룰 (`notification-rules.xml`)
+
+`notification-rules.xml`은 콘솔 내 실시간 인앱 알림, W3C 표준 Web Push 통신, 다중 노드 클러스터 경보 평가기(`MonitoringAlertEvaluator`)의 라이프사이클 및 환경 속성을 선언적으로 관장하는 전용 규칙 파일입니다.
+
+노드 관리자의 아키텍처 패턴을 따라 알림 관련 핵심 빈들을 패키지 컴포넌트 자동 스캔(`@Component`)에 의존하지 않고, XML 규칙 파일에서 선언적으로 정의하여 엔터프라이즈 환경에서의 선별적 기능 추가/삭제를 완벽히 지원합니다.
+
+#### XML 규칙 파일 정의 예시 (`/config/console/notification-rules.xml`)
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE aspectran PUBLIC "-//ASPECTRAN//DTD Aspectran 9.0//EN"
+        "https://aspectran.com/dtd/aspectran-9.dtd">
+<aspectran>
+
+    <environment>
+        <!-- 알림 시스템 전체 활성화 여부 (헤더 🔔 버튼, 인앱 이력, 백그라운드 감시 전체) -->
+        <property name="aspectow.console.notification.enabled" valueType="boolean">true</property>
+        <!-- 외부 Web Push 발송 활성화 여부 (방화벽/폐쇄망 환경 시 false로 설정하여 FCM/APNs 통신 차단) -->
+        <property name="aspectow.console.notification.webPush.enabled" valueType="boolean">true</property>
+        <!-- VAPID JWT 토큰 연락처 Subject (RFC 8292 표준 mailto: 또는 https: URI) -->
+        <property name="aspectow.console.notification.webPush.subject">mailto:admin@aspectow.com</property>
+    </environment>
+
+    <!-- 외부 브라우저 Web Push 암호화 및 HTTP/2 발송 전담 매니저 -->
+    <bean id="webPushManager" class="com.aspectran.aspectow.console.notification.WebPushManager"/>
+
+    <!-- 인앱 알림 DB 이력 저장, 사용자 설정 관리 및 비동기 디스패치 통합 서비스 -->
+    <bean id="notificationService" class="com.aspectran.aspectow.console.notification.NotificationServiceImpl"/>
+
+    <!-- 시스템 모니터링 경보 평가기 (노드 상태 및 리소스 임계치 감시 스케줄러) -->
+    <bean id="monitoringAlertEvaluator" class="com.aspectran.aspectow.console.notification.alert.MonitoringAlertEvaluator"/>
+
+</aspectran>
+```
+
+#### 환경 프로퍼티 상세 명세
+
+*   **`aspectow.console.notification.enabled`** (`boolean`, 선택 사항):
+    *   **설명**: 상단 네비게이션 헤더의 알림 벨(🔔) 버튼, 알림 센터 모달, 인앱 알림 DB 이력 적재 및 백그라운드 리소스 감시 스케줄러를 포함한 알림 시스템 전체의 활성화 여부를 결정합니다.
+    *   **명시적 활성화 정책 (Safe by Default / Opt-in)**: 속성이 설정되지 않았을 때의 기본값(defaultValue)은 **`false`**로 안전하게 잠겨 있습니다. 속성에 `true`를 명시한 경우에만 알림 컴포넌트들이 활성화되어, 설정 파일 누락 시 예기치 않은 스레드 생성이나 네트워크 접근을 원천 차단합니다.
+    *   **화면 연동**: `false`이거나 규칙 파일이 제외된 경우, 서버사이드 Thymeleaf 템플릿(`default.html`) 단계에서 🔔 버튼과 `#notificationModal` 마크업 자체를 렌더링하지 않으며, 클라이언트 자바스크립트(`notification-client.js`)도 즉시 실행을 중단(Graceful exit)합니다.
+*   **`aspectow.console.notification.webPush.enabled`** (`boolean`, 선택 사항):
+    *   **설명**: 브라우저/OS 제조사 푸시 서버(Google FCM `fcm.googleapis.com`, Apple APNs `web.push.apple.com`, Mozilla Autopush 등)로의 비동기 HTTP/2 푸시 메시지 발송 기능 활성화 여부를 결정합니다. 기본값은 **`false`**입니다.
+    *   **선택적 비활성화 (Selective Web Push Disable)**: 이 속성을 `false`로 설정하면 외부 인터넷 푸시 전송 비동기 작업만 안전하게 건너뛰며(Skip), 내부망 환경에서의 인앱 알림(헤더 벨 뱃지, 미확인 카운트, 모달 알림 내역 DB 저장)은 100% 정상 작동합니다.
+*   **`aspectow.console.notification.webPush.subject`** (`string`, 선택 사항):
+    *   **설명**: RFC 8292 VAPID 표준 규격에 따라 푸시 서비스 사업자(FCM, APNs 등)에 웹 서버 관리자 연락처를 알리는 Subject URI입니다.
+    *   **형식**: `mailto:admin@example.com` 형태의 이메일 URI 또는 `https://example.com/contact` 형태의 HTTPS URL을 지정합니다.
+
+#### 엔터프라이즈 폐쇄망 대응 2단계 계층적 비활성화 모델
+
+보안 규정상 외부 인터넷(포트 443) 아웃바운드가 차단된 금융권, 공공기관 폐쇄망 환경에서는 `notification-rules.xml`의 빈 선언 및 환경 프로퍼티 조합을 통해 유연하게 운영 모드를 전환할 수 있습니다:
+
+| 운영 모드 | `webPushManager` | `notificationService` | `monitoringAlertEvaluator` | `webPush.enabled` | 동작 상세 명세 |
+| :--- | :---: | :---: | :---: | :---: | :--- |
+| **모든 기능 활성화 (기본)** | O | O | O | `true` | Web Push + 인앱 알림 + 실시간 모니터링 경보 전체 정상 작동 |
+| **인앱 알림 전용 (폐쇄망/방화벽)** | **제거** (또는 유지) | O | O | **`false`** | 외부 푸시 서버 전송만 Skip, 콘솔 화면 🔔 뱃지/모달 내역 및 리소스 경보는 정상 작동 |
+| **모니터링 경보만 제외** | O | O | **제거** | `true` | 주기적 CPU/메모리 감시 스레드 Off, 빌드/배포/스케줄러/보안 알림만 푸시로 수신 |
+| **알림 기능 전체 완전 비활성화** | **제거** | **제거** | **제거** | **`false`** | 알림 시스템 완전 Off. 헤더 🔔 버튼 미노출, 백그라운드 스레드 풀 생성 안 됨 |

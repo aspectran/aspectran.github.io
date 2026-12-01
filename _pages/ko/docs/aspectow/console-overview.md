@@ -43,12 +43,13 @@ Aspectow Console은 이러한 구조적 한계를 극복하기 위해 **노드 �
 
 ### 2.2. 공유 데이터베이스 기반 단일 상태 관리 (Shared Database Architecture)
 
-Aspectow Console이 다루는 모든 메타데이터(관리자 계정, RBAC 권한, Vault 암호화 자산, Remember-Me 토큰, 분산 빌드 로그, 보안 감사 이력 등)는 **클러스터 전체의 단일 상태(Cluster-wide State)**를 나타냅니다.
+Aspectow Console이 다루는 모든 메타데이터(관리자 계정, RBAC 권한, Vault 암호화 자산, Remember-Me 토큰, 분산 빌드 로그, 보안 감사 이력, 사용자별 알림 수신 설정 및 기기 푸시 구독 정보, 클러스터 전역 VAPID 키 쌍 등)는 **클러스터 전체의 단일 상태(Cluster-wide State)**를 나타냅니다.
 
 따라서 Aspectow Console은 클러스터 내 모든 노드가 단일한 "공유 데이터베이스(Shared Database)"를 바라보는 환경을 표준 아키텍처로 전제합니다:
 
-*   **분산 자율 영속화 (Decentralized Persistence)**: 각 노드는 원격 빌드 실행, 노드 상태 변경, 사용자 감사 로그를 중앙 관리자 경유 없이 자신의 로컬 트랜잭션을 통해 공유 DB에 직접 기록합니다.
+*   **분산 자율 영속화 (Decentralized Persistence)**: 각 노드는 원격 빌드 실행, 노드 상태 변경, 사용자 감사 로그, 실시간 경보 발생 시의 인앱 알림 이력 등을 중앙 관리자 경유 없이 자신의 로컬 트랜잭션을 통해 공유 DB에 직접 기록합니다.
 *   **단일 진실 공급원 (Single Source of Truth)**: 관리자가 로드밸런서를 통해 임의의 노드에 접속하거나 특정 노드가 재기동되더라도, 모든 화면과 REST/WebSocket 엔드포인트는 항상 공유 DB로부터 최신의 클러스터 상태와 이력을 일관되게 조회합니다.
+*   **무설정 클러스터 VAPID 키 동기화**: Web Push 표준 통신에 필요한 VAPID 암호화 키 쌍을 최초 기동 노드가 자동 생성하여 공유 DB(`asc_vapid_key`)에 영속화하므로, 모든 클러스터 노드가 별도의 키 복사나 수동 설정 없이 100% 동일한 키를 공유하여 인증 불일치(`401 Unauthorized`)를 원천 방지합니다.
 *   **다양한 RDBMS 지원**: H2, MariaDB, MySQL, Oracle, PostgreSQL을 공식 지원하며, 각 DB별 최적화된 DDL 스키마와 MyBatis 매퍼가 내장되어 있습니다.
 
 ### 2.3. 계층별 시스템 구조 (System Architecture Diagram)
@@ -75,6 +76,7 @@ graph TD
         SchedMgr["RemoteSchedulerManager (Distributed Jobs)"]
         AppMonEngine["AppMon Observability Engine (Traffic & Sessions)"]
         VaultMgr["Vault & System Encryption Manager"]
+        NotifMgr["Notification & WebPush Manager"]
         Diagnostics["Framework Diagnostics & Developer Tools"]
     end
 
@@ -92,16 +94,16 @@ graph TD
     WSClient --> AccessCtrl
     UserAuth --> RememberMe
     AccessCtrl --> Core
-
+    
     NodeMgr --> Cluster
     CmdMgr --> Cluster
     BuildMgr --> Cluster
     SchedMgr --> Cluster
-
+    
     DirectBridge -.-> DirectNodes["Worker Nodes (Direct TCP/HTTP)"]
     GatewayBridge --> RedisPool
     RedisPool -.-> GatewayNodes["Worker Nodes (Dynamic Autoscaling)"]
-
+    
     Core --> DB
     RememberMe --> DB
 ```
@@ -181,6 +183,26 @@ Console 내부에 1급 구성 요소로 탑재된 AppMon 엔진을 통해 고성
 *   **Asel Evaluator**: Aspectran 표현식 언어(Asel, Aspectran Expression Language) 구문을 런타임 컨텍스트에서 즉시 평가하고 테스트합니다.
 *   **Apon 변환기**: APON(Aspectran Parameter Object Notation) 데이터의 유효성 검증 및 JSON/XML 상호 변환을 지원합니다.
 
+### 3.8. 프로그레시브 웹 앱(PWA) 및 실시간 알림 시스템 (PWA & Web Push Notifications)
+
+브라우저 창을 닫아두어도 시스템 장애 및 운영 이벤트를 실시간으로 즉시 인지할 수 있는 W3C/IETF 표준 기반의 종합 관제 알림 인프라를 제공합니다.
+
+*   **독립 실행형 PWA 데스크톱/모바일 앱**: Chromium 브라우저 및 iOS(16.4+) Safari를 통해 주소창 없는 독립 창(Standalone Window) 데스크톱 앱으로 설치하여 작업 표시줄에 고정하거나 모바일 홈 화면에 추가하여 사용할 수 있습니다.
+*   **Zero-Dependency 경량 Web Push 자체 구현**: 무거운 외부 상용 라이브러리나 유료 SaaS 종속 없이, JDK 21 표준 암호화(EC secp256r1, ECDH, HKDF-SHA256, AES-GCM) 및 HTTP/2 `HttpClient`를 활용하여 RFC 8291 및 RFC 8292(VAPID) 표준을 순수 자체 구현했습니다.
+*   **5대 도메인 실시간 이벤트 커버리지**:
+    *   `MONITORING`: 클러스터 노드 오프라인(`CRITICAL`), 노드 복구(`RESOLVED`), CPU/메모리 임계치 초과(`WARN`/`CRITICAL`), 리소스 정상 복구(`RESOLVED`).
+    *   `SCHEDULER`: 분산 스케줄러 배치 잡 실행 실패/예외(`WARN`).
+    *   `BUILD`: 원격 빌드 및 배포 파이프라인 완료(`INFO`), 실패(`CRITICAL`).
+    *   `SECURITY`: 비밀번호 5회 연속 오류로 인한 계정 잠금(`USER_LOCKED`), 비인가 IP 접근 등 보안 침해 징후(`WARN`).
+    *   `COMMAND`: 원격 일괄 명령 실행 완료 통보(`INFO`/`WARN`).
+*   **알람 폭탄(Notification Storm) 방지 및 복구 알림**: 상태 머신(State Machine, NORMAL ➔ ALERTING ➔ NORMAL)을 통해 임계치 초과 시 최초 1회만 경보를 발송하고, 상태 지속 중에는 발송을 억제(Throttling)하며, 정상 범위 복귀 시 `[RESOLVED]` 정상 복구 알림을 1회 발송하여 운영자 피로도를 최소화합니다.
+*   **다중 노드 클러스터 안정화**:
+    *   **Redis 분산 락 중복 발송 차단**: 노드 오프라인 등 클러스터 멤버십 이벤트 수신 시 Redis 원자적 락(`lock:alert:cluster:node-left:{nodeId}`)을 통해 클러스터 전체에서 단 1개 노드만 알림을 디스패치합니다.
+    *   **무설정(Zero-config) VAPID 키 공유**: 최초 기동 노드가 타원곡선 키 쌍을 자동 생성하여 `asc_vapid_key` 테이블에 영속화하고 전 노드가 이를 공유하여 키 불일치(`401 Unauthorized`)를 원천 차단합니다.
+    *   **브라우저 자동 자가 치유(Auto Re-subscribe)**: 키 변경 감지 시 클라이언트가 기존 구독을 해제하고 새 키로 자동 재구독합니다.
+*   **선언적 2단계 계층적 비활성화 모델**: 외부 통신이 차단된 폐쇄망 환경을 위해 `notification-rules.xml`의 속성 제어로 인앱 알림(헤더 벨 뱃지, 모달 내역)만 유지하고 외부 푸시 전송만 Skip하거나, 알림 시스템 전체를 완전 비활성화할 수 있습니다.
+*   **순수 권한(Permissions) 기반 2단계 필터링**: 보안 게이트(Security Gate)를 통해 각 이벤트 카테고리별 필수 권한 보유자에게만 발송을 허용하여 민감 정보 유출을 원천 방어합니다.
+
 ## 4. 보안 거버넌스 및 접근 통제 체계
 
 Aspectow Console은 인프라 핵심 제어 권한을 다루는 특성에 맞춰 엔터프라이즈 환경에서 요구하는 최고 수준의 보안 방어선을 구축하고 있습니다.
@@ -195,6 +217,8 @@ Aspectow Console은 인프라 핵심 제어 권한을 다루는 특성에 맞춰
     *   `DEMO`: 시연 목적의 격리된 샌드박스 권한 (시스템 변경 행위 일체 차단).
 *   **세분화된 기능 권한 (Granular Permissions)**:
     `NODE_MANAGE`, `COMMAND_EXECUTE`, `BUILD_EXECUTE`, `BUILD_VIEW`, `MONITOR_VIEW`, `MONITOR_CONTROL`, `USER_MANAGE` 등의 단위 권한을 역할별로 유연하게 조합 및 커스텀 구성할 수 있습니다.
+*   **알림 수신 및 설정 권한 연동 (Notification Security Gate)**:
+    시스템 경보 및 알림 메시지에는 내부 인프라의 민감 정보(원격 명령, 빌드 실패 로그, 보안 감사 등)가 포함되므로, 100% 순수 권한(Permissions) 기반의 2단계 검증을 통해 권한 보유자에게만 알림을 디스패치합니다. 또한 알림 설정 모달 UI에서도 사용자가 보유한 권한에 매칭되는 임계치 및 이벤트 스위치만 동적으로 노출됩니다.
 
 ### 4.2. 계정 보호 및 세션 하이재킹 방어
 
@@ -272,4 +296,5 @@ Aspectow Console의 탄생으로 기존 `Aspectow AppMon`의 입지가 대체되
 
 *   화면별 상세 기능 안내: [Aspectow Console 주요 화면 및 기능 가이드](/ko/docs/aspectow/console/feature-guide/)
 *   설정 파일 작성 가이드: [Aspectow Console 구성 가이드](/ko/docs/aspectow/console/configuration-guide/)
+*   PWA 및 실시간 알림 가이드: [Aspectow Console PWA 앱 설치 및 알림(Web Push) 사용자 가이드](/ko/docs/aspectow/console/pwa-and-notification-guide/)
 *   보안 강화 및 운영 가이드: [Aspectow Console 운영 보안 아키텍처 및 보안 강화 가이드](/ko/docs/aspectow/console/security-architecture/)

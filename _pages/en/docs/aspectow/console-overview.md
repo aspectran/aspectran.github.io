@@ -4,56 +4,57 @@ subheadline: Aspectow Console
 mermaid: true
 ---
 
-Aspectow Console is a next-generation enterprise control platform that centrally integrates distributed node clusters, schedulers, real-time observability, build and deployment pipelines, security Vault, and runtime diagnostics across the Aspectran application server ecosystem.
+Aspectow Console is a next-generation enterprise operations platform designed to centrally manage and control distributed node clusters, schedulers, real-time observability, build and deployment pipelines, security vaults, and runtime diagnostic tools across the Aspectran-based application server ecosystem.
 
-## 1. Background and Core Vision of Aspectow Console
+## 1. Background & Core Vision
 
-### Challenges in Enterprise Distributed Environments
+### The Challenge of Distributed Enterprise Environments
 
-Modern enterprise web application environments have rapidly evolved from single monolithic servers into distributed architectures consisting of dozens or hundreds of microservices and node clusters. In such large-scale distributed topologies, simply monitoring heap memory and CPU utilization on isolated servers is insufficient to ensure business continuity.
+Modern enterprise web application environments have rapidly evolved from single monolithic servers into distributed architectures consisting of dozens or hundreds of microservices and node clusters. In these large-scale distributed setups, simply observing heap memory and CPU metrics on individual servers is insufficient to ensure business continuity.
 
-Operational engineering teams in production environments continuously face several interconnected challenges:
+Operational engineering teams in production environments continuously face several intertwined challenges:
 
-*   **Decoupling of Observability and Controllability**: Even when anomalies are detected on monitoring dashboards (APMs), resolving them requires context-switching overhead—opening terminal sessions (SSH), connecting directly to individual hosts, restarting processes, or inspecting local log files manually.
-*   **Uncontrollable Distributed Schedulers**: Lack of a centralized control plane to trace execution states, failure histories, and concurrency of batch scheduler jobs scattered across multiple nodes, or to safely pause and manually re-trigger specific jobs when incidents occur.
-*   **Scattered Security Credentials and Configuration Drift**: Sensitive assets such as database credentials, external integration API keys, and cryptographic master keys are often stored in plaintext across configuration files on disparate nodes, presenting compliance risks and operational bottlenecks.
-*   **Traceability of Distributed Build and Deployment**: Lack of systematic tracking for hotfix builds and deployment scripts executed across cluster nodes, including the exact Git commit hashes, exit codes, and raw console logs at the time of execution.
+*   **Disconnection Between Observability and Controllability**: Even when anomalies are detected on APM dashboards, operators must open separate SSH terminals and log into individual servers to restart processes or tail log files—incurring significant context-switching overhead.
+*   **Uncontrollable Distributed Schedulers**: A lack of central control points to track execution states, failure records, and concurrency for batch scheduling tasks spread across multiple nodes, making it difficult to safely pause or manually trigger specific jobs.
+*   **Configuration & Credential Drift**: Sensitive assets such as database credentials, external API keys, and master encryption keys are distributed in plaintext across node configuration files, complicating security audits and change management.
+*   **Uncoordinated Build and Deployment Histories**: Inability to systematically trace hotfix builds, deployment script execution logs, Git commit hashes, and build terminal outputs across cluster nodes.
 
 ### Unifying Observability and Controllability
 
-Aspectow Console was engineered specifically to bridge this fundamental gap in enterprise infrastructure management.
+Aspectow Console was engineered to bridge this operational gap.
 
-Historically, monitoring functionality was offered as a dedicated solution under `Aspectow AppMon`. However, true enterprise operational management must go beyond merely observing system state ("Observability"); it must seamlessly empower operators to intervene and enforce control ("Controllability") in real time.
+Previously, monitoring capabilities were delivered through a dedicated standalone solution known as `Aspectow AppMon`. However, true enterprise operations require more than merely viewing system metrics (Observability)—they demand the ability to immediately intervene and control system state (Controllability).
 
-Aspectow Console addresses this requirement by embedding the proven, high-throughput AppMon real-time monitoring engine as a first-class citizen, while synthesizing distributed node lifecycle control, a remote command center, build and deployment orchestration, a cryptographic Vault, runtime framework diagnostics, and fine-grained RBAC governance into a single cohesive web console interface.
+Aspectow Console completely embeds AppMon's proven, high-performance real-time observability engine as a first-class citizen, while integrating distributed node lifecycle control, remote command execution, build and deployment orchestration, encrypted system vaults, runtime framework diagnostics, and fine-grained RBAC governance into a single, cohesive web interface.
 
 ## 2. System Architecture & Core Design Principles
 
-Aspectow Console is built upon four fundamental architectural principles to achieve high availability and enterprise robustness without vendor lock-in.
+Aspectow Console adheres to four core design principles to deliver a vendor-neutral, highly available distributed architecture.
 
 ### 2.1. Self-Contained Every-Node Console Architecture
 
-Traditional legacy WAS solutions (such as WebLogic or WebSphere) mandated dedicated central administration servers (Admin Server / DMGR). This model introduced a catastrophic **Single Point of Failure (SPOF)**, where an admin server outage paralyzed cluster management entirely.
+Legacy WAS products (e.g., WebLogic, WebSphere) required dedicated, heavy administrative servers (Admin Server / DMGR). This model introduced a dangerous **Single Point of Failure (SPOF)**, where an admin server outage paralyzed cluster-wide management.
 
-Aspectow Console eliminates this structural flaw through its **Self-Contained Every-Node Console Architecture**:
+Aspectow Console overcomes this architectural limitation with a **self-contained node model**:
 
-*   **Single Codebase with Profile Control**: Every Aspectow server node inherently embeds the full console capabilities. Without maintaining separate admin packages, a node functions as a pure headless worker or a full-featured web management console simply by toggling execution profiles (`console.ui`).
-*   **SPOF-Free High Availability**: If any node goes down, administrators can immediately access the web interface of any remaining healthy node in the cluster to inspect and control the entire cluster state with zero loss of visibility.
-*   **Ultra-Low Latency In-Memory Bus**: Because the management console and server engine run harmoniously within the same JVM memory space, diagnostics and metric collection occur instantaneously without network round-trip overhead.
+*   **Single Codebase & Profile Control**: Every Aspectow server node inherently includes management console capabilities. Rather than maintaining separate console binaries, nodes operate either as headless worker nodes or full web console servers simply by toggling the `console.ui` execution profile.
+*   **High Availability Without SPOF**: If any single node goes down, administrators can connect to the web interface of any surviving node in the cluster to observe and control system state.
+*   **Ultra-Low-Latency Local Data Bus**: Because the management console and server engine run collaboratively within the same JVM memory space, diagnostics and metric collection incur zero remote network API overhead.
 
-### 2.2. Shared Database Architecture (Single Source of Truth)
+### 2.2. Shared Database Architecture
 
-All operational metadata managed by Aspectow Console (administrator accounts, RBAC permissions, Vault credentials, Remember-Me persistent tokens, distributed build histories, and security audit trails) represents **cluster-wide single state**.
+All metadata managed by Aspectow Console—administrator accounts, RBAC permissions, encrypted Vault assets, Remember-Me tokens, distributed build histories, security audit logs, user notification preferences, device push subscriptions, and cluster-wide VAPID keys—represents **cluster-wide state**.
 
-Accordingly, Aspectow Console establishes an environment where all nodes in the cluster connect to a single **"Shared Database"** as its standard architectural baseline:
+Consequently, Aspectow Console establishes a **Shared Database** architecture as its standard deployment pattern:
 
-*   **Decentralized Persistence**: Each node directly records remote build executions, lifecycle state transitions, and audit events into the shared database through its own local transactions without funneling traffic through a central bottleneck node.
-*   **Single Source of Truth**: Whether operators connect through a load balancer to arbitrary nodes or specific nodes restart, all UI views and REST/WebSocket endpoints consistently query the latest cluster state and historical data from the shared DB.
-*   **Broad RDBMS Support**: Natively supports H2, MariaDB, MySQL, Oracle, and PostgreSQL with pre-packaged, production-grade DDL schemas and MyBatis mappers.
+*   **Decentralized Persistence**: Each node records remote build runs, node state transitions, user audit trails, and real-time alert history directly to the shared database via local transactions without routing through a central coordinator.
+*   **Single Source of Truth**: Whether administrators connect through a load balancer to arbitrary nodes or individual instances restart, all web views and REST/WebSocket endpoints consistently read cluster state and history from the shared database.
+*   **Zero-Config Cluster VAPID Key Synchronization**: The first node to boot automatically generates an elliptic-curve VAPID key pair and persists it to the shared database (`asc_vapid_key`), ensuring all cluster nodes share the exact same key without manual file copies or environment variable injection, completely eliminating authentication mismatches (`401 Unauthorized`).
+*   **Broad RDBMS Support**: Offers native support for H2, MariaDB, MySQL, Oracle, and PostgreSQL, complete with pre-optimized DDL schemas and MyBatis mappers.
 
-### 2.3. System Architecture Layers
+### 2.3. System Architecture Diagram
 
-Aspectow Console features a modular five-layer architecture spanning from the frontend presentation tier down to distributed messaging and persistence backbones.
+Aspectow Console is organized into a modular 5-tier architecture spanning presentation, security, core engines, messaging, and shared persistence.
 
 ```mermaid
 graph TD
@@ -75,6 +76,7 @@ graph TD
         SchedMgr["RemoteSchedulerManager (Distributed Jobs)"]
         AppMonEngine["AppMon Observability Engine (Traffic & Sessions)"]
         VaultMgr["Vault & System Encryption Manager"]
+        NotifMgr["Notification & WebPush Manager"]
         Diagnostics["Framework Diagnostics & Developer Tools"]
     end
 
@@ -92,134 +94,156 @@ graph TD
     WSClient --> AccessCtrl
     UserAuth --> RememberMe
     AccessCtrl --> Core
-
+    
     NodeMgr --> Cluster
     CmdMgr --> Cluster
     BuildMgr --> Cluster
     SchedMgr --> Cluster
-
+    
     DirectBridge -.-> DirectNodes["Worker Nodes (Direct TCP/HTTP)"]
     GatewayBridge --> RedisPool
     RedisPool -.-> GatewayNodes["Worker Nodes (Dynamic Autoscaling)"]
-
+    
     Core --> DB
     RememberMe --> DB
 ```
 
 ### 2.4. Flexible Cluster Communication Modes (`direct` vs `gateway`)
 
-Console provides two distinct communication pipelines tailored to your network topology and scale:
+Supports two communication pipelines tailored to network topologies and infrastructure scale:
 
-*   **Direct Mode (`mode: direct`)**:
-    *   Console establishes direct HTTP and bidirectional WebSocket connections to each worker node's IP and port endpoint.
-    *   Requires no external broker installation (e.g., Redis), making it ideal for single-machine setups, on-premises static IP networks, and small server groups.
-*   **Gateway Mode (`mode: gateway`)**:
-    *   Leverages a Redis Pub/Sub message bus powered by asynchronous Lettuce connection pools as the messaging backbone.
-    *   Enables seamless remote control over outbound-only connections even when worker nodes reside behind corporate firewalls, private NAT subnets, or dynamic IPs.
-    *   Essential for cloud-native environments such as Kubernetes Pods or AWS Auto Scaling Groups where nodes join and terminate dynamically.
+*   **Direct Communication Mode (`mode: direct`)**:
+    *   The Console establishes direct HTTP and bidirectional WebSocket connections to worker nodes using their host IPs and ports.
+    *   Eliminates external message broker dependencies (Redis), making it the most cost-effective and straightforward choice for single-host setups, on-premises static IP networks, and small server clusters.
+*   **Gateway Communication Mode (`mode: gateway`)**:
+    *   Leverages a Redis Pub/Sub message bus backed by a high-performance Lettuce asynchronous connection pool.
+    *   Enables full remote management via outbound-only connections, even when worker nodes reside behind NAT gateways, firewalls, or dynamic IP allocations.
+    *   Essential for cloud-native environments like Kubernetes Pods or AWS Auto Scaling Groups where nodes dynamically scale up and down.
 
-## 3. In-Depth Architecture by Functional Domain
+## 3. Core Functional Domains & Deep Architecture
 
-Aspectow Console provides seven major operational domains to empower administrators with complete platform governance.
+Aspectow Console provides seven primary operational domains for comprehensive infrastructure control:
 
 ### 3.1. Cluster Node Lifecycle Management (Node Management)
 
-Centrally monitors and governs the operational health and resource metrics of all cluster nodes in real time.
+Provides centralized visibility and control over the real-time health and performance metrics of all participating cluster nodes.
 
-*   **Real-time Heartbeat Monitoring**: Collects periodic pulse packets (default: 50s) from nodes to detect active, lagging, or unresponsive states instantly.
-*   **Comprehensive Node Profiles**: Inspects node hostnames, operating systems, Java runtime versions, JVM heap memory (used/max), local ports, and network interfaces.
-*   **Fine-Grained Lifecycle Actions**:
-    *   Graceful Shutdown: Completes active in-flight transactions before terminating cleanly.
-    *   Hard Stop / Restart: Instantly halts and restarts processes during critical emergencies.
-    *   Pause / Resume: Blocks incoming traffic to specific nodes for zero-downtime maintenance.
-    *   Bulk Actions: Dispatches batch lifecycle commands across entire server groups or cluster-wide.
+*   **Real-Time Heartbeat Monitoring**: Collects periodic pulse packets (default: 50s) from nodes to detect active, lagging, or unreachable states.
+*   **Detailed Node Profiles**: Inspects hostnames, OS specifications, Java runtime versions, JVM heap memory (usage and maximum limits), local ports, and network interfaces.
+*   **Fine-Grained Lifecycle Control**:
+    *   Graceful Shutdown: Completes in-flight transactions safely before stopping.
+    *   Hard Stop / Restart: Immediately terminates and restarts processes during critical emergencies.
+    *   Pause / Resume: Halts incoming requests to specific nodes for zero-downtime maintenance.
+    *   Bulk Action: Controls nodes simultaneously across groups or the entire cluster.
 
 ### 3.2. Integrated Distributed Build & Deployment (Build & Deployment)
 
-Aspectow Console incorporates a built-in CI/CD orchestration engine capable of executing remote builds and deployments across cluster nodes.
+Aspectow Console embeds a native CI/CD orchestration engine capable of triggering builds and deployments directly on targeted cluster nodes.
 
-*   **Script-Based Remote Execution**: Triggers host-level deployment shell scripts (or local scripts) on target nodes remotely.
-*   **Real-time ANSI Console Streaming**: Streams standard output (StdOut) and standard error (StdErr) to the browser in real time via WebSockets with full ANSI color terminal rendering.
-*   **SHA-256 Integrity Verification**: Records build requester, Git branch, pre/post Git commit hashes, exit codes, execution duration, and SHA-256 integrity digests of console outputs into master (`asc_build_history`) and log (`asc_build_log`) tables for compliance auditability.
+*   **Script-Based Remote Execution**: Triggers deployment shell scripts deployed on node hosts or local scripts remotely.
+*   **Real-Time Build Console Streaming**: Streams standard output (StdOut) and error output (StdErr) to browser views via WebSocket as an interactive ANSI color terminal.
+*   **SHA-256 Digest Verification & Audit Trail**: Persists operator identity, Git branch, pre- and post-build commit hashes, exit codes, execution duration, and SHA-256 integrity digests of logs into master (`asc_build_history`) and detail (`asc_build_log`) tables.
 
 ### 3.3. Remote Command Center
 
-Executes shell and Aspectran CLI commands directly on target nodes without requiring SSH sessions.
+Executes shell and Aspectran CLI commands directly on targeted cluster nodes without requiring SSH credentials.
 
-*   **Bidirectional Streaming Bridges**: Streams command execution results to a terminal-styled web viewer in real time via `WebsocketCommandBridge` or Long-Polling bridges.
-*   **RCE Protection**: Execution privileges are strictly limited to `SUPER_ADMIN` and accounts with explicit `COMMAND_EXECUTE` permissions, with all commands and remote IPs logged to the audit trail in real time.
+*   **Bidirectional Streaming Bridge**: Broadcasts command output in real time using WebSocket (`WebsocketCommandBridge`) or Long-Polling terminal emulators.
+*   **RCE Security Safeguards**: Command execution is restricted strictly to `SUPER_ADMIN` and holders of `COMMAND_EXECUTE` permissions, with all command lines and client IPs logged to the security audit trail.
 
-### 3.4. Distributed Scheduler Management
+### 3.4. Distributed Scheduler Management (Scheduler Management)
 
-Centrally oversees distributed jobs running on Aspectran's embedded Quartz-based scheduler services.
+Centrally oversees distributed batch jobs running across Aspectran's Quartz-based scheduling services.
 
-*   **Real-time Job Telemetry**: Aggregates trigger types (Cron, Simple), next scheduled firing times, recent execution statuses (Running, Paused, Normal), and execution outcomes across nodes.
-*   **Manual Triggering & Control**: Empowers operators to manually trigger batch jobs immediately or issue Pause/Resume commands for maintenance.
+*   **Live Job Status Tracking**: Aggregates trigger types (Cron, Simple), next fire times, recent outcomes, and execution states (Running, Paused, Normal) across all nodes.
+*   **Manual Triggering & Control**: Dispatches manual trigger packets, emergency job pauses, and resumption commands directly to cluster nodes.
 
-### 3.5. AppMon Observability Engine
+### 3.5. AppMon Real-Time Observability Engine
 
-High-performance real-time application monitoring embedded natively into the Console:
+Integrated natively as a first-class citizen, AppMon delivers high-performance real-time telemetry.
 
-*   **Traffic Flow Analytics**: Visualizes transactions per second (TPS), latency distributions, and HTTP error rates (4xx, 5xx) in real time.
-*   **Active Session Telemetry & Geolocation**: Combines secure client IP resolution via `WebUtils` with `IPCountryResolver` to plot active sessions and client country codes (ISO 2-letter) on live dashboards.
-*   **Non-Intrusive Username Extraction**: Automatically extracts login usernames from complex session attributes using declarative expressions like `usernameAttribute: user.account.username` without code modifications.
-*   **System Metrics & Live Log Tailing**: Monitors JVM heap, garbage collection (GC), Undertow/Netty worker thread pools, and live streaming of application log files.
-*   **Hierarchical Pre-aggregation**: Pre-aggregates metrics into 5-minute, hourly, daily, monthly, and yearly intervals within the database, ensuring instantaneous dashboard queries across long historical windows.
+*   **Traffic Flow Analysis**: Visualizes transactions per second (TPS), latency trends, and HTTP error rates (4xx, 5xx) in real time.
+*   **Active Session Tracking & Geolocation**: Combines secure client IP extraction via `WebUtils` with `IPCountryResolver` to plot active sessions and originating countries (ISO 2-letter codes) on interactive maps.
+*   **Non-Intrusive Username Resolution**: Extracts authenticated usernames from HTTP sessions using simple configuration (`usernameAttribute: user.account.username`) without altering business code.
+*   **System Telemetry & Log Tailing**: Monitors JVM heap allocation, Garbage Collection (GC) pauses, Undertow/Netty worker thread pools, and live tails configured server log files.
+*   **Hierarchical Pre-Aggregation**: Pre-aggregates metrics into 5-minute, 1-hour, 1-day, 1-month, and 1-year summaries in the database, ensuring fast dashboard load times across long-term historical ranges.
 
-### 3.6. Cryptographic Vault & Security Asset Governance (System Vault)
+### 3.6. System Vault & Encrypted Asset Management
 
-Centrally manages and encrypts sensitive platform credentials and keys.
+Centrally and securely stores sensitive infrastructure credentials.
 
-*   **PBE-Backed Asset Vault**: Encrypts database credentials, API keys, and third-party secrets using Password-Based Encryption (PBE) algorithms before persisting into `asc_vault`.
-*   **Master Key Governance**: Access to encryption configurations and master keys is strictly restricted, with automatic server-side masking applied to sensitive values displayed on UI screens.
+*   **PBE-Encrypted Asset Vault**: Secures database passwords, external integration tokens, and secret keys using Password-Based Encryption (PBE) within the `asc_vault` table.
+*   **Master Key Governance**: Read access to master encryption keys is tightly governed, and sensitive credentials are automatically masked across all UI views.
 
-### 3.7. Framework Runtime Diagnostics
+### 3.7. Runtime Framework Diagnostics
 
-Provides developer- and operator-friendly runtime diagnostic tools to inspect framework internals without redeploying code.
+Provides developer- and operator-friendly utilities to inspect runtime framework internals without code redeployments.
 
-*   **Context Anatomy**: Visually inspects all registered Aspectran Beans, Translets, Aspects, and View Dispatchers along with their runtime metadata and dependency graphs.
-*   **Asel Evaluator**: Dynamically evaluates and tests Aspectran Expression Language (Asel) expressions within the live runtime context.
-*   **Apon Converter**: Validates and interconverts APON (Aspectran Parameter Object Notation), JSON, and XML structures interactively.
+*   **Context Anatomy**: Visually inspects all registered Aspectran beans, translets, aspects, view dispatchers, and dependency injection graphs.
+*   **Asel Evaluator**: Evaluates and tests Aspectran Expression Language (Asel) expressions dynamically against live runtime contexts.
+*   **Apon Converter**: Validates APON (Aspectran Parameter Object Notation) data structures and performs bidirectional conversions with JSON and XML.
 
-## 4. Security Governance & Access Control
+### 3.8. Progressive Web App (PWA) & Real-Time Web Push Notifications
 
-Aspectow Console enforces enterprise-grade security defenses aligned with its responsibility over mission-critical infrastructure control.
+Provides a comprehensive notification infrastructure based on W3C and IETF standards to alert operators to critical system events even when browser tabs are closed.
 
-### 4.1. Granular RBAC & Role Governance
+*   **Standalone PWA Desktop & Mobile Experience**: Installs as an independent standalone window application without browser omniboxes on Chromium browsers and iOS (16.4+) Safari, ready to be pinned to taskbars or mobile home screens.
+*   **Zero-Dependency Lightweight Web Push Implementation**: Pure native implementation of RFC 8291 and RFC 8292 (VAPID) protocols using JDK 21 standard cryptography (EC secp256r1, ECDH, HKDF-SHA256, AES-GCM) and HTTP/2 `HttpClient`, free from heavy external libraries or third-party paid SaaS dependencies.
+*   **5 Domain Event Coverage**:
+    *   `MONITORING`: Cluster node offline (`CRITICAL`), node recovery (`RESOLVED`), CPU/memory threshold breaches (`WARN`/`CRITICAL`), and resource normalization (`RESOLVED`).
+    *   `SCHEDULER`: Distributed scheduler batch job execution failures and exceptions (`WARN`).
+    *   `BUILD`: Remote build and deployment pipeline completion (`INFO`) or failure (`CRITICAL`).
+    *   `SECURITY`: Account lockouts triggered by 5 consecutive password failures (`USER_LOCKED`), unauthorized IP access, and security anomalies (`WARN`).
+    *   `COMMAND`: Remote batch command execution completions (`INFO`/`WARN`).
+*   **Notification Storm Throttling & Auto-Recovery Alerts**: Employs an internal state machine (NORMAL ➔ ALERTING ➔ NORMAL) to send exactly one alert upon threshold breach, throttles redundant notifications during prolonged incidents, and fires a single `[RESOLVED]` notification once metrics normalize, minimizing operator fatigue.
+*   **Cluster-Wide Reliability**:
+    *   **Redis Distributed Lock Deduplication**: Uses atomic Redis locks (`lock:alert:cluster:node-left:{nodeId}`) during cluster membership changes to guarantee that exactly one node dispatches the alert across the cluster.
+    *   **Zero-Configuration Cluster-Wide VAPID Key Synchronization**: The initial bootstrap node generates an elliptic-curve key pair and persists it to `asc_vapid_key`, sharing it across all nodes to eliminate `401 Unauthorized` mismatches.
+    *   **Automatic Browser Re-subscription on Key Rotation**: Detects key rotations on the client and automatically replaces outdated push subscriptions with new credentials.
+*   **Declarative Two-Tier Graceful Degradation for Air-Gapped Networks**: For strictly isolated corporate networks, configuration properties in `notification-rules.xml` allow disabling outbound Web Push while preserving internal in-app alerts (header bell badge, modal history), or disabling the notification subsystem entirely.
+*   **Permissions-Based Security Gate**: Evaluates user permissions at the database level so that sensitive infrastructure events are dispatched exclusively to authorized operators.
 
-*   **Built-in Role Model**:
-    *   `SUPER_ADMIN`: Unrestricted platform privileges (node lifecycle, commands, accounts, Vault, builds).
-    *   `ADMIN`: General operational management (monitoring, schedulers, build viewing/execution).
-    *   `BUILDER`: Dedicated build and deployment execution privileges.
-    *   `VIEWER`: Read-only access to monitoring dashboards, metrics, and logs.
-    *   `DEMO`: Isolated read-only sandbox mode (all modification and control operations blocked).
-*   **Fine-Grained Permissions**:
-    Supports granular permission bindings including `NODE_MANAGE`, `COMMAND_EXECUTE`, `BUILD_EXECUTE`, `BUILD_VIEW`, `MONITOR_VIEW`, `MONITOR_CONTROL`, and `USER_MANAGE`.
+## 4. Security Governance & Access Control Architecture
 
-### 4.2. Account Protection & Session Hardening
+Aspectow Console provides defense-in-depth protections designed for enterprise operations handling mission-critical server controls.
 
-*   **Account Lockout**: Automatically transitions an account to `LOCKED` state upon 5 consecutive failed login attempts.
-*   **Session Fixation Protection**: Invalidates existing sessions (`sessionAdapter.invalidate()`) upon login and issues a fresh session identifier.
-*   **Session IP Binding**: Binds the initial login IP to the session; any access attempt with a stolen session cookie from a different IP address triggers immediate session termination.
-*   **User-Level IP Whitelisting (`allowedIps`)**: Restricts individual accounts to specific static IPs or subnet wildcards (`192.168.1.*`, `10.0.*.*`).
+### 4.1. Granular RBAC Role and Permission Model
 
-### 4.3. Persistent Token-based Remember-Me Architecture
+*   **Predefined Role Hierarchy**:
+    *   `SUPER_ADMIN`: Unrestricted system authority (node control, remote commands, user accounts, Vault, CI/CD).
+    *   `ADMIN`: General operations (monitoring, scheduler control, build/deployment).
+    *   `BUILDER`: Build and deployment pipeline execution authority.
+    *   `VIEWER`: Read-only access to system health and audit logs.
+    *   `DEMO`: Sandboxed demonstration role (all state modifications strictly rejected).
+*   **Granular Function Permissions**:
+    Fine-grained permissions such as `NODE_MANAGE`, `COMMAND_EXECUTE`, `BUILD_EXECUTE`, `BUILD_VIEW`, `MONITOR_VIEW`, `MONITOR_CONTROL`, and `USER_MANAGE` can be combined into custom roles.
+*   **Notification Security Gate & Dynamic UI Filtering**:
+    Because alert payloads contain sensitive infrastructure data (command outputs, build logs, security audits), a 2-tier permission verification pipeline ensures dispatches reach authorized recipients only. Furthermore, the notification settings UI dynamically displays only the threshold sliders and event switches matching the user's assigned permissions.
 
-Provides secure login persistence across browser restarts via **Persistent Token Rotation and four-tier defenses**:
+### 4.2. Account Protection & Session Defense
 
-*   **Opt-In Declarative Control**: Disabled (`false`) by default in production; enabled declaratively via `aspectow.console.auth.rememberMe.enabled` or in `demo` profiles.
-*   **Human-Friendly Validity Periods (`DurationUtils`)**: Supports intuitive duration expressions via `aspectow.console.auth.rememberMe.tokenValiditySeconds` (e.g., `"30d"`, `"7d"`, `"24h"`, `"1800s"`).
-*   **Series & Token Rotation**: Backed by the `asc_persistent_login` table, every successful auto-login rotates the single-use token (`token`) while retaining the browser identifier (`series`).
-*   **Theft Detection & Global Invalidation**: Stolen tokens used concurrently trigger a **Token Theft Detected** alert, immediately purging all persistent tokens for that user and logging `REMEMBER_ME_THEFT_DETECTED` to the audit log.
-*   **IP and User-Agent Verification**: Enforces matching remote IP and `User-Agent` headers before restoring sessions.
+*   **Account Lockout**: 5 consecutive incorrect password attempts lock the account automatically.
+*   **Session Fixation Protection**: Invalidates existing sessions and issues new session IDs upon successful authentication.
+*   **Session IP Binding**: Binds client IP addresses to sessions, invalidating hijacked cookies immediately if accessed from different IP addresses.
+*   **Per-User Allowed IP Whitelisting (`allowedIps`)**: Restricts console access per account to specific IPs or subnet CIDRs/wildcards.
+
+### 4.3. Persistent Token-Based Remember-Me Architecture
+
+Features a **Persistent Token Rotation mechanism with 4-tier security defense** to keep users authenticated past session timeouts:
+
+*   **Declarative Opt-In Control**: Disabled by default in production; enabled explicitly via configuration (`aspectow.console.auth.rememberMe.enabled`) or the `demo` profile.
+*   **Flexible Validity Durations (`DurationUtils`)**: Supports human-readable validity strings such as `"30d"`, `"7d"`, or `"24h"`.
+*   **Series & Token Rotation**: Generates a single-use cryptographically random token upon each automated login, updating the database (`asc_persistent_login`) and rotating the browser cookie.
+*   **Theft Detection**: If an attacker attempts access using a stolen, outdated token, token mismatch is flagged, **purging all Remember-Me tokens for that user** and logging an audit event (`REMEMBER_ME_THEFT_DETECTED`).
+*   **IP & User-Agent Verification**: Rejects automated logins if the client IP or `User-Agent` deviates from the original issuance context.
 
 ### 4.4. Enterprise Security Audit Trail
 
-Records every high-risk action (user management, role modification, remote command execution, Vault inspection, and configuration updates) to `asc_audit_log` with **executor ID, action type, target resource, details, client IP, and timestamp** for complete compliance and forensic investigation.
+All high-risk operations—account creation/modification/deletion, role permission updates, remote command dispatches, Vault queries, and configuration updates—are logged to `asc_audit_log` with **operator ID, action type, target resource, details, client IP, and timestamps**.
 
 ## 5. Flexible Deployment Topologies
 
-Aspectow's unified starter architecture enables diverse infrastructure topologies purely through execution profile combinations.
+Aspectow's unified codebase architecture easily accommodates diverse infrastructure topologies via execution profiles.
 
 ```mermaid
 graph LR
@@ -252,24 +276,25 @@ graph LR
     AdminConsole --> SharedDB
 ```
 
-*   **Dedicated Management Console Node**: Deploys `aspectow-enterprise` into an internal management VPC with the `console.ui` profile enabled, accessible exclusively via corporate VPN or bastion hosts.
-*   **Headless Worker Nodes**: Deploys the same artifact to public business instances with `console.ui` omitted. Console web routes return `404 Not Found`, minimizing attack surface while running pure application and scheduler engines.
-*   **Small-Scale Integrated Node**: In resource-constrained environments, runs business services and the Console UI on a single instance, secured via IP whitelisting (`allowedIps`) and firewall port separation.
+*   **Dedicated Management Node**: Deploys the `aspectow-enterprise` package in an internal secure VPC with the `console.ui` profile enabled, creating a dedicated console accessible solely via corporate VPN.
+*   **Headless Worker Node**: Deploys without the `console.ui` profile on customer-facing nodes, blocking console UI endpoints while running core application and scheduler engines with minimal attack surface.
+*   **Small-Scale All-in-One Integrated Node**: Runs business logic and the console on a single node in resource-constrained environments, secured with IP whitelists (`allowedIps`) and firewall port separation.
 
-## 6. Relationship with Standalone AppMon & Coexistence Strategy
+## 6. Relationship with Standalone AppMon
 
-The introduction of Aspectow Console does not deprecate standalone `Aspectow AppMon`. Both tools serve distinct operational scopes:
+The introduction of Aspectow Console does not deprecate standalone `Aspectow AppMon`. Organizations can choose the best operational model for their needs:
 
-| Criteria | Aspectow AppMon (Standalone) | Aspectow Console (Integrated) |
+| Dimension | Aspectow AppMon (Standalone) | Aspectow Console (Integrated) |
 | :--- | :--- | :--- |
-| **Core Purpose** | Lightweight Application Performance Monitoring (APM) | Enterprise Governance, Node Control, CI/CD, & Monitoring |
-| **Key Capabilities** | Traffic flows, session telemetry, system metrics, log tailing | Complete AppMon suite + Node lifecycle + Build/Deploy + Schedulers + Vault + RBAC |
-| **Recommended Scenario** | Pure application monitoring without infrastructure control needs | Multi-node cluster orchestration requiring centralized remote control |
-| **Deployment Model** | Standalone lightweight WAR/JAR or daemon | Embedded WAS module or dedicated management server |
-| **Interoperability** | Exposes metrics via standalone endpoints | Centrally embeds external standalone AppMon endpoints into console views |
+| **Core Purpose** | Pure lightweight application monitoring (APM) | Enterprise-wide node control, CI/CD, governance, and centralized operations |
+| **Key Features** | Traffic flow, session tracking, system metrics, log tailing | Full AppMon features + Node Control + Build/Deploy + Scheduler + Vault + RBAC |
+| **Target Setup** | Observing single apps without server control permissions | Centrally managing multi-node clusters requiring remote operations |
+| **Packaging** | Lightweight WAR/JAR or standalone daemon | WAS-embedded module or dedicated management server |
+| **Interoperability** | Provides metric streams via dedicated endpoints | Embeds external standalone AppMon endpoints directly into console views |
 
-For further technical details, explore the accompanying documentation guides:
+For further architectural and operational details, refer to:
 
-*   Screen Functionality: [Aspectow Console Feature & Screen Guide](/en/docs/aspectow/console/feature-guide/)
+*   Detailed Feature Guide: [Aspectow Console Feature Guide](/en/docs/aspectow/console/feature-guide/)
 *   Configuration Reference: [Aspectow Console Configuration Guide](/en/docs/aspectow/console/configuration-guide/)
-*   Security Hardening: [Aspectow Console Operational Security Architecture & Hardening Guide](/en/docs/aspectow/console/security-architecture/)
+*   PWA & Notification Guide: [Aspectow Console PWA Installation & Web Push Notification User Guide](/en/docs/aspectow/console/pwa-and-notification-guide/)
+*   Security Architecture Guide: [Aspectow Console Operational Security Architecture & Hardening Guide](/en/docs/aspectow/console/security-architecture/)

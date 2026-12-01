@@ -3,30 +3,31 @@ title: Aspectow Console Configuration Guide
 subheadline: Aspectow Console
 ---
 
-## 1. Overview & Configuration File System
+## 1. Overview and Configuration Structure
 
-Aspectow Console provides flexible environment configurations leveraging declarative APON (Aspectran Parameter Object Notation) configuration files and Aspectran XML rule files based on the Aspectran framework.
+Aspectow Console is configured flexibly using declarative APON (Aspectran Parameter Object Notation) configuration files and Aspectran XML rule files based on the Aspectran framework.
 
-Console configuration files are divided into node and cluster control settings (`node-config.apon`), database connection properties (`aspectow-console.db-*.properties`), Redis clustering settings (`redis.properties`), embedded AppMon monitoring configurations (`appmon-config.apon`), and Aspectran Bean definition files (`node-rules.xml`, `db.xml`).
+The Console's configuration is modularized into node and cluster management (`node-config.apon`), database connection settings (`aspectow-console.db-*.properties`), Redis clustering parameters (`redis.properties`), embedded AppMon telemetry settings (`appmon-config.apon`), and Aspectran bean rule definitions (`node-rules.xml`, `db.xml`).
 
-### Major Configuration File Locations (`/config/console/`)
+### Key Configuration File Locations (`/config/console/`)
 
-*   **`console-rules.xml`**: Top-level Aspectran XML definition file encapsulating both node management rules (`node-rules.xml`) and AppMon monitoring rules (`appmon-rules.xml`).
-*   **`node-config.apon`**: Core Node Manager configuration defining cluster identifiers, communication modes (`direct` / `gateway`), encryption keys, and pulse intervals.
-*   **`node-rules.xml`**: Aspectran XML definition file registering core components such as `NodeConfigResolver`, `NodeManagerFactoryBean`, `RemoteNodeManager`, `RemoteCommandManager`, and `RemoteSchedulerManager`.
-*   **`appmon-config.apon`**: Configuration file defining target applications (`app`), events, metrics, logs, and aggregation intervals for the embedded AppMon monitoring engine.
-*   **`appmon-rules.xml`**: Aspectran XML definition file initializing the AppMon monitoring collection engine and DB persistence scheduler.
-*   **`aspectow-console.db-*.properties`**: Property files for Console database connections (supporting H2, MariaDB, MySQL, Oracle, and Supabase).
-*   **`redis-*.properties`**: Redis connection pool configuration used as a Pub/Sub message bridge when running in Gateway cluster mode.
+*   **`console-rules.xml`**: The top-level Aspectran XML rule file that aggregates node management rules (`node-rules.xml`), AppMon monitoring rules (`appmon-rules.xml`), notification/Web Push rules (`notification-rules.xml`), and console-wide environment properties.
+*   **`node-config.apon`**: The core node configuration file defining cluster IDs, communication modes (`direct` / `gateway`), cryptographic secrets, and heartbeat pulse intervals.
+*   **`node-rules.xml`**: The Aspectran XML rule file registering essential components including `NodeConfigResolver`, `NodeManagerFactoryBean`, `RemoteNodeManager`, `RemoteCommandManager`, and `RemoteSchedulerManager`.
+*   **`appmon-config.apon`**: The configuration file defining monitored applications (`app`), events, metrics, logs, and aggregation intervals for the embedded AppMon observability engine.
+*   **`appmon-rules.xml`**: The Aspectran XML rule file initializing the AppMon collector engine and database persistence schedulers.
+*   **`notification-rules.xml`**: The Aspectran XML rule file registering real-time in-app alerts, the W3C-standard `WebPushManager`, the `MonitoringAlertEvaluator`, and asynchronous dispatch services.
+*   **`aspectow-console.db-*.properties`**: Database connection property files supporting H2, MariaDB, MySQL, Oracle, and Supabase.
+*   **`redis-*.properties`**: Redis connection pool configuration files utilized as the Pub/Sub messaging bridge in Gateway cluster mode.
 
-## 2. Node & Cluster Configurations (`node-config.apon`)
+## 2. Node and Cluster Configuration (`node-config.apon`)
 
-`node-config.apon` is the core configuration file used by Node Manager (`NodeManager`) to form clusters and select communication modes.
+`node-config.apon` is the primary file used by `NodeManager` to define cluster membership and establish communication modes.
 
 ### APON Configuration Example
 
 ```apon
-# Global Cluster Settings
+# Cluster-wide settings
 cluster: {
     id: console-demo-cluster1
     mode: gateway  # Choose direct or gateway mode
@@ -43,14 +44,14 @@ cluster: {
     }
 }
 
-# Server Group Definition (Required for gateway mode)
+# Server group definitions (Required for gateway mode)
 group: {
     id: backend-api
     title: Backend API Service Group
     description: Dedicated server group for backend REST APIs.
 }
 
-# Static Node Declaration (Optional: Automatically registered in Autoscaling mode)
+# Static node declarations (Optional: dynamically auto-registered in Autoscaling mode)
 node: {
     id: node01
     group: backend-api
@@ -69,50 +70,50 @@ node: {
 }
 ```
 
-### Detailed Parameter Specifications
+### Parameter Reference
 
 #### `cluster` Section (Global Cluster Settings)
 
-*   **`id`** (`string`, required): Unique identifier for the cluster. Nodes sharing the same cluster ID are grouped together.
-*   **`mode`** (`string`, required): Specifies the cluster communication method.
-    *   `direct`: Direct HTTP/WebSocket communication between nodes or between Console and nodes.
-    *   `gateway`: Bridged packet communication via Redis Pub/Sub message bus, optimized for dynamic Autoscaling and private network infrastructure.
-*   **`secret`** (`object`, optional): Configures security password (`password`) and salt (`salt`) for authenticating and encrypting packets between nodes and Console.
-*   **`pulseInterval`** (`integer`, optional): Interval (in milliseconds; default: `50000`ms) for collecting and updating node heartbeat status.
-*   **`scheduler.releasedOnUnlock`** (`boolean`, optional): Configures whether nodes autonomously release scheduler job ownership upon releasing cluster locks.
-*   **`endpoint.mode`** (`string`, optional): Specifies endpoint collection mode (`auto`, `websocket`, `polling`).
+*   **`id`** (`string`, Required): Unique cluster identifier. Nodes sharing this ID form a unified cluster.
+*   **`mode`** (`string`, Required): Specifies the cluster communication pipeline.
+    *   `direct`: Nodes communicate directly with each other and the Console via HTTP/WebSocket.
+    *   `gateway`: Relays management packets through a Redis Pub/Sub message bus; ideal for dynamic autoscaling and private network topologies.
+*   **`secret`** (`object`, Optional): Shared password (`password`) and salt (`salt`) used to authenticate and encrypt inter-node and Console control packets.
+*   **`pulseInterval`** (`integer`, Optional): Heartbeat polling and pulse interval in milliseconds (default: `50000`ms).
+*   **`scheduler.releasedOnUnlock`** (`boolean`, Optional): Whether a node automatically yields ownership of scheduler jobs upon releasing cluster locks.
+*   **`endpoint.mode`** (`string`, Optional): Endpoint discovery and streaming mode (`auto`, `websocket`, `polling`).
 
-#### `group` Section (Server Group Definition)
+#### `group` Section (Server Group Definitions)
 
-Defines group details when running in `gateway` mode to render nodes in separate group tabs on the Console UI.
-*   **`id`**: Group identifier (e.g., `backend-api`, `frontend-web`)
-*   **`title`**: Group display title on Console UI tabs (e.g., `Backend API Service Group`)
-*   **`description`**: Detailed group description
+Defines logical server groups displayed as tabs on the Console UI in `gateway` mode.
+*   **`id`**: Unique group identifier (e.g., `backend-api`, `frontend-web`).
+*   **`title`**: Human-readable label displayed on the Console UI tab (e.g., `Backend API Service Group`).
+*   **`description`**: Detailed description of the group's role.
 
-#### `node` Section (Individual Node Definition)
+#### `node` Section (Individual Node Declarations)
 
-Declares statically managed nodes. In autonomous registration (Autoscaling) mode, nodes join the cluster dynamically without explicit static `node` declarations.
-*   **`id`**: Unique node identifier (e.g., `node01`)
-*   **`group`**: Group ID to which the node belongs
-*   **`title`**: Friendly node title displayed on Console UI node cards
+Declares statically managed nodes. In dynamic autoscaling environments, nodes self-register automatically without requiring static declarations.
+*   **`id`**: Unique identifier for the individual node (e.g., `node01`).
+*   **`group`**: ID of the group the node belongs to.
+*   **`title`**: Descriptive title displayed on the node's UI card.
 
-## 3. Embedded AppMon Collection Settings (`appmon-config.apon`)
+## 3. Embedded AppMon Telemetry Configuration (`appmon-config.apon`)
 
-Aspectow Console embeds the AppMon monitoring engine as a first-class integrated component. Target applications (`app`), events, metrics, logs, and aggregation intervals are centrally managed inside `/config/console/appmon-config.apon`.
+Aspectow Console embeds the AppMon monitoring engine as a first-class citizen. Application targets (`app`), events, metrics, logs, and pre-aggregation intervals are configured in `/config/console/appmon-config.apon`.
 
 ### APON Configuration Example (`appmon-config.apon`)
 
 ```apon
-# DB persistence interval (in minutes, e.g., 1 minute)
+# Database counter persistence interval in minutes (e.g., 1 minute)
 counterPersistInterval: 1
 
-# Long-Polling configuration for non-WebSocket environments
+# Long-Polling configuration (for environments lacking WebSocket support)
 pollingConfig: {
     pollingInterval: 3000
     sessionTimeout: 30000
 }
 
-# Target application definition
+# Monitored application definition
 app: {
     id: jpetstore
     title: JPetStore Webapp
@@ -127,31 +128,31 @@ app: {
         id: session
         target: tow.server/jpetstore
         parameters: {
-            # Extract username non-intrusively from session object via property expression
+            # Extract authenticated username from HTTP session without code changes
             usernameAttribute: user.account.username
         }
     }
     metric: {
         id: heap
         title: Heap Usage
-        description: Monitors JVM Heap memory usage.
+        description: Monitors JVM Heap memory consumption.
         reader: com.aspectran.aspectow.appmon.engine.exporter.metric.jvm.HeapMemoryUsageReader
         sampleInterval: 500
     }
-    # For Undertow Server
+    # When running on Undertow
     metric: {
         id: undertow-tp
         title: Undertow Thread Pool
-        description: Monitors Undertow worker thread pool resources.
+        description: Monitors the Undertow worker thread pool.
         reader: com.aspectran.aspectow.appmon.engine.exporter.metric.undertow.UndertowThreadPoolMetricsReader
         target: tow.server
         sampleInterval: 500
     }
-    # For Netty Server
+    # When running on Netty
     # metric: {
     #     id: netty-tp
     #     title: Netty Thread Pool
-    #     description: Monitors Netty worker thread pool and concurrent request processing.
+    #     description: Monitors the Netty worker thread pool and concurrent requests.
     #     reader: com.aspectran.aspectow.appmon.engine.exporter.metric.netty.NettyThreadPoolMetricsReader
     #     target: netty.server
     #     sampleInterval: 500
@@ -165,105 +166,105 @@ app: {
 }
 ```
 
-### Parameter Specifications
+### Parameter Reference
 
-*   **`counterPersistInterval`**: Interval in minutes for saving aggregated event counter metrics to the Console DB (default: `5` minutes; setting `0` disables persistence).
-*   **`pollingConfig`**: Configures Long-Polling client connection behavior (`pollingInterval`, `sessionTimeout`).
-*   **`app`**: Defines individual application monitoring units.
+*   **`counterPersistInterval`**: Interval (in minutes) at which event counters are aggregated and flushed to the Console database (default: `5`). Set to `0` to disable database persistence.
+*   **`pollingConfig`**: Configures Long-Polling behavior for fallback clients (`pollingInterval`, `sessionTimeout`).
+*   **`app`**: Monitored application scope.
     *   **`event`**:
         *   `id`: Event type (`activity`, `session`).
-        *   `target`: Target context name or server context path (`tow.server/<contextName>` or `netty.server/<contextName>`).
+        *   `target`: Target context identifier or server context path (`tow.server/<contextName>` or `netty.server/<contextName>`).
         *   `parameters`:
-            *   For `activity`: Pointcut `+`/`-` path filters.
-            *   For `session`: `usernameAttribute` (declarative property path, e.g., `user.account.username`), `userResolver` (custom `SessionUserResolver` class or Bean ID).
-    *   **`metric`**: `reader` (fully qualified class name of `MetricReader` implementation), `parameters` (additional arguments).
-    *   **`log`**: `file` (target log file path for tailing), `lastLines` (initial line count loaded upon UI access).
+            *   For `activity`: Pointcut path inclusion (`+`) and exclusion (`-`) filters.
+            *   For `session`: `usernameAttribute` (property path, e.g., `user.account.username`), `userResolver` (custom `SessionUserResolver` class or bean ID).
+    *   **`metric`**: `reader` (fully qualified class name implementing `MetricReader`), `parameters` (custom properties).
+    *   **`log`**: `file` (absolute path of the target log file to tail), `lastLines` (initial lines loaded upon UI connection).
 
-### 3.1. Session User Tracking & Geolocation Setup
+### 3.1. Session Tracking and Geolocation (Country Code) Resolution
 
-AppMon provides built-in, always-on user tracking for session events:
+AppMon provides built-in tracking for user session events:
 
-*   **Automatic IP Extraction**: Automatically captures client remote addresses upon session creation using Aspectran's `WebUtils` without requiring WAS-specific dependencies.
-*   **Country Code Resolution (`IPCountryResolver`)**: To display country codes on the Console active session dashboard, register an `IPCountryResolver` Bean (e.g., KISA WHOIS OpenAPI or MaxMind GeoIP client) in `appmon-rules.xml`:
+*   **Automatic Remote IP Extraction**: Uses Aspectran's `WebUtils` to resolve accurate client IP addresses safely without coupling to specific WAS vendor APIs.
+*   **Country Code Resolution (`IPCountryResolver`)**: To display 2-letter ISO country codes on the Active Sessions dashboard, register an `IPCountryResolver` bean in `appmon-rules.xml`:
     ```xml
     <bean id="ipCountryResolver" class="com.aspectran.aspectow.demo.root.common.WhoisIPCountryResolver"/>
     ```
-*   **Non-intrusive Username Resolution**: By setting `usernameAttribute` in `appmon-config.apon`, usernames are automatically extracted from nested session objects (e.g., `user.account.username`) without modifying the application's login management code.
+*   **Non-Intrusive Username Extraction**: Configuring `usernameAttribute: user.account.username` in `appmon-config.apon` enables extracting usernames from complex session attributes without modifying business logic.
 
-## 4. Cluster Communication Mode Selection Guide (Direct vs Gateway)
+## 4. Selecting a Cluster Communication Mode (Direct vs Gateway)
 
-Aspectow Console provides two cluster communication architectures to suit your network infrastructure environment and cluster scale.
+Aspectow Console supports two distinct communication architectures tailored to infrastructure scale and network topology:
 
 ### Direct Communication Mode (`mode: direct`)
 
-Console server directly establishes HTTP and WebSocket connections to each worker node's IP address and port endpoint.
+The Console server connects directly to the IP addresses and port endpoints of worker nodes via HTTP and WebSocket.
 
-*   **Key Features & Advantages**: Eliminates external message brokers like Redis for fast, lightweight single or small-scale cluster deployments.
-*   **Recommended Environment**: Static IP environments, single data center internal networks, small-scale server clusters.
+*   **Characteristics & Benefits**: Eliminates dependencies on external message brokers (Redis), enabling rapid, lightweight setups for single instances and small clusters.
+*   **Recommended For**: Static IP environments, private single-datacenter intranets, and small-scale server pools.
 
 ### Gateway Communication Mode (`mode: gateway`)
 
-Console and worker nodes exchange management packets via Redis Pub/Sub message bus safely.
+The Console and worker nodes exchange control packets through Redis Pub/Sub channels.
 
-*   **Key Features & Advantages**: Resolves connection issues even when worker nodes are behind firewalls or use private IPs, autonomously maintaining cluster state during cloud Autoscaling events.
-*   **Recommended Environment**: Kubernetes, AWS Auto Scaling Groups, multi-region distributed server clusters.
+*   **Characteristics & Benefits**: Bypasses network isolation issues when worker nodes reside behind NATs or private firewalls, and seamlessly handles dynamic node registration and departure during cloud autoscaling.
+*   **Recommended For**: Kubernetes clusters, AWS Auto Scaling Groups, and multi-region distributed deployments.
 
 ## 5. Redis Clustering Configuration (`redis.properties`)
 
-When selecting `gateway` communication mode, Redis connection details used as a message bridge are configured via a single concise property, **`aspectow.redis.uri`**, following standard Lettuce `RedisURI` format.
+When using `gateway` communication mode, Redis connection details are configured using a single standardized `RedisURI` string via **`aspectow.redis.uri`**.
 
 ### Configuration Examples (`redis-dev.properties` / `redis-prod.properties`)
 
 ```properties
-# Development environment example (redis-dev.properties)
+# Development environment (redis-dev.properties)
 aspectow.redis.uri=redis://127.0.0.1:6379/0
 
-# Production environment example (redis-prod.properties with authentication and DB index)
+# Production environment with authentication and database index (redis-prod.properties)
 aspectow.redis.uri=redis://:your-redis-password@10.0.0.3:6379/5
 ```
 
-### `aspectow.redis.uri` Format Guide
+### `aspectow.redis.uri` Syntax Guide
 
-*   **Standard Format**: `redis://{host}:{port}/{dbIndex}` (e.g., `redis://localhost:6379/0`)
+*   **Standard Syntax**: `redis://{host}:{port}/{dbIndex}` (e.g., `redis://localhost:6379/0`)
 *   **With Password Authentication**: `redis://:{password}@{host}:{port}/{dbIndex}` (e.g., `redis://:mySecretPassword@redis-server:6379/2`)
 *   **With Username and Password**: `redis://{username}:{password}@{host}:{port}/{dbIndex}`
 
-Console and worker nodes parse this URI via `RedisConnectionPoolConfig` to dynamically create Lettuce connection pools for high-performance Pub/Sub messaging.
+The Console and worker nodes parse this URI through `RedisConnectionPoolConfig`, initializing a Lettuce connection pool to drive the Pub/Sub messaging bus.
 
 ## 6. Console Database Connection & Profile Configuration (`aspectow-console.db-*.properties`)
 
-Aspectow Console stores administrator accounts, RBAC permissions, Vault security tokens, Remember-Me persistent login tokens (`asc_persistent_login`), cluster audit logs (Audit Trail), distributed build/deployment execution histories, and embedded AppMon pre-aggregated statistics (minute, hour, day, month, year) in the database.
+Aspectow Console persists administrator accounts, RBAC permissions, Vault credentials, Remember-Me persistent tokens (`asc_persistent_login`), security audit trails, build and deployment execution histories, AppMon telemetry summaries (5-minute, hourly, daily, monthly, yearly pre-aggregations), user notification preferences (`asc_user_notification_setting`), device push subscriptions (`asc_push_subscription`), in-app notification logs (`asc_notification_history`), and cluster-wide VAPID keys (`asc_vapid_key`).
 
-### 6.1. Database Architectural Principles in Cluster Environments (Shared Database Architecture)
+### 6.1. Database Architecture: Shared Database Standard
 
-All metadata managed by Aspectow Console (accounts, permissions, audit trails, distributed build logs, etc.) represents **cluster-wide single state**. Therefore, Aspectow Console establishes **an environment where all nodes in the cluster connect to a single "Shared Database" as its standard architecture baseline**.
+All metadata managed by Aspectow Console represents **cluster-wide state**. Therefore, Aspectow Console establishes a **Shared Database architecture as its standard pattern**:
 
-*   **Decentralized Persistence**: In a shared DB environment, each node directly records the lifecycle, console logs, and SHA-256 integrity verification hash of its executed build/deployment tasks into the shared DB using its own local transaction (`startAudit` / `completeAudit`).
-*   **Single Source of Truth**: Whether an administrator connects to an arbitrary node through a load balancer or a specific node restarts, all UI views and REST/WebSocket endpoints consistently query the latest cluster status and logs from the shared DB.
+*   **Decentralized Persistence**: Each node directly records its own build runs, exit codes, console outputs, and SHA-256 integrity digests directly into the shared database via local transactions (`startAudit` / `completeAudit`).
+*   **Single Source of Truth**: Whether operators access the console via a load balancer or individual nodes restart, all UI views and REST/WebSocket endpoints query consistent, up-to-date cluster state from the shared database.
 
-### 6.2. Default Profile & Embedded H2 Database Configuration
+### 6.2. Default Profile and Embedded H2 Configuration
 
-In the default configuration (`aspectran-config.apon`), the embedded `h2` profile is active by default, allowing instant development and demo execution without external RDBMS setups.
+The default configuration (`aspectran-config.apon`) activates the `h2` profile, enabling instant development and trial runs without installing external databases.
 
-#### Multi-Node H2 Shared Database Setup on a Single Machine (`AUTO_SERVER=TRUE`)
+#### Shared H2 Database in Multi-Node Single-Host Environments (`AUTO_SERVER=TRUE`)
 
-When running multiple Aspectran nodes concurrently on a single development machine, H2's **`AUTO_SERVER=TRUE`** mode allows all nodes to share the same H2 database file without requiring a standalone H2 Server daemon.
+When launching multiple Aspectran nodes on a single development machine, Aspectow supports H2's **`AUTO_SERVER=TRUE`** mode, allowing multiple instances to share a single H2 database file without running an independent H2 Server daemon.
 
-While standard embedded H2 file mode requires an exclusive single-JVM file lock, enabling `AUTO_SERVER=TRUE` allows the first running node to automatically open an internal TCP communication channel so subsequent nodes can connect concurrently and perform read/write operations on the same database file.
+While standard embedded H2 locks database files to a single JVM, `AUTO_SERVER=TRUE` instructs the first node to open an internal TCP server, allowing subsequent nodes to connect concurrently.
 
 ```properties
-# Example H2 shared database connection property
+# Shared H2 database connection example
 aspectow.console.config.db.h2.path_explicit=~/aspectow-console-demo;AUTO_SERVER=TRUE
 ```
 
-### 6.3. RDBMS Switching & Connection Property Setup
+### 6.3. Switching to Enterprise RDBMS
 
-To connect to external enterprise databases (MariaDB, MySQL, PostgreSQL, Oracle, Supabase) instead of `h2`, specify the corresponding DB profile (e.g., `mariadb`) and add the matching property file (**`aspectow-console.db-mariadb.properties`**) under the project's `/config/console/` directory.
+To connect to external enterprise databases (MariaDB, MySQL, PostgreSQL, Oracle, Supabase), activate the target DB profile (e.g., `mariadb`) and supply the corresponding property file (**`aspectow-console.db-mariadb.properties`**) in `/config/console/`.
 
-The `consoleDBProperties` Bean inside `db.xml` automatically resolves and loads the property file corresponding to the active profile.
+The `consoleDBProperties` bean in `db.xml` dynamically loads the appropriate properties based on the active profile.
 
 ```xml
-<!-- Example db.xml -->
+<!-- db.xml example -->
 <bean id="consoleDBProperties" class="com.aspectran.core.support.PropertiesFactoryBean">
     <properties profile="mariadb">
         <item name="locations" type="array">
@@ -274,7 +275,7 @@ The `consoleDBProperties` Bean inside `db.xml` automatically resolves and loads 
 </bean>
 ```
 
-#### MariaDB Connection Property Example (`/config/console/aspectow-console.db-mariadb.properties`)
+#### MariaDB Property File Example (`/config/console/aspectow-console.db-mariadb.properties`)
 
 ```properties
 aspectow-console.db-mariadb.url=jdbc:mariadb://127.0.0.1:3306/aspectow_console?characterEncoding=UTF-8
@@ -282,22 +283,22 @@ aspectow-console.db-mariadb.username=console_user
 aspectow-console.db-mariadb.password=ENC(EncryptedPasswordHere)
 ```
 
-#### Startup via System Property
+#### Passing System Properties at Startup
 
-Pass Java system properties at application startup to activate the target Console DB profile:
+Activate the Console DB profile via Java system properties:
 
 ```bash
-# Example running with MariaDB
+# MariaDB startup example
 -Daspectran.profiles.base.console=mariadb -Daspectow-console.db-mariadb.url=jdbc:mariadb://127.0.0.1:3306/aspectow_console -Daspectow-console.db-mariadb.username=console_user -Daspectow-console.db-mariadb.password=your-password
 ```
 
-## 7. Aspectran XML Rule & Bean Definitions (`console-rules.xml`, `node-rules.xml`, `appmon-rules.xml`)
+## 7. Aspectran XML Rules and Bean Definitions (`console-rules.xml`, `node-rules.xml`, `appmon-rules.xml`)
 
-In the Aspectow Console environment, Aspectran XML rule files are modularized around the top-level console rule file (`console-rules.xml`), encapsulating both node control rules (`node-rules.xml`) and AppMon monitoring rules (`appmon-rules.xml`).
+Aspectow Console encapsulates its modular rule architecture under a top-level orchestrator (`console-rules.xml`), cleanly housing node management rules (`node-rules.xml`) and AppMon observability rules (`appmon-rules.xml`).
 
-### 7.1. Top-level Console Master Rules (`console-rules.xml`)
+### 7.1. Top-Level Console Rule Orchestrator (`console-rules.xml`)
 
-`console-rules.xml` is the primary master rule file providing unified control rules and global environment properties for the Console environment. It encapsulates `node-rules.xml` and `appmon-rules.xml` via sub-appends (`<append>`) and declaratively configures global environment properties through an `<environment>` block.
+`console-rules.xml` binds all management rules and global environment properties together. It appends (`<append>`) `node-rules.xml`, `appmon-rules.xml`, and `notification-rules.xml`, configuring console-wide environment variables in its `<environment>` block.
 
 ```xml
 <?xml version="1.0" encoding="UTF-8"?>
@@ -307,47 +308,50 @@ In the Aspectow Console environment, Aspectran XML rule files are modularized ar
 
     <!-- Console Global Environment Properties -->
     <environment>
-        <!-- Enables or disables Remember-Me authentication (supports boolean or string, default: false) -->
+        <!-- Remember-Me automated login toggle (supports boolean or string, default: false) -->
         <property name="aspectow.console.auth.rememberMe.enabled" valueType="boolean">true</property>
-        <!-- Token validity period (supports integer seconds or duration expressions like "30d", "7d", "24h", default: 30 days) -->
+        <!-- Remember-Me token validity duration (integer seconds or duration string like "30d", "7d", "24h", default: 30 days) -->
         <property name="aspectow.console.auth.rememberMe.tokenValiditySeconds">30d</property>
-        <!-- Target URL for the "Back to Main" link on the login view -->
+        <!-- Target URL for the portal return link on the login view -->
         <property name="aspectow.console.portalUrl">%{system:aspectow.console.portalUrl}</property>
     </environment>
 
-    <!-- Include Node Management & Control Rules -->
+    <!-- Node Management and Control Rules -->
     <append file="/config/console/node-rules.xml"/>
 
-    <!-- Include Embedded AppMon Monitoring Rules -->
+    <!-- Embedded AppMon Observability Rules -->
     <append file="/config/console/appmon-rules.xml"/>
+
+    <!-- Real-Time Notification & Web Push Rules -->
+    <append file="/config/console/notification-rules.xml"/>
 
 </aspectran>
 ```
 
-#### Detailed Specifications for Console Environment Properties
+#### Console Environment Properties Reference
 
-*   **`aspectow.console.auth.rememberMe.enabled`** (`boolean` or `string`, optional):
-    *   **Description**: Determines whether the persistent Remember-Me (stay signed in) authentication feature is enabled on the login screen.
-    *   **Type Support**: Can be specified either with explicit boolean typing via `<property ... valueType="boolean">true</property>` or as a standard string literal `<property ...>true</property>`.
+*   **`aspectow.console.auth.rememberMe.enabled`** (`boolean` or `string`, Optional):
+    *   **Description**: Governs whether the Remember-Me (Stay signed in) feature is enabled on the login screen.
+    *   **Type Support**: Specify either as typed boolean (`<property ... valueType="boolean">true</property>`) or string (`<property ...>true</property>`).
     *   **Default Behavior**:
-        *   When unconfigured (default): Automatically disabled (**`false`**) in standard production environments for defense-in-depth security.
-        *   In environments where the `demo` profile is active, it automatically defaults to **`true`** for demonstration and testing convenience even if not explicitly defined.
-    *   **Security Characteristics**: When enabled, it activates database-backed Persistent Token Rotation, token theft detection, and strict IP/User-Agent binding mechanisms (`asc_persistent_login`) rather than insecure static cookie hashes.
-*   **`aspectow.console.auth.rememberMe.tokenValiditySeconds`** (`integer` or `string`, optional):
-    *   **Description**: Configures the validity duration for Remember-Me authentication tokens. Applied both as the `Max-Age` attribute on browser cookies and as the database expiration threshold. (The alias `aspectow.console.auth.rememberMe.tokenValidity` is also recognized.)
-    *   **Flexible Format Support (`DurationUtils`)**:
-        *   **Human-Friendly Duration Expressions**: Supports intuitive duration strings via Aspectran's `DurationUtils`, such as `"30d"` (30 days), `"7d"` (7 days), `"24h"` (24 hours), or `"1800s"` (1800 seconds).
-        *   **Integer Seconds**: Plain numeric values (`2592000`) or typed integers (`valueType="int"`) are automatically interpreted in seconds.
-    *   **Default Value**: Defaults to **`30d`** (30 days = `2,592,000` seconds) when unconfigured.
-*   **`aspectow.console.portalUrl`** (`string`, optional):
-    *   **Description**: In environments featuring an external dashboard or corporate portal, this property defines the target URL for the "Back to Main" link rendered at the bottom of the login page.
-    *   **Expression Support**: Supports system property and environment variable resolution expressions like `%{system:aspectow.console.portalUrl}`. If empty or absent, the return link is automatically omitted from the UI.
+        *   Unspecified (default): Automatically disabled (**`false`**) in standard production environments for security hygiene.
+        *   When the `demo` profile is active, it defaults to **`true`** for demonstration convenience.
+    *   **Security Mechanisms**: When enabled, uses database-backed Persistent Token Rotation (`asc_persistent_login`) with token theft detection and IP/User-Agent validation rather than vulnerable plain cookies.
+*   **`aspectow.console.auth.rememberMe.tokenValiditySeconds`** (`integer` or `string`, Optional):
+    *   **Description**: Sets Remember-Me token lifetime, controlling both browser cookie `Max-Age` and database expiration. (The alias `aspectow.console.auth.rememberMe.tokenValidity` is also recognized).
+    *   **Flexible Formatting (`DurationUtils`)**:
+        *   **Duration Strings**: Supports human-readable expressions via Aspectran's `DurationUtils`, such as `"30d"` (30 days), `"7d"` (7 days), `"24h"` (24 hours), or `"1800s"` (1800 seconds).
+        *   **Integer Seconds**: Plain numbers (`2592000`) or typed integers (`valueType="int"`) are parsed in seconds.
+    *   **Default**: Defaults to **`30d`** (30 days = `2,592,000` seconds).
+*   **`aspectow.console.portalUrl`** (`string`, Optional):
+    *   **Description**: Sets the destination URL for the "Back to Main" link displayed on the login page in portal-integrated architectures.
+    *   **Expression Support**: Supports dynamic injection via system properties (e.g., `%{system:aspectow.console.portalUrl}`). If unset, the link is hidden.
 
-By declaring only `/config/console/console-rules.xml` inside `aspectran-config.apon`, node management, AppMon monitoring components, and global console environment properties are loaded together seamlessly.
+Referencing `/config/console/console-rules.xml` in `aspectran-config.apon` loads node management, AppMon monitoring, notification engines, and global console properties in a single step.
 
-### 7.2. Node Management & Control Rules (`node-rules.xml`)
+### 7.2. Node Management Rules (`node-rules.xml`)
 
-Node managers and remote control managers are activated as Aspectran Beans via `node-rules.xml`.
+Node managers and remote command coordinators are registered as Aspectran beans in `node-rules.xml`:
 
 ```xml
 <?xml version="1.0" encoding="UTF-8"?>
@@ -355,7 +359,7 @@ Node managers and remote control managers are activated as Aspectran Beans via `
         "https://aspectran.com/dtd/aspectran-9.dtd">
 <aspectran>
 
-    <!-- APON Configuration File Loader based on Active Profile -->
+    <!-- Profile-driven APON Configuration Loader -->
     <bean class="com.aspectran.aspectow.node.config.NodeConfigResolver">
         <properties profile="!prod">
             <item name="configLocation">/config/console/node-config.apon</item>
@@ -390,23 +394,23 @@ Node managers and remote control managers are activated as Aspectran Beans via `
         </properties>
     </bean>
 
-    <!-- Remote Node Control Manager -->
+    <!-- Remote Node Manager -->
     <bean id="remoteNodeManager" class="com.aspectran.aspectow.node.management.nodes.RemoteNodeManager"/>
 
-    <!-- Remote Command Control Manager -->
+    <!-- Remote Command Manager -->
     <bean id="remoteCommandManager" class="com.aspectran.aspectow.node.management.commands.RemoteCommandManager"/>
 
-    <!-- Remote Scheduler Control Manager -->
+    <!-- Remote Scheduler Manager -->
     <bean id="remoteSchedulerManager" class="com.aspectran.aspectow.node.management.scheduler.RemoteSchedulerManager"/>
 
 </aspectran>
 ```
 
-This Bean configuration activates `RemoteNodeManager`, `RemoteCommandManager`, and `RemoteSchedulerManager`, seamlessly connecting web UI requests to the node message bus and asynchronous processing pipeline.
+This bean configuration registers `RemoteNodeManager`, `RemoteCommandManager`, and `RemoteSchedulerManager`, bridging UI actions to the node message bus and asynchronous execution pipelines.
 
-### 7.3. Embedded AppMon Monitoring Rules (`appmon-rules.xml`) & Standalone Execution
+### 7.3. Embedded AppMon Telemetry Rules (`appmon-rules.xml`) and Standalone Operation
 
-The embedded AppMon monitoring engine inside Console dynamically loads target APON collection configuration paths via `appmon-rules.xml` according to active execution profiles (`!prod`/`prod`).
+The embedded AppMon engine dynamically resolves its telemetry configuration based on active execution profiles (`!prod`/`prod`) in `appmon-rules.xml`:
 
 ```xml
 <?xml version="1.0" encoding="UTF-8"?>
@@ -423,12 +427,71 @@ The embedded AppMon monitoring engine inside Console dynamically loads target AP
         </properties>
     </bean>
 
-    <!-- Geolocation country resolution bean (optional) -->
+    <!-- Country Code Resolver Bean (Optional) -->
     <bean id="ipCountryResolver" class="com.aspectran.aspectow.demo.root.common.WhoisIPCountryResolver"/>
 
 </aspectran>
 ```
 
-#### Comparison with Standalone AppMon Execution Mode
-* **Aspectow Console Environment**: Uses `console-rules.xml` to activate both node control features (`node-rules.xml`) and AppMon monitoring features (`appmon-rules.xml`).
-* **Standalone AppMon Environment (No Console UI)**: When running as a pure monitoring collection node without Console UI, execute **`appmon-rules.xml` standalone** without `console-rules.xml`, minimizing resource footprint and ensuring lightweight execution.
+#### Difference from Standalone AppMon Operation
+* **Aspectow Console Environments**: Uses `console-rules.xml` to activate both node control (`node-rules.xml`) and AppMon telemetry (`appmon-rules.xml`) simultaneously.
+* **Standalone AppMon Environments**: When operating as a dedicated telemetry collector without the Console UI, specifying **`appmon-rules.xml` directly** without `console-rules.xml` minimizes footprint and overhead.
+
+### 7.4. Real-Time Notification & Web Push Rules (`notification-rules.xml`)
+
+`notification-rules.xml` declaratively manages the lifecycle and environment parameters for real-time in-app alerts, W3C Web Push dispatches, and cluster-wide `MonitoringAlertEvaluator` schedulers.
+
+Following the node manager's architectural pattern, core notification beans are defined declaratively in XML rather than relying on automatic package component scanning (`@Component`), providing complete flexibility to add or omit components in enterprise environments.
+
+#### XML Rule Definition Example (`/config/console/notification-rules.xml`)
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE aspectran PUBLIC "-//ASPECTRAN//DTD Aspectran 9.0//EN"
+        "https://aspectran.com/dtd/aspectran-9.dtd">
+<aspectran>
+
+    <environment>
+        <!-- Master toggle for the entire notification subsystem (header bell, in-app history, background evaluators) -->
+        <property name="aspectow.console.notification.enabled" valueType="boolean">true</property>
+        <!-- Master toggle for external Web Push (set to false in air-gapped environments to block FCM/APNs dispatches) -->
+        <property name="aspectow.console.notification.webPush.enabled" valueType="boolean">true</property>
+        <!-- VAPID JWT Subject contact URI (RFC 8292 standard mailto: or https: URI) -->
+        <property name="aspectow.console.notification.webPush.subject">mailto:admin@aspectow.com</property>
+    </environment>
+
+    <!-- Manager for Web Push encryption and HTTP/2 outbound dispatches -->
+    <bean id="webPushManager" class="com.aspectran.aspectow.console.notification.WebPushManager"/>
+
+    <!-- Integrated service for in-app DB persistence, user settings, and asynchronous dispatches -->
+    <bean id="notificationService" class="com.aspectran.aspectow.console.notification.NotificationServiceImpl"/>
+
+    <!-- System monitoring alert evaluator (scheduler for node health and resource thresholds) -->
+    <bean id="monitoringAlertEvaluator" class="com.aspectran.aspectow.console.notification.alert.MonitoringAlertEvaluator"/>
+
+</aspectran>
+```
+
+#### Environment Properties Reference
+
+*   **`aspectow.console.notification.enabled`** (`boolean`, Optional):
+    *   **Description**: Governs the entire notification subsystem, including the header bell (🔔) button, the notification center modal, in-app database persistence, and background resource monitoring schedulers.
+    *   **Safe-by-Default Policy (Opt-In)**: Defaults to **`false`** if omitted. Notification components are activated only when explicitly set to `true`, preventing unexpected thread pool creation or network access if configuration files are missing.
+    *   **UI Integration**: When set to `false` (or when the rule file is omitted), the server-side Thymeleaf template (`default.html`) completely skips rendering the 🔔 button and `#notificationModal` markup, and client scripts (`notification-client.js`) exit gracefully.
+*   **`aspectow.console.notification.webPush.enabled`** (`boolean`, Optional):
+    *   **Description**: Toggles outbound HTTP/2 Web Push dispatches to browser vendor push gateways (Google FCM `fcm.googleapis.com`, Apple APNs `web.push.apple.com`, Mozilla Autopush). Defaults to **`false`**.
+    *   **Selective Web Push Deactivation**: Setting this property to `false` safely bypasses outbound push delivery to FCM/APNs while keeping internal in-app alerts (header bell badges, unread counter, and modal history) fully operational within corporate intranets.
+*   **`aspectow.console.notification.webPush.subject`** (`string`, Optional):
+    *   **Description**: The VAPID Subject URI declaring administrator contact details to push gateways per RFC 8292.
+    *   **Format**: A `mailto:admin@example.com` email URI or an `https://example.com/contact` HTTPS URL.
+
+#### Declarative Two-Tier Graceful Degradation for Air-Gapped Networks
+
+For financial institutions and government environments where outbound internet (port 443) access is restricted, operational modes can be tuned via bean definitions and properties in `notification-rules.xml`:
+
+| Operational Mode | `webPushManager` | `notificationService` | `monitoringAlertEvaluator` | `webPush.enabled` | Detailed Operational Specification |
+| :--- | :---: | :---: | :---: | :---: | :--- |
+| **All Features Enabled (Default)** | O | O | O | `true` | Full operation: Web Push + In-app alerts + Real-time monitoring alerts |
+| **In-App Notifications Only (Air-Gapped)** | **Removed** (or Kept) | O | O | **`false`** | External push dispatches skipped; console 🔔 badge, modal history, and metric alerts fully active |
+| **Exclude Metric Alerts Only** | O | O | **Removed** | `true` | Periodic CPU/memory evaluation thread disabled; CI/CD, scheduler, and security push alerts active |
+| **Complete Notification System Disabled** | **Removed** | **Removed** | **Removed** | **`false`** | Notification subsystem completely off; header 🔔 button hidden, zero thread pools allocated |

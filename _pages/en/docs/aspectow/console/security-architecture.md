@@ -3,141 +3,168 @@ title: Aspectow Console Operational Security Architecture & Hardening Guide
 subheadline: Aspectow Console
 ---
 
-This document serves as the **Aspectow Console Operational Security Guide** for enterprise customers and operators deploying Aspectow WAS (Web Application Server) in enterprise or small-scale server environments.
+This document is the **Aspectow Console Operational Security Guide** intended for enterprise and small-to-medium server environments adopting and running Aspectow WAS (Web Application Server).
 
-It provides a systematic overview of architectural threat factors in Aspectow Console, dedicated management node group deployment architectures, IP control measures in single-node integrated environments, and **how to operate the built-in security mechanisms**.
+It identifies architectural threat vectors against Aspectow Console, provides deployment topologies for dedicated management node groups, covers IP restriction strategies in single-node integrated environments, and systematically details the operation of **built-in security mechanisms**.
 
-## 1. Overview and Necessity of Security Management
+## 1. Overview and the Necessity of Security Governance
 
-Aspectow Console is a centralized web management console that monitors and controls individual Aspectran nodes (server instances) and clusters.
+Aspectow Console is an integrated web management platform designed to centrally monitor and manage individual Aspectran nodes (server instances) and clusters.
 
 The console integrates core infrastructure control privileges that directly impact the entire system:
 
 * Node lifecycle management (Start, Stop, Restart, Pause, Resume)
-* Infrastructure remote command execution (RCE)
+* Infrastructure remote command execution (Remote Command Execution)
 * Encrypted asset and master key management (System Vault / Encryption Configuration)
 * User account and role-based access control (User Management & RBAC Permissions)
 * Scheduler and batch job management (Scheduler Management)
+* Real-time Web Push notification and device endpoint management (Web Push & Notification Infrastructure)
 
-Because these powerful control privileges are integrated into the console, any unrestricted exposure of the console web interface to the public internet or inadequate access control can put the entire infrastructure at risk. Therefore, customers must isolate the deployment architecture according to this guide and actively utilize the built-in security mechanisms.
+Because these powerful control privileges are consolidated within the console, exposing the web interface to public networks or failing to enforce strict access controls can put the entire infrastructure at risk. Therefore, operators must isolate the deployment architecture according to this guide and actively leverage built-in security mechanisms.
 
-## 2. Major Security Threats and Defense Strategies
+## 2. Key Security Threats and Defense Strategies
 
-### 2.1 Brute Force / Credential Stuffing
-If the console access endpoint is exposed, administrator accounts can become targets of automated brute-force attacks.
-* **Defense Strategy**: Enable the Account Lockout mechanism and enforce access control by using IP Whitelisting or allowing access to the console only through VPN/Private IP networks.
+### 2.1 Brute Force & Credential Stuffing Attacks
+If console endpoints are exposed publicly, automated attacking tools may target administrative accounts via brute-force or credential stuffing attacks.
+* **Defense Strategy**: Enable automated account lockout, enforce IP allowlisting, and restrict console access strictly through corporate VPNs or private subnets.
 
-### 2.2 Remote Code Execution (RCE) & Control Hijacking
-If an administrator session is hijacked or privileges are abused, arbitrary commands can be executed on the server, handing over full system control to an attacker.
-* **Defense Strategy**: Instantly invalidate sessions upon IP address changes via Session IP Binding, and record all control commands and asset access histories in real time to the Security Audit Log.
+### 2.2 Remote Command Execution (RCE) & Control Hijacking
+If an administrator session is compromised or privileges are abused, arbitrary system commands may be executed on servers, granting full control to an attacker.
+* **Defense Strategy**: Enforce session IP binding to invalidate sessions immediately upon client IP changes, and record all executed control commands and asset access events in the real-time security audit log.
 
-### 2.3 Secondary Damage from Cryptographic Asset Leakage
-The Vault and System Encryption areas store critical assets such as database credentials, external API keys, and encryption keys.
-* **Defense Strategy**: Strictly restrict access permissions for encryption keys to the top administrator (`SUPER_ADMIN`), and apply password hash clearing and sensitive data masking when rendering UI screens.
+### 2.3 Secondary Damage from Encrypted Asset Leakage
+Vault and System Encryption stores critical infrastructure assets, including database credentials, external API keys, and master encryption keys.
+* **Defense Strategy**: Restrict encryption key access strictly to top-tier administrators (`SUPER_ADMIN`), erase password hashes on the response layer, and apply sensitive data masking across UI presentations.
 
 ## 3. Recommended Deployment Architecture & Environment Configuration Guide
 
 ### 3.1 Node Group Separation Architecture (Recommended for Enterprise Production)
 
-In large-scale enterprise production environments, node groups serving business applications and the Aspectow Console management node group must be strictly separated at the network layer.
+In large-scale enterprise production environments, business service node groups and Aspectow Console management node groups must be strictly isolated at the network layer.
 
 #### Business Service Node Group
-* A set of instances dedicated exclusively to handling customer service transactions.
-* Located in the public network zone (Public Subnet / DMZ) directly accessed by external users.
-* The Aspectow Console Web UI module is removed or disabled from the deployment package to minimize the attack surface.
+* A dedicated pool of instances serving customer business transactions exclusively.
+* Deployed in network tiers directly accessible to external traffic (Public Subnet / DMZ).
+* The Aspectow Console Web UI module is excluded or deactivated in deployment packages to minimize the external attack surface.
 
-#### Dedicated Management Console Node Group
-* Deploy **1 standalone, dedicated Aspectow Console node**.
-* Assign a separate, isolated management IP (Private IP or internal VPN-dedicated IP).
-* Placed within an internal management network (Internal Management VPC / Private Subnet), protected by firewall ACL rules allowing access only via internal VPN or a Bastion Host.
-* Configured so that this dedicated console node performs integrated monitoring and control of individual business service nodes via cluster-internal communication (MQS/gRPC/Internal HTTP).
+#### Dedicated Management Node Group
+* Deploys **one isolated, dedicated Aspectow Console node**.
+* Assigned a distinct, dedicated management IP (Private IP or corporate VPN-only IP).
+* Placed in an internal management tier (Internal Management VPC / Private Subnet), protected by firewall ACLs permitting access solely via corporate VPNs or Bastion Hosts.
+* Centrally monitors and manages all business service nodes via internal cluster communication channels (MQS/gRPC/Internal HTTP).
 
-### 3.2 Single-Node Small-Scale Integrated Environment Guide
+### 3.2 Single-Node Integrated Environments Guide
 
-In small-scale enterprises or lightweight business services with limited server resources, environments exist where **business services and Aspectow Console run together on a single node (instance)**.
+In small-scale operations with limited server resources, environments may exist where **business services and Aspectow Console run concurrently on a single node (instance)**.
 
-In such integrated environments, because console access paths may be exposed to external networks, the following **IP Whitelisting** serves as an essential primary defense line:
+Because console endpoints may be exposed on public network interfaces in such integrated environments, **IP Allowlisting** serves as the primary critical defense line:
 
-* **Console IP Whitelist Specification**: Enable IP filtering so that only internal corporate static IPs or administrator-dedicated IP ranges (e.g., `192.168.1.0/24`) can access the Console.
-* **Firewall Port Separation Control**: Assign different ports for business services (e.g., 8080) and Console management (e.g., 9090), and apply inbound firewall (Security Group) IP restriction rules strictly to the management port.
+* **Specify Console Allowed IP Whitelist**: Enable IP filtering to permit console access exclusively from corporate static IPs or dedicated administrator subnets (e.g., `192.168.1.0/24`).
+* **Firewall Port Separation**: Assign distinct ports for business services (e.g., 8080) and console management (e.g., 9090), applying inbound firewall (Security Group) IP restrictions exclusively to the management port.
 
-### 3.3 Profile-based Single Project Deployment Strategy
+### 3.3 Profile-Based Deployment Strategy via Single Project
 
-Aspectow eliminates the need for separate console-only distribution packages. Instead, using a single starter project (`aspectow-enterprise`), administrators can control execution profiles (`console.ui`) to deploy dedicated console servers, headless worker nodes, or all-in-one integrated servers flexibly.
+Without the overhead of maintaining separate deployment artifacts for consoles and workers, Aspectow enables administrators to deploy dedicated console servers, headless worker nodes, or all-in-one integrated servers from a single starter project (`aspectow-enterprise`) using execution profile controls (`console.ui`):
 
-* **Dedicated Console Server Deployment**: Deploy the `aspectow-enterprise` artifact to a dedicated management server and enable the `console.ui` profile (e.g., `mariadb,console.ui`) to run the web management console.
-* **Headless Worker Node Deployment**: Deploy the same artifact to business service nodes while omitting the `console.ui` profile (e.g., `mariadb`). Web UI endpoints are blocked with `404 Not Found`, minimizing attack surface and ensuring a safe and lightweight execution environment running only pure node and scheduler engines.
+* **Dedicated Standalone Console Server**: Deploy the `aspectow-enterprise` package to the management server and activate the `console.ui` profile (e.g., `mariadb,console.ui`) to launch the web console interface.
+* **Headless Worker Node**: Deploy the exact same package to business service nodes while omitting the `console.ui` profile (e.g., `mariadb`). Web UI endpoints are strictly blocked with `404 Not Found`, running only the core engine and distributed schedulers to minimize the attack surface with a lightweight, secure footprint.
 
-## 4. Console Built-in Core Security Mechanisms & Operating Guide
+## 4. Built-in Core Security Mechanisms & Operational Guide
 
-Aspectow Console comes equipped with core security mechanisms at the codebase level to ensure safe operation for customers.
+Aspectow Console includes essential security mechanisms built in at the codebase level to ensure safe enterprise operation.
 
-### 4.1 User/Role-based IP Restriction
-* **Fine-Grained Operator-Level IP Limits**: Aligned with web console characteristics where access is limited to a small team of dedicated system administrators, allowed IP patterns (`allowedIps`) can be specified for each individual user (`User`).
-* **Wildcards & Multiple IP Patterns**: Supports exact single IPs (`192.168.1.50`, `10.0.0.100`), octet-level wildcards (`192.168.1.*`, `10.0.*.*`), and comma/space-separated multiple patterns. (If `null` or unconfigured, access is allowed without IP restrictions.)
-* **Login-Time Denial & Audit Logging**: Validates client IP immediately upon successful password verification. If the IP does not match the allowed pattern, login is denied immediately, and a security audit log (`asc_audit_log`) is recorded in real time with the denial reason and remote attempt IP.
-* **Session IP Binding Interlocking**: Once logged in, dual security is maintained via session IP binding. If the IP address changes during an active session (session hijacking attempt), the session is invalidated immediately.
-* **User Management UI**: Operating teams can easily register and manage allowed IPs for each user account via the creation/edit modal in **Accounts > Users** on the web console.
+### 4.1 User- and Role-Based IP Restriction
+* **Operator-Level Granular IP Restrictions**: Tailored for administrative consoles accessed by a select group of operators, allowed IP patterns (`allowedIps`) can be specified per individual `User`.
+* **Wildcards and Multi-IP Support**: Supports single IPs (`192.168.1.50`, `10.0.0.100`), subnet wildcards (`192.168.1.*`, `10.0.*.*`), and comma/space-separated multi-patterns. (`null` or blank permits unrestricted access).
+* **Pre-Authentication Verification & Audit Logging**: Evaluates client IP immediately upon successful password authentication; rejects login if the IP is disallowed and records the blocked IP and denial reason in the security audit log (`asc_audit_log`).
+* **Session IP Binding Integration**: Following login approval, the session IP binding mechanism invalidates the session immediately if the client IP changes mid-session (mitigating session hijacking), providing dual-layer defense.
+* **Integrated User Management UI**: Allowed IPs can be configured and managed easily via the user create/edit modal in **Accounts > Users**.
 
-### 4.2 Account Brute Force Protection & Account Lockout
-* **Automatic Lockout Mechanism**: If 5 consecutive failed password attempts occur for the same account, the account is automatically set to **`LOCKED`** state, blocking all assigned privileges.
+### 4.2 Account Lockout Mechanism
+* **Automated Lockout**: If an account fails password authentication 5 consecutive times, it is automatically transitioned to **`LOCKED`** status, immediately disabling all assigned access permissions.
 * **Operator Management**:
-  * When an account is locked, a lock notice message is displayed on the login screen.
-  * Administrators can unlock the account by changing its status back to `NORMAL` in **Accounts > Users**.
+  * When an account is locked, an explanatory notice is displayed on the login page.
+  * Administrators can unlock the account by switching its status back to `NORMAL` in the **Accounts > Users** menu.
 
-### 4.3 Session Security Hardening & Session Hijacking Protection
-* **Session Fixation Protection**: Upon successful login, the existing session object is completely invalidated (`sessionAdapter.invalidate()`), and a new session ID is generated and bound to prevent session fixation attacks.
-* **Session IP Binding**: Binds the client's initial login IP to the session. If an access attempt is made using a stolen session cookie from a different IP address, the session is instantly invalidated and blocked.
-* **30-Minute Inactivity Timeout**: Sessions automatically expire after 30 minutes of inactivity, and logging out completely invalidates the server-side session immediately.
+### 4.3 Session Security Hardening & Hijacking Prevention
+* **Session Fixation Protection**: Upon successful authentication, the existing session object is completely invalidated (`sessionAdapter.invalidate()`) and a fresh session ID is issued and bound to eliminate session fixation vectors.
+* **Session IP Binding (Hijacking Protection)**: Binds the client IP address from the initial login to the session. Any attempt to reuse stolen session cookies from a different IP address invalidates the session immediately.
+* **30-Minute Inactivity Timeout**: Sessions expire automatically after 30 minutes of inactivity, and explicit logouts destroy server-side sessions completely.
 
 ### 4.4 Security Audit Logging Operation
-* **Multi-RDB Schema Support**: Provides pre-packaged DDL for the `asc_audit_log` table across H2, MySQL, Oracle, and PostgreSQL databases.
-* **Real-time Event Tracking**: When high-risk actions are performed—such as creating/editing/deleting user accounts, altering role permissions, managing Vault assets, or viewing System Encryption passwords—the **executor ID, action type, target resource, details, and remote IP** are logged to the database in real time.
-* **Audit Log Monitoring**: Administrators can inspect audit logs by user or keyword and monitor security compliance in real time via **Accounts > Audit Log**.
+* **Multi-RDB Schema Support**: Out-of-the-box DDL scripts for `asc_audit_log` are provided for H2, MySQL, Oracle, and PostgreSQL databases.
+* **Real-Time Traceability**: High-risk operations—such as creating, modifying, or deleting user accounts, updating role permissions, editing Vault secrets, or retrieving encryption passwords—are logged to the database in real time with **operator ID, action type, target resource, details, and client IP**.
+* **Audit Log Monitoring**: Operators can search and review audit records by keyword or username in **Accounts > Audit Log** to monitor real-time security compliance.
 
-### 4.5 Declarative Security HTTP Response Headers & Profile-based Control (Web Security Headers & XSS)
-* **Modularized Security Configuration (`web-security.xml`)**: Web security header configurations are separated from general web configurations (`web.xml`) into a dedicated configuration file (`web-security.xml`) for clean modularity.
-* **Automatic Declarative Security Headers**: Applied automatically to all HTML view responses via the `htmlWebSecuritySettings` Aspect joinpoint condition (`headers: [ "Accept=text/html" ]`) in `web-security.xml`:
-  * `Content-Type: text/html; charset=utf-8`: Prevents HTML source code from rendering as Plain Text when `nosniff` is enabled.
-  * `Content-Security-Policy`: Blocks XSS attacks and specifies allowed external CDN/font domains.
+### 4.5 Declarative Web Security Headers & Profile Control
+* **Modularized Security Header Configuration (`web-security.xml`)**: Web security header configurations are managed in an independent configuration file (`web-security.xml`) separate from general web definitions (`web.xml`).
+* **Declarative Automatic Security Header Injection**: Via the `htmlWebSecuritySettings` Aspect joinpoint (`headers: [ "Accept=text/html" ]`) defined in `web-security.xml`, five core web security headers are automatically applied to all outgoing HTML view responses:
+  * `Content-Type: text/html; charset=utf-8`: Prevents source code from being displayed as plain text under `nosniff`.
+  * `Content-Security-Policy`: Mitigates XSS attacks and specifies trusted domains for external CDNs and fonts.
   * `X-Frame-Options: SAMEORIGIN`: Prevents Clickjacking attacks.
-  * `X-Content-Type-Options: nosniff`: Blocks execution of MIME-sniffing script modifications.
-  * `X-XSS-Protection: 1; mode=block`: Enables legacy browser built-in XSS filters.
-  * `Referrer-Policy: strict-origin-when-cross-origin`: Prevents leakage of sensitive URL paths.
-* **Profile-based Security Header Deactivation (`no-web-security`)**:
-  * For environments where reverse proxies (e.g., Nginx, Cloudflare) globally inject security headers or where the console needs to be embedded within an internal portal `<iframe>`, profile-based control is provided.
-  * By activating the `console.no-web-security` profile (or `appmon.no-web-security` for Appmon), the built-in security header injection is cleanly omitted, preventing duplicate headers and policy conflicts.
-* **XSS Sanitizer Utilities**: Protects against script execution in user-submitted tags and text data via `escapeHtml` and `cleanInput` methods in `ConsoleWebUtils`.
+  * `X-Content-Type-Options: nosniff`: Blocks execution of MIME-sniffing script variations.
+  * `X-XSS-Protection: 1; mode=block`: Activates built-in XSS filters in legacy browsers.
+  * `Referrer-Policy: strict-origin-when-cross-origin`: Restricts sensitive URL path leakage.
+* **Profile-Based Security Header Disabling (`no-web-security`)**:
+  * For environments where reverse proxies (Nginx, Cloudflare) inject global security headers or where the console must be embedded within an enterprise portal `<iframe>`, profile control is provided.
+  * Activating the `console.no-web-security` profile (or `appmon.no-web-security` for Appmon) cleanly disables built-in security header injection to avoid header duplication or policy collisions.
+* **XSS Sanitizer Utility**: Defends against malicious script execution in user-submitted tags and text via the `escapeHtml` and `cleanInput` methods in `ConsoleWebUtils`.
 
-### 4.6 Sensitive Data Response Masking
-* **Password Hash Clearing**: Clears (`null`s) the `password` hash field of `User` objects during user list queries at the server response stage, blocking DOM and JSON data exposure at the source.
-* **Data Masking Utilities**: Protects sensitive information on UI screens using masking helpers for email (`maskEmail`), IP addresses (`maskIpAddress`), and secret keys (`maskSecret`) in `ConsoleWebUtils`.
+### 4.6 Sensitive Data Masking
+* **Password Hash Erasure**: When retrieving user lists, the `password` hash field in `User` transfer objects is nulled out on the server response layer to eliminate DOM and JSON exposure.
+* **Data Masking Utilities**: Masking helpers in `ConsoleWebUtils` for email addresses (`maskEmail`), IP addresses (`maskIpAddress`), and secret keys (`maskSecret`) ensure sensitive values are safely obscured across UI views.
 
-### 4.7 Persistent Token-based Remember-Me Architecture (Token Rotation & Theft Detection)
-While Aspectow Console supports persistent Remember-Me authentication allowing administrators to maintain login state across browser restarts, it incorporates an **enterprise-grade four-tier defense architecture** to safeguard sensitive infrastructure management privileges:
+### 4.7 Persistent Token-Based Remember-Me Security Architecture
+While Aspectow Console supports persistent Remember-Me authentication allowing administrators to stay logged in past session timeouts, it incorporates an **enterprise-grade 4-tier security defense line** given the sensitive nature of server process control and remote command execution:
 
-* **Environment-Based Opt-In Control (Disabled by Default)**:
-  * In standard enterprise production environments, Remember-Me is completely disabled (**`false`**) by default for defense in depth.
-  * It is activated declaratively only when the `demo` profile is active or explicitly enabled in `console-rules.xml` via `<property name="aspectow.console.auth.rememberMe.enabled" valueType="boolean">true</property>`.
-  * When disabled, the "Stay signed in" checkbox is not rendered on the login view, and server-side persistent token issuance is blocked at the source.
+* **Environment-Based Opt-In Control (Default: Fully Disabled)**:
+  * In standard production environments, Remember-Me is disabled (`false`) by default for security hygiene.
+  * It is enabled declaratively only when the `demo` profile is active or when explicitly defined in `console-rules.xml` via `<property name="aspectow.console.auth.rememberMe.enabled" valueType="boolean">true</property>`.
+  * When disabled, the "Stay signed in" checkbox is not rendered on the login screen, completely blocking server-side token generation.
 * **Series & Token Rotation Mechanism**:
-  * Overcoming the vulnerabilities of naive static cookie hashing, Aspectow Console utilizes a dual-key (`series`, `token`) persistence model backed by the `asc_persistent_login` table.
-  * `series`: A persistent unique UUID (Primary Key) identifying a specific browser or device instance.
-  * `token`: A single-use cryptographic token refreshed upon every successful auto-login.
-  * Each time a client authenticates via a valid Remember-Me cookie, **the server immediately rotates the token, updates the database, and issues a freshly minted cookie**.
-* **Theft Detection & Global Invalidation**:
-  * If an attacker steals an administrator's cookie, the moment the legitimate administrator logs in, the token is rotated and the stolen token becomes stale.
-  * When the attacker subsequently attempts access with the stale cookie, the server matches the `series` but discovers a `token` mismatch, immediately triggering a **Token Theft Detected** alert.
-  * In response, the server **purges all persistent login records for that user across the entire database** and logs a critical security audit event (`REMEMBER_ME_THEFT_DETECTED`) to `asc_audit_log`, preventing further unauthorized access.
-* **Multi-Factor Environment Context Binding (IP & User-Agent Verification)**:
-  * The client's remote IP address and browser `User-Agent` are persisted alongside the token upon issuance.
-  * During auto-login verification, if the requesting IP address or `User-Agent` differs from the persisted values, auto-login is denied immediately, audit events (`REMEMBER_ME_IP_MISMATCH`, `REMEMBER_ME_DEVICE_MISMATCH`) are recorded, and the cookie is purged.
-  * Configured user `allowedIps` restrictions are also enforced strictly.
-* **PBE Encrypted Cookies & HTTP Transport Hardening**:
+  * Overcoming the limitations of simple hashed cookies, Aspectow utilizes a two-key (`series`, `token`) persistence model backed by the `asc_persistent_login` database table.
+  * `series`: A unique UUID (Primary Key) identifying a specific browser/device instance.
+  * `token`: A single-use cryptographically random token regenerated upon each successful automated login.
+  * Each time an administrator accesses the console via automated login without an active session, **the server immediately issues a fresh `token`, updates the database record, and rotates the browser cookie**.
+* **Token Theft Detection & Global Invalidation**:
+  * If an attacker steals a user's Remember-Me cookie, the legitimate user accessing the system will trigger a token rotation, rendering the stolen token invalid.
+  * When the attacker subsequently attempts access with the stolen, outdated token, the server identifies matching `series` but mismatched `token` values, immediately flagging **token theft anomaly**.
+  * Upon detecting theft, **all persistent login tokens for that user are purged from the database**, and a `REMEMBER_ME_THEFT_DETECTED` event is recorded in `asc_audit_log` to contain the breach.
+* **Multi-Environment Context Binding (IP & User-Agent Verification)**:
+  * Both client IP and browser `User-Agent` captured at token issuance are persisted in the database.
+  * When an automated login is attempted, if the client IP or `User-Agent` deviates from the issued context, automated login is immediately rejected, audit logs (`REMEMBER_ME_IP_MISMATCH`, `REMEMBER_ME_DEVICE_MISMATCH`) are emitted, and the cookie is destroyed.
+* **PBE-Encrypted Cookie & HTTP Transport Security**:
   * The cookie payload (`series:token`) is never transmitted or stored in plaintext; it is strongly encrypted using Aspectran's password-based encryption utility (`PBEncryptionUtils.encrypt`).
   * Cookies enforce `HttpOnly: true`, `SameSite: Lax`, and `Path: /` attributes to prevent XSS script access and mitigate cross-site request forgery (CSRF).
 * **Complete Revocation on Explicit Logout**:
   * When an administrator clicks [Logout], the server invalidates the active HTTP session, permanently deletes the corresponding `series` record from the database, and expires the browser cookie immediately (`Max-Age=0`).
+
+### 4.8 Web Push & Real-Time Notification System Security Architecture
+
+Because the notification engine communicates critical infrastructure events (node disconnects, resource exhaustion, build failures, and security incidents), it incorporates end-to-end payload encryption and strict privilege isolation:
+
+* **VAPID-based ECE End-to-End Encryption (RFC 8291, RFC 8292)**:
+  * When dispatching push messages to browser vendor gateways (Google FCM, Apple APNs, Mozilla Autopush), the server derives an **AES-GCM 128-bit symmetric key** via ECDH using the client's public key (`p256dh`) and authentication secret (`auth`), completely encrypting the payload (`Content-Encoding: aes128gcm`).
+  * Outbound dispatches are signed with a VAPID JWT token proving server identity and preventing message tampering.
+  * Crucially, **intermediate push relay servers (third-party cloud vendors) lack the decryption secret and can never inspect, decrypt, or log notification payloads** (such as internal IPs, node IDs, or error logs).
+* **Two-Tier RBAC Notification Filtering (Security Gate)**:
+  * Notification messages may contain sensitive infrastructure information, such as the output of remotely executed shell commands, account lockout audit details, source branches, and compilation errors.
+  * To prevent operational information leakage to unprivileged viewers (`VIEWER`), the notification pipeline enforces a **Tier 1 Security Gate (Required Permission Verification)** during dispatch:
+    * `COMMAND` events ➔ Requires `COMMAND_EXECUTE`
+    * `BUILD` events ➔ Requires `BUILD_VIEW`
+    * `SECURITY` events ➔ Requires `USER_MANAGE`
+    * `MONITORING` / `NODE` events ➔ Requires `MONITOR_VIEW`
+    * `SCHEDULER` events ➔ Requires `NODE_MANAGE`
+  * Only users passing Tier 1 verification are evaluated against Tier 2 personal category preferences (`isCategoryAllowed`) for database storage and push dispatch.
+* **Declarative 2-Tier Air-Gapped Deactivation Model (Graceful Degradation)**:
+  * In strictly air-gapped environments where outbound internet traffic is blocked, attempting external push dispatches causes network timeouts and connection pool exhaustion.
+  * Via `notification-rules.xml`:
+    * **Tier 1 (Selective Web Push Deactivation)**: Setting `aspectow.console.notification.webPush.enabled: false` safely bypasses external push delivery while keeping internal in-app alerts (header bell badges, unread counter, and modal history) fully operational within the intranet.
+    * **Tier 2 (Complete Notification Deactivation)**: Setting `aspectow.console.notification.enabled: false` disables all background threads, evaluators, and UI header bell rendering, yielding zero resource overhead.
+* **Device Subscription Endpoint Governance**:
+  * Device push endpoints (`asc_push_subscription`) are created only upon explicit user opt-in and cascade-deleted if the user account is removed.
+  * High-risk administrative actions (such as bulk pruning stale devices) are restricted from simulation accounts (`DEMO`) by access control rules.
+  * Expired or uninstalled client endpoints returning `404 Not Found` or `410 Gone` from vendor gateways are pruned from the database automatically upon delivery failure.
 
 ## 5. Customer Operational Security Checklist
 
@@ -150,3 +177,5 @@ When deploying Aspectow Console in production environments, customer security ad
 5. **External CDN & Domain Policy Verification**: When new static libraries are required, place them in the local static resource directory (`/assets/`), or inspect allowed domains in `web-security.xml`'s `Content-Security-Policy` when using external CDNs.
 6. **Reverse Proxy Integration & Header Deduplication**: If an upstream reverse proxy (e.g., Nginx, HAProxy) globally manages security headers, activate the `console.no-web-security` profile or configure `proxy_hide_header` in the proxy to prevent duplicate response headers.
 7. **Remember-Me Operational Policy Verification**: In production environments with sensitive server control privileges, verify that `aspectow.console.auth.rememberMe.enabled` is `false` (or unconfigured) to prevent the issuance of unnecessary long-lived authentication tokens.
+8. **Web Push Outbound & Air-Gapped Policy Verification**: In air-gapped environments without internet access, set `aspectow.console.notification.webPush.enabled: false` to eliminate redundant connection timeouts. If mobile push alerts are required, verify that outbound HTTPS (port 443) allowlists are configured on corporate firewalls for push gateway endpoints (Google `fcm.googleapis.com`, Apple `*.push.apple.com`, Mozilla `updates.push.services.mozilla.com`, MS `*.notify.windows.com`).
+9. **Notification RBAC Governance Review**: Periodically review role permission mappings (`COMMAND_EXECUTE`, `BUILD_VIEW`, `USER_MANAGE`) to ensure that critical operational alerts reach only authorized personnel.

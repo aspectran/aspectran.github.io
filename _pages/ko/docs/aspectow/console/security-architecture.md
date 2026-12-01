@@ -18,6 +18,7 @@ Aspectow Console은 각각의 Aspectran 노드(서버 인스턴스) 및 클러�
 * 암호화 자산 및 마스터 키 관리 (System Vault / Encryption Configuration)
 * 사용자 계정 및 역할 기반 권한 통제 (User Management & RBAC Permissions)
 * 스케줄러 및 배치 작업 제어 (Scheduler Management)
+* 실시간 Web Push 알림 및 기기 구독 엔드포인트 관리 (Web Push & Notification Infrastructure)
 
 이처럼 강력한 제어 권한이 통합되어 있으므로, 콘솔 웹 인터페이스가 공개 인터넷 망에 무분별하게 노출되거나 권한 관리가 미흡할 경우 전체 인프라가 위험에 노출될 수 있습니다. 따라서 고객사는 본 가이드에 따라 배포 아키텍처를 격리하고 내장 보안 메커니즘을 적극 활용해야 합니다.
 
@@ -138,6 +139,33 @@ Aspectow Console은 세션 만료 후에도 로그인을 유지할 수 있는 Re
 * **명시적 로그아웃 시 완전 폐기**:
   * 사용자가 콘솔에서 [Logout]을 실행하면 활성 세션 무효화뿐만 아니라 DB에 등록된 해당 `series` 레코드를 영구 삭제하고 쿠키를 즉시 만료(`Max-Age=0`)시킵니다.
 
+### 4.8 Web Push 및 실시간 알림 시스템의 보안 아키텍처
+
+Aspectow Console의 알림 시스템은 서버 내부의 민감한 상태 정보(노드 다운, 리소스 과부하, 빌드 실패, 보안 침해 등)를 실시간 통보하는 핵심 관제 채널이므로, 강력한 종단간 암호화와 엄격한 권한 격리 체계를 내장하고 있습니다.
+
+* **VAPID 기반 ECE 종단간 암호화 (RFC 8291, RFC 8292)**:
+  * 웹 서버가 브라우저 푸시 게이트웨이(Google FCM, Apple APNs, Mozilla Autopush 등)로 메시지를 전송할 때, 각 브라우저 클라이언트가 등록한 타원곡선 공개키(`p256dh`) 및 인증 비밀키(`auth`)를 기반으로 **AES-GCM 128비트 대칭키를 유도하여 페이로드를 완전히 암호화(Content-Encoding: aes128gcm)**합니다.
+  * 서버에서 서명한 VAPID JWT 토큰으로 발신자 신원을 보증하므로 중간 중계 서버나 제3자가 메시지를 위조할 수 없습니다.
+  * 가장 중요한 점은 **중간 푸시 중계 서버(빅테크 클라우드)는 복호화 키를 전혀 보유하지 못하므로, 기업 내부의 서버 IP, 시스템 식별자, 장애 로그 전문을 결코 열람하거나 가로챌 수 없습니다.**
+* **역할 및 권한(RBAC) 기반 2단계 알림 메시지 필터링 (Security Gate)**:
+  * 알림 메시지에는 원격 실행 쉘 명령 결과, 계정 잠김 감사 내역, 소스 브랜치 및 컴파일 오류 등 인프라의 민감 정보가 포함될 수 있습니다.
+  * 권한이 없는 뷰어(`VIEWER`)에게 이러한 정보가 도달하여 정보 유출(Information Leakage)이 발생하는 것을 차단하기 위해, 디스패치 단계에서 **1단계 Security Gate(요구 권한 검증)**를 거칩니다:
+    * `COMMAND` 이벤트 ➔ `COMMAND_EXECUTE` 권한 검증
+    * `BUILD` 이벤트 ➔ `BUILD_VIEW` 권한 검증
+    * `SECURITY` 이벤트 ➔ `USER_MANAGE` 권한 검증
+    * `MONITORING` / `NODE` 이벤트 ➔ `MONITOR_VIEW` 권한 검증
+    * `SCHEDULER` 이벤트 ➔ `NODE_MANAGE` 권한 검증
+  * 1단계를 통과한 권한 보유자 중, 사용자의 2단계 개인별 수신 설정(`isCategoryAllowed`)에 부합하는 사용자에게만 인앱 알림 DB 저장 및 Web Push 발송을 수행합니다.
+* **엔터프라이즈 폐쇄망 대응 2단계 계층적 비활성화 모델 (Graceful Degradation)**:
+  * 외부 인터넷(포트 443) 연결이 차단된 사내 폐쇄망 환경에서 외부 푸시 서버 전송을 시도하면 소켓 타임아웃, 커넥션 풀 고갈 및 불필요한 에러 로그가 발생합니다.
+  * `notification-rules.xml`의 선언적 설정을 통해:
+    * **레벨 1 (Selective Web Push Disable)**: `aspectow.console.notification.webPush.enabled: false` 설정 시 외부 Web Push 발송 비동기 작업만 안전하게 Skip하며, 사내망 내부에서의 상단 헤더 벨 뱃지, 실시간 알림 센터 모달, 알림 내역 DB 보관 기능은 100% 정상 작동합니다.
+    * **레벨 2 (Full Notification System Disable)**: `aspectow.console.notification.enabled: false` 설정 시 알림 관련 모든 빈과 스레드 풀, 메트릭 감시 스케줄러 생성을 원천 차단하고 UI 헤더 🔔 버튼 자체를 렌더링하지 않아 시스템 리소스 점유를 0으로 만듭니다.
+* **기기 구독 엔드포인트 관리 보안**:
+  * 단말기 엔드포인트(`asc_push_subscription`)는 사용자가 로그인 후 명시적으로 허용(Explicit Opt-in)했을 때만 등록되며, `user_id` 외래키를 통해 계정 삭제 시 자동 캐스케이드 삭제됩니다.
+  * 시연용 `DEMO` 계정은 시스템 보호를 위해 비활성 기기 일괄 정리 등의 고위험 관리 기능 실행이 권한 제어 시스템에 의해 엄격히 차단됩니다.
+  * 푸시 발송 시 FCM/APNs로부터 `404 Not Found` 또는 `410 Gone` 응답을 수신하면 만료되거나 제거된 엔드포인트를 DB에서 즉시 자동 삭제 정리하여 데이터 무결성을 유지합니다.
+
 ## 5. 고객사 운영 보안 체크리스트
 
 Aspectow Console을 운영 환경에 배치할 때 고객사 보안 담당자는 다음 항목을 반드시 점검해야 합니다.
@@ -149,3 +177,5 @@ Aspectow Console을 운영 환경에 배치할 때 고객사 보안 담당자는
 5. **외부 CDN 및 도메인 정책 점검**: 신규 정적 라이브러리가 필요한 경우 사내 자체 정적 자원 디렉터리(`/assets/`)로 배치하거나, 외부 CDN 사용 시 `web-security.xml`의 `Content-Security-Policy` 허용 도메인을 점검합니다.
 6. **리버스 프록시 연동 및 보안 헤더 중복 점검**: Nginx, HAProxy 등 상위 리버스 프록시에서 보안 헤더를 전역 관리하는 경우, `console.no-web-security` 프로필을 활성화하거나 프록시 설정에서 `proxy_hide_header`를 지정하여 헤더 중복을 방지합니다.
 7. **Remember-Me 자동 로그인 활성화 정책 점검**: 서버 제어 권한을 포함하는 프로덕션 운영 환경에서는 `aspectow.console.auth.rememberMe.enabled`가 `false`(또는 미설정) 상태인지 점검하여 불필요한 장기 인증 토큰 발급을 차단합니다.
+8. **Web Push 아웃바운드 및 폐쇄망 격리 정책 점검**: 외부 인터넷 통신이 차단된 폐쇄망 환경에서는 `aspectow.console.notification.webPush.enabled: false`로 설정하여 불필요한 외부 통신 시도 및 타임아웃을 차단하거나, 모바일/원격 엔지니어 알림이 필요한 경우 푸시 게이트웨이(Google `fcm.googleapis.com`, Apple `*.push.apple.com`, Mozilla `updates.push.services.mozilla.com`, MS `*.notify.windows.com`)의 443/HTTPS 아웃바운드 화이트리스트가 방화벽에 정상 등록되어 있는지 확인합니다.
+9. **알림 수신 권한(RBAC) 거버넌스 점검**: 원격 명령, 시스템 빌드, 계정 보안 등 인프라 핵심 제어 권한을 가진 사용자에게만 해당 이벤트 카테고리 알림이 전달되도록 역할별 기능 권한(`COMMAND_EXECUTE`, `BUILD_VIEW`, `USER_MANAGE` 등)이 올바르게 매핑되어 있는지 주기적으로 점검합니다.
