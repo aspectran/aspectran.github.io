@@ -8,7 +8,7 @@ permalink: /ko/docs/
 
 ## <i class="bi bi-gear-wide-connected"></i> Aspectran Framework
 
-### 핵심 가이드
+### <span class="aspectran-symbol symbol-md" role="img" aria-hidden="true"></span> 핵심 가이드
 {: #핵심-가이드}
 *   [Aspectran 개요](/ko/docs/guides/aspectran-overview/)
 *   [Aspectran 사용자 가이드](/ko/docs/guides/aspectran-user-guide/)
@@ -33,7 +33,7 @@ permalink: /ko/docs/
 *   [Aspectran Daemon 소개](/ko/docs/guides/aspectran-daemon-introduction/)
 *   [File Commander를 통한 원격 명령 주입 및 제어](/ko/docs/guides/aspectran-daemon-file-commander/)
 
-### 실용 가이드
+### <span class="aspectran-symbol symbol-md" role="img" aria-hidden="true"></span> 실용 가이드
 {: #실용-가이드-practical-guides}
 *   [Aspectran Beans: IoC/DI 실용 가이드](/ko/docs/guides/practical-guide-to-beans/)
 *   [Aspectran Translet 실용 가이드](/ko/docs/guides/practical-guide-to-translets/)
@@ -48,7 +48,7 @@ permalink: /ko/docs/
 *   [Aspectran에서의 MyBatis 트랜잭션 관리 가이드](/ko/docs/guides/aspectran-mybatis-transaction-management/)
 *   [Aspectran에서의 JPA 트랜잭션 관리 가이드](/ko/docs/guides/aspectran-jpa-transaction-management/)
 
-### 아키텍처
+### <span class="aspectran-symbol symbol-md" role="img" aria-hidden="true"></span> 아키텍처
 {: #아키텍처-architecture}
 *   [지속 가능한 단순성을 위한 설계: Aspectran 아키텍처 철학](/ko/why-aspectran/)
 *   [Aspectran 아키텍처: 통합 아키텍처 청사진](/ko/docs/guides/aspectran-architecture/)

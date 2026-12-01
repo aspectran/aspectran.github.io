@@ -8,7 +8,7 @@ permalink: /en/docs/
 
 ## <i class="bi bi-gear-wide-connected"></i> Aspectran Framework
 
-### Core Guides
+### <span class="aspectran-symbol symbol-md" role="img" aria-hidden="true"></span> Core Guides
 {: #core-guides}
 *   [Aspectran Overview](/en/docs/guides/aspectran-overview/)
 *   [Aspectran User Guide](/en/docs/guides/aspectran-user-guide/)
@@ -33,7 +33,7 @@ permalink: /en/docs/
 *   [Introduction to Aspectran Daemon](/en/docs/guides/aspectran-daemon-introduction/)
 *   [Remote Command Injection and Control via File Commander](/en/docs/guides/aspectran-daemon-file-commander/)
 
-### Practical Guides
+### <span class="aspectran-symbol symbol-md" role="img" aria-hidden="true"></span> Practical Guides
 {: #practical-guides}
 *   [Aspectran Beans: Practical Guide to IoC/DI](/en/docs/guides/practical-guide-to-beans/)
 *   [Practical Guide to Aspectran Translets](/en/docs/guides/practical-guide-to-translets/)
@@ -48,7 +48,7 @@ permalink: /en/docs/
 *   [MyBatis Transaction Management in Aspectran](/en/docs/guides/aspectran-mybatis-transaction-management/)
 *   [JPA Transaction Management in Aspectran](/en/docs/guides/aspectran-jpa-transaction-management/)
 
-### Architecture
+### <span class="aspectran-symbol symbol-md" role="img" aria-hidden="true"></span> Architecture
 {: #architecture}
 *   [Designing for Sustainable Simplicity: Architectural Philosophy](/en/why-aspectran/)
 *   [Aspectran Architecture: Integrated Architecture Blueprint](/en/docs/guides/aspectran-architecture/)
