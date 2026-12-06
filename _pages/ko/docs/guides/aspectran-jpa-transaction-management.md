@@ -206,7 +206,7 @@ Aspectran JPA 환경을 구축하기 위해 `pom.xml`에 포함해야 할 주요
 <dependency>
     <groupId>io.github.openfeign.querydsl</groupId>
     <artifactId>querydsl-jpa</artifactId>
-    <version>7.7</version>
+    <version>7.8.2</version>
 </dependency>
 ```
 
@@ -217,7 +217,7 @@ Aspectran JPA 환경을 구축하기 위해 `pom.xml`에 포함해야 할 주요
 <dependency>
     <groupId>org.hibernate.orm</groupId>
     <artifactId>hibernate-core</artifactId>
-    <version>7.3.0.Final</version>
+    <version>7.4.17.Final</version>
 </dependency>
 
 <!-- 또는 EclipseLink -->

@@ -206,7 +206,7 @@ Key module information to include in your `pom.xml` to build an Aspectran JPA en
 <dependency>
     <groupId>io.github.openfeign.querydsl</groupId>
     <artifactId>querydsl-jpa</artifactId>
-    <version>7.7</version>
+    <version>7.8.2</version>
 </dependency>
 ```
 
@@ -217,7 +217,7 @@ Choose one implementation that fits your project environment.
 <dependency>
     <groupId>org.hibernate.orm</groupId>
     <artifactId>hibernate-core</artifactId>
-    <version>7.3.0.Final</version>
+    <version>7.4.17.Final</version>
 </dependency>
 
 <!-- OR EclipseLink -->
