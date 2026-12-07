@@ -30,7 +30,7 @@ If console endpoints are exposed publicly, automated attacking tools may target 
 
 ### 2.2 Remote Command Execution (RCE) & Control Hijacking
 If an administrator session is compromised or privileges are abused, arbitrary system commands may be executed on servers, granting full control to an attacker.
-* **Defense Strategy**: Enforce session IP binding to invalidate sessions immediately upon client IP changes, and record all executed control commands and asset access events in the real-time security audit log.
+* **Defense Strategy**: Enforce per-user session IP binding policies (`STRICT`, `RELAXED`, `NONE`) to invalidate sessions immediately upon unauthorized client IP or context (User-Agent and country) changes, and record all executed control commands and asset access events in the real-time security audit log.
 
 ### 2.3 Secondary Damage from Encrypted Asset Leakage
 Vault and System Encryption stores critical infrastructure assets, including database credentials, external API keys, and master encryption keys.
@@ -77,7 +77,7 @@ Aspectow Console includes essential security mechanisms built in at the codebase
 * **Operator-Level Granular IP Restrictions**: Tailored for administrative consoles accessed by a select group of operators, allowed IP patterns (`allowedIps`) can be specified per individual `User`.
 * **Wildcards and Multi-IP Support**: Supports single IPs (`192.168.1.50`, `10.0.0.100`), subnet wildcards (`192.168.1.*`, `10.0.*.*`), and comma/space-separated multi-patterns. (`null` or blank permits unrestricted access).
 * **Pre-Authentication Verification & Audit Logging**: Evaluates client IP immediately upon successful password authentication; rejects login if the IP is disallowed and records the blocked IP and denial reason in the security audit log (`asc_audit_log`).
-* **Session IP Binding Integration**: Following login approval, the session IP binding mechanism invalidates the session immediately if the client IP changes mid-session (mitigating session hijacking), providing dual-layer defense.
+* **Session IP Binding Integration**: Following login approval, the session IP binding mechanism evaluates the user's configured IP binding mode (`ipBindingMode`): under `STRICT` mode, any mid-session IP change invalidates the session immediately; even under `RELAXED` mode for dynamic IP environments, any mismatch in `User-Agent` or country code invalidates the session immediately, providing dual-layer defense.
 * **Integrated User Management UI**: Allowed IPs can be configured and managed easily via the user create/edit modal in **Accounts > Users**.
 
 ### 4.2 Account Lockout Mechanism
@@ -88,7 +88,10 @@ Aspectow Console includes essential security mechanisms built in at the codebase
 
 ### 4.3 Session Security Hardening & Hijacking Prevention
 * **Session Fixation Protection**: Upon successful authentication, the existing session object is completely invalidated (`sessionAdapter.invalidate()`) and a fresh session ID is issued and bound to eliminate session fixation vectors.
-* **Session IP Binding (Hijacking Protection)**: Binds the client IP address from the initial login to the session. Any attempt to reuse stolen session cookies from a different IP address invalidates the session immediately.
+* **Session IP Binding (Hijacking Protection)**: Captures the client IP address, `User-Agent`, and country code (when `IPCountryResolver` is active) at initial login in the session (`UserInfo`), and validates every subsequent request in `AccessControlAspect` according to the user's **Session IP Binding mode (`ipBindingMode`)**. Administrators can configure one of three modes per account in the user create/edit modal under **Accounts > Users**:
+  * **`STRICT` (Default, Exact IP Match)**: Invalidates the session immediately and blocks access if the current request IP differs from the login IP. Recommended for static IP or air-gapped environments and `SUPER_ADMIN` accounts.
+  * **`RELAXED` (User-Agent & Country Match)**: Designed for environments where legitimate users experience IP changes (e.g., corporate dynamic IPs, Wi-Fi/wired switching, VPN reconnects, or mobile networks). Allows IP changes as long as both the browser `User-Agent` and the country code (via `IPCountryResolver`) match the login context; if either `User-Agent` or country differs, the session is treated as compromised and invalidated immediately.
+  * **`NONE` (Disabled)**: Skips IP binding validation. (Should be used sparingly for exceptional multi-region or proxy environments.)
 * **30-Minute Inactivity Timeout**: Sessions expire automatically after 30 minutes of inactivity, and explicit logouts destroy server-side sessions completely.
 
 ### 4.4 Security Audit Logging Operation
@@ -98,7 +101,7 @@ Aspectow Console includes essential security mechanisms built in at the codebase
 
 ### 4.5 Declarative Web Security Headers & Profile Control
 * **Modularized Security Header Configuration (`web-security.xml`)**: Web security header configurations are managed in an independent configuration file (`web-security.xml`) separate from general web definitions (`web.xml`).
-* **Declarative Automatic Security Header Injection**: Via the `htmlWebSecuritySettings` Aspect joinpoint (`headers: [ "Accept=text/html" ]`) defined in `web-security.xml`, five core web security headers are automatically applied to all outgoing HTML view responses:
+* **Declarative Automatic Security Header Injection**: Via the `htmlWebSecuritySettings` Aspect joinpoint (`headers: [ "Accept=text/html" ]`) defined in `web-security.xml`, six core web security headers are automatically applied to all outgoing HTML view responses:
   * `Content-Type: text/html; charset=utf-8`: Prevents source code from being displayed as plain text under `nosniff`.
   * `Content-Security-Policy`: Mitigates XSS attacks and specifies trusted domains for external CDNs and fonts.
   * `X-Frame-Options: SAMEORIGIN`: Prevents Clickjacking attacks.
@@ -115,7 +118,7 @@ Aspectow Console includes essential security mechanisms built in at the codebase
 * **Data Masking Utilities**: Masking helpers in `ConsoleWebUtils` for email addresses (`maskEmail`), IP addresses (`maskIpAddress`), and secret keys (`maskSecret`) ensure sensitive values are safely obscured across UI views.
 
 ### 4.7 Persistent Token-Based Remember-Me Security Architecture
-While Aspectow Console supports persistent Remember-Me authentication allowing administrators to stay logged in past session timeouts, it incorporates an **enterprise-grade 4-tier security defense line** given the sensitive nature of server process control and remote command execution:
+While Aspectow Console supports persistent Remember-Me authentication allowing administrators to stay logged in past session timeouts, it incorporates an **enterprise-grade multi-layered security defense line** given the sensitive nature of server process control and remote command execution:
 
 * **Environment-Based Opt-In Control (Default: Fully Disabled)**:
   * In standard production environments, Remember-Me is disabled (`false`) by default for security hygiene.
@@ -132,7 +135,8 @@ While Aspectow Console supports persistent Remember-Me authentication allowing a
   * Upon detecting theft, **all persistent login tokens for that user are purged from the database**, and a `REMEMBER_ME_THEFT_DETECTED` event is recorded in `asc_audit_log` to contain the breach.
 * **Multi-Environment Context Binding (IP & User-Agent Verification)**:
   * Both client IP and browser `User-Agent` captured at token issuance are persisted in the database.
-  * When an automated login is attempted, if the client IP or `User-Agent` deviates from the issued context, automated login is immediately rejected, audit logs (`REMEMBER_ME_IP_MISMATCH`, `REMEMBER_ME_DEVICE_MISMATCH`) are emitted, and the cookie is destroyed.
+  * When an automated login is attempted, if the client `User-Agent` deviates from the issued context, automated login is immediately rejected, an audit log (`REMEMBER_ME_DEVICE_MISMATCH`) is emitted, and the cookie is destroyed.
+  * IP verification follows the user's `ipBindingMode` policy: under `STRICT` mode (default), any IP mismatch is blocked immediately (`REMEMBER_ME_IP_MISMATCH`); under `RELAXED` mode, automated login is blocked (`REMEMBER_ME_IP_MISMATCH`) only when the resolved country code differs via `IPCountryResolver`, allowing seamless transitions across dynamic IPs within the same country; under `NONE` mode, IP matching is skipped (token rotation and theft detection remain active across all modes).
 * **PBE-Encrypted Cookie & HTTP Transport Security**:
   * The cookie payload (`series:token`) is never transmitted or stored in plaintext; it is strongly encrypted using Aspectran's password-based encryption utility (`PBEncryptionUtils.encrypt`).
   * Cookies enforce `HttpOnly: true`, `SameSite: Lax`, and `Path: /` attributes to prevent XSS script access and mitigate cross-site request forgery (CSRF).
@@ -172,7 +176,7 @@ When deploying Aspectow Console in production environments, customer security ad
 
 1. **Apply IP Whitelisting in Single-Node Deployments**: For small-scale integrated environments, verify that the console access IP Whitelist and inbound firewall rules are properly applied.
 2. **Network Isolation Inspection**: For enterprise environments, ensure that the Console web binding port is not exposed to public interfaces (`0.0.0.0`) and is bound exclusively to internal VPN or Private IPs.
-3. **SUPER_ADMIN Account Hygiene**: Restrict access permissions for master keys and encryption configurations to `SUPER_ADMIN` only, and change administrator passwords periodically.
+3. **SUPER_ADMIN Account Hygiene & Session IP Binding Policy**: Restrict access permissions for master keys and encryption configurations to `SUPER_ADMIN` only, and change administrator passwords periodically. Ensure that accounts in static IP or air-gapped environments (including `SUPER_ADMIN`) retain `STRICT` session IP binding, and that `RELAXED` mode is granted strictly to accounts requiring dynamic IP mobility.
 4. **Regular Audit Log Database Backups**: Periodically back up data in the `asc_audit_log` table and block unauthorized modifications to audit logs.
 5. **External CDN & Domain Policy Verification**: When new static libraries are required, place them in the local static resource directory (`/assets/`), or inspect allowed domains in `web-security.xml`'s `Content-Security-Policy` when using external CDNs.
 6. **Reverse Proxy Integration & Header Deduplication**: If an upstream reverse proxy (e.g., Nginx, HAProxy) globally manages security headers, activate the `console.no-web-security` profile or configure `proxy_hide_header` in the proxy to prevent duplicate response headers.

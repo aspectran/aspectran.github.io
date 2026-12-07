@@ -30,7 +30,7 @@ Aspectow Console은 각각의 Aspectran 노드(서버 인스턴스) 및 클러�
 
 ### 2.2 원격 명령어 실행(RCE) 및 제어 권한 탈취
 관리자 세션이 하이재킹되거나 권한이 남용될 경우, 서버에 임의의 명령어가 실행되어 시스템 전체의 통제권이 공격자에게 넘어갈 수 있습니다.
-* **방어 전략**: 세션 IP 바인딩을 통해 접속 IP 변경 시 세션을 즉시 파기하고, 모든 제어 명령어 및 자산 접근 이력을 보안 감사 로그(Audit Log)에 실시간 기록합니다.
+* **방어 전략**: 사용자별 세션 IP 바인딩 정책(`STRICT`, `RELAXED`, `NONE`)을 통해 접속 IP 또는 클라이언트 컨텍스트(User-Agent 및 국가) 변경 시 세션을 즉시 파기하고, 모든 제어 명령어 및 자산 접근 이력을 보안 감사 로그(Audit Log)에 실시간 기록합니다.
 
 ### 2.3 암호화 자산 유출로 인한 2차 피해
 Vault 및 System Encryption 영역에는 DB 접속 자격증명, 외부 API 키, 암호화 키 등 핵심 자산이 저장되어 있습니다.
@@ -77,7 +77,7 @@ Aspectow Console에는 고객사의 안전한 운용을 위해 핵심 보안 메
 * **운영자 단위 정교한 IP 제약**: 소수의 전용 시스템 관리자 및 운영진으로 구성되는 웹 콘솔 특성에 맞추어, 개별 사용자(`User`) 단위로 접속 허용 IP 패턴(`allowedIps`)을 지정할 수 있습니다.
 * **와일드카드 및 다중 IP 지원**: 단일 IP(`192.168.1.50`, `10.0.0.100`), IP 대역 와일드카드(`192.168.1.*`, `10.0.*.*`), 쉼표/공백 구분 다중 패턴을 지원합니다. (`null` 또는 미입력 시 IP 제약 없이 접속 허용)
 * **로그인 시점 차단 & 감사 로그 기록**: 비밀번호 인증 성공 직후 접속자 IP를 검증하여 허용된 IP 패턴이 아니면 즉시 로그인을 거부하고, 감사 로그(`asc_audit_log`)에 비허용 IP 접속 차단 사유 및 시도 IP를 실시간으로 기록합니다.
-* **세션 IP 바인딩 연동**: 로그인 통과 후에는 기존 세션 IP 바인딩 메커니즘에 의해 접속 중 IP 변경(세션 하이재킹 시도)이 발생할 경우 세션을 즉시 무효화하여 2중 보안을 유지합니다.
+* **세션 IP 바인딩 연동**: 로그인 통과 후에는 각 사용자에게 설정된 세션 IP 바인딩 모드(`ipBindingMode`)에 따라 `STRICT` 모드에서는 접속 중 IP 변경 시 즉시 세션을 무효화하며, 유동 IP 환경 등을 위해 `RELAXED` 모드가 설정된 경우에도 `User-Agent`와 국가 코드가 일치하지 않으면 세션을 즉시 무효화하여 2중 보안을 유지합니다.
 * **사용자 관리 UI 탑재**: 웹 콘솔 **Accounts > Users** 메뉴의 사용자 생성/수정 모달에서 각 운영자 계정별 접속 허용 IP를 손쉽게 등록 및 관리할 수 있습니다.
 
 ### 4.2 계정 무차별 대입 방지 및 계정 잠금 (Account Lockout)
@@ -88,7 +88,10 @@ Aspectow Console에는 고객사의 안전한 운용을 위해 핵심 보안 메
 
 ### 4.3 세션 보안 및 세션 하이재킹 차단 (Session Security Hardening)
 * **세션 고정 공격 차단 (Session Fixation Protection)**: 로그인 성공 시 기존 세션 객체를 완전 파기(`sessionAdapter.invalidate()`)하고 새로운 세션 ID를 발급·바인딩하여 세션 고정 공격을 방지합니다.
-* **세션 IP 바인딩 (Session Hijacking Protection)**: 최초 로그인 시점의 클라이언트 IP를 세션에 바인딩합니다. 탈취된 세션 쿠키를 이용하여 다른 IP 주소에서 접근을 시도할 경우 즉시 세션을 무효화하고 차단합니다.
+* **세션 IP 바인딩 (Session Hijacking Protection)**: 최초 로그인 시점의 클라이언트 IP, `User-Agent`, 국가 코드(`IPCountryResolver` 활성 시)를 세션(`UserInfo`)에 함께 바인딩하고, 이후 요청마다 `AccessControlAspect`에서 사용자별 **Session IP Binding 모드(`ipBindingMode`)**에 따라 세션 유효성을 검증합니다. 웹 콘솔 **Accounts > Users** 메뉴의 사용자 생성/수정 모달에서 계정별로 다음 3가지 모드를 지정할 수 있습니다:
+  * **`STRICT` (기본값, IP 완전 일치)**: 로그인 시점의 IP와 현재 요청 IP가 다르면 즉시 세션을 무효화하고 차단합니다. 고정 IP 및 폐쇄망 환경이나 `SUPER_ADMIN` 계정에 권장됩니다.
+  * **`RELAXED` (User-Agent 및 국가 코드 일치)**: 기업 내 유동 IP(Wi-Fi/유선 전환, VPN 재접속)나 모바일 이동 환경처럼 정상 사용자의 IP가 변경될 수 있는 경우를 위해, IP가 달라지더라도 브라우저 `User-Agent`와 국가 코드(`IPCountryResolver` 기준)가 로그인 시점과 모두 일치하면 세션을 유지합니다. 반면 `User-Agent` 또는 국가가 달라지면 탈취 시도로 간주하여 즉시 세션을 무효화합니다.
+  * **`NONE` (비활성화)**: IP 바인딩 검증을 수행하지 않습니다. (특수 프록시/멀티 리전 환경 등 예외적인 경우에만 제한적으로 사용)
 * **30분 무활동 타임아웃**: 30분간 무활동 시 세션이 자동 만료되며, 로그아웃 시 서버 측 세션을 즉시 완전 파기합니다.
 
 ### 4.4 보안 감사 로그 (Security Audit Logging) 운용
@@ -98,7 +101,7 @@ Aspectow Console에는 고객사의 안전한 운용을 위해 핵심 보안 메
 
 ### 4.5 선언적 보안 HTTP 응답 헤더 및 프로필 기반 통제 (Web Security Headers & XSS)
 * **독립된 보안 헤더 설정 분리 (`web-security.xml`)**: 웹 보안 헤더 설정은 일반 웹 설정(`web.xml`)과 분리된 전용 설정 파일(`web-security.xml`)로 모듈화되어 관리됩니다.
-* **선언적 보안 헤더 자동 적용**: `web-security.xml`의 `htmlWebSecuritySettings` Aspect 조인포인트(`headers: [ "Accept=text/html" ]`)를 통해 브라우저로 전송되는 모든 HTML 뷰 응답에 5대 핵심 웹 보안 헤더가 자동 적용됩니다:
+* **선언적 보안 헤더 자동 적용**: `web-security.xml`의 `htmlWebSecuritySettings` Aspect 조인포인트(`headers: [ "Accept=text/html" ]`)를 통해 브라우저로 전송되는 모든 HTML 뷰 응답에 6대 핵심 웹 보안 헤더가 자동 적용됩니다:
   * `Content-Type: text/html; charset=utf-8`: `nosniff` 적용 시 소스코드가 Plain Text로 노출되는 현상 방지
   * `Content-Security-Policy`: XSS 공격 차단 및 허용된 외부 CDN/폰트 도메인 지정
   * `X-Frame-Options: SAMEORIGIN`: 클릭재킹(Clickjacking) 공격 방지
@@ -115,7 +118,7 @@ Aspectow Console에는 고객사의 안전한 운용을 위해 핵심 보안 메
 * **데이터 마스킹 유틸리티**: `ConsoleWebUtils` 내 이메일(`maskEmail`), IP 주소(`maskIpAddress`), 시크릿 키(`maskSecret`) 마스킹 헬퍼를 활용하여 UI 화면 상에 민감 정보가 안전하게 표출되도록 보호합니다.
 
 ### 4.7 영속적 토큰 기반 Remember-Me 보안 아키텍처 (Persistent Token Rotation & Theft Detection)
-Aspectow Console은 세션 만료 후에도 로그인을 유지할 수 있는 Remember-Me 기능을 제공하지만, 일반 B2C 서비스와 달리 서버 프로세스 제어 및 원격 명령 실행 등 고권한을 다루므로 **엔터프라이즈급 4중 보안 방어선**을 기본 내장하고 있습니다.
+Aspectow Console은 세션 만료 후에도 로그인을 유지할 수 있는 Remember-Me 기능을 제공하지만, 일반 B2C 서비스와 달리 서버 프로세스 제어 및 원격 명령 실행 등 고권한을 다루므로 **엔터프라이즈급 다층 보안 방어선**을 기본 내장하고 있습니다.
 
 * **환경 기반 Opt-In 제어 (기본값: 완전 비활성화)**:
   * 일반 운영(Production) 환경에서는 보안을 위해 기능이 기본적으로 비활성화(`false`)됩니다.
@@ -132,7 +135,8 @@ Aspectow Console은 세션 만료 후에도 로그인을 유지할 수 있는 Re
   * 탈취 감지 시 해당 사용자의 **모든 Persistent Login 토큰을 DB에서 일괄 강제 삭제**하고 보안 감사 로그(`asc_audit_log`)에 `REMEMBER_ME_THEFT_DETECTED` 이벤트를 기록하여 추가 피해를 원천 봉쇄합니다.
 * **다중 환경 컨텍스트 바인딩 (IP & User-Agent Verification)**:
   * 토큰 발급 시점의 접속 IP와 브라우저 `User-Agent`를 DB에 함께 기록합니다.
-  * 자동 로그인 시도시 현재 클라이언트의 IP 또는 `User-Agent`가 발급 시점과 다를 경우 자동 로그인을 즉시 차단하고, 감사 로그(`REMEMBER_ME_IP_MISMATCH`, `REMEMBER_ME_DEVICE_MISMATCH`)를 남긴 후 쿠키를 파기합니다.
+  * 자동 로그인 시도 시 현재 클라이언트의 `User-Agent`가 발급 시점과 다를 경우 즉시 차단하고 감사 로그(`REMEMBER_ME_DEVICE_MISMATCH`)를 남긴 후 쿠키를 파기합니다.
+  * IP 변경 여부는 해당 사용자의 `ipBindingMode` 정책을 따릅니다. `STRICT` 모드(기본값)에서는 IP가 다르면 즉시 차단(`REMEMBER_ME_IP_MISMATCH`)하며, `RELAXED` 모드에서는 `IPCountryResolver`를 통해 국가 코드가 달라진 경우에만 차단(`REMEMBER_ME_IP_MISMATCH`)하여 동일 국가 내 유동 IP 이동을 허용합니다. `NONE` 모드에서는 IP 일치 검증을 생략합니다(토큰 순환 및 탈취 감지 검증은 모든 모드에서 동일하게 유지).
 * **PBE 암호화 쿠키 및 HTTP 전송 보안**:
   * 쿠키 값(`series:token`)은 평문 노출 없이 Aspectran 내장 암호화 유틸리티(`PBEncryptionUtils.encrypt`)를 통해 강력하게 암호화되어 클라이언트에 저장됩니다.
   * 쿠키에 `HttpOnly: true`, `SameSite: Lax`, `Path: /` 속성을 강제 적용하여 XSS 스크립트에 의한 쿠키 탈취 및 CSRF 공격을 차단합니다.
@@ -172,7 +176,7 @@ Aspectow Console을 운영 환경에 배치할 때 고객사 보안 담당자는
 
 1. **단일 노드 구동 시 IP 허용 목록 적용**: 소규모 통합 구동 환경인 경우 콘솔 접근 허용 IP Whitelist 및 인바운드 방화벽 규칙이 적용되어 있는지 점검합니다.
 2. **네트워크 격리 점검**: 대규모 환경의 경우 Console 웹 바인딩 포트가 공인 망(`0.0.0.0`)에 포함되지 않고 사내 VPN 또는 Private IP로 바인딩되어 있는지 확인합니다.
-3. **SUPER_ADMIN 계정 관리**: 마스터 키 및 암호화 설정 접근 권한을 최상위 관리자(`SUPER_ADMIN`)로 최소화하고, 관리자 비밀번호를 주기적으로 변경합니다.
+3. **SUPER_ADMIN 계정 및 세션 IP 바인딩 정책 관리**: 마스터 키 및 암호화 설정 접근 권한을 최상위 관리자(`SUPER_ADMIN`)로 최소화하고, 관리자 비밀번호를 주기적으로 변경합니다. 또한 고정 IP 또는 폐쇄망 환경의 관리자 계정은 세션 IP 바인딩 모드를 `STRICT`로 유지하고, 유동 IP 환경으로 인해 `RELAXED` 모드가 필요한 계정에 한해서만 제한적으로 허용되어 있는지 점검합니다.
 4. **감사 로그 DB 주기적 백업**: `asc_audit_log` 테이블 데이터를 정기적으로 백업하고 권한 없는 자에 의한 감사 로그 수정을 차단합니다.
 5. **외부 CDN 및 도메인 정책 점검**: 신규 정적 라이브러리가 필요한 경우 사내 자체 정적 자원 디렉터리(`/assets/`)로 배치하거나, 외부 CDN 사용 시 `web-security.xml`의 `Content-Security-Policy` 허용 도메인을 점검합니다.
 6. **리버스 프록시 연동 및 보안 헤더 중복 점검**: Nginx, HAProxy 등 상위 리버스 프록시에서 보안 헤더를 전역 관리하는 경우, `console.no-web-security` 프로필을 활성화하거나 프록시 설정에서 `proxy_hide_header`를 지정하여 헤더 중복을 방지합니다.
