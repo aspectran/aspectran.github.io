@@ -46,15 +46,15 @@
 {% endif %}
 {% case type %}
   {% when 'success' %}
-    {% assign icon = '<i class="bi bi-check-circle fs-3 pe-3"></i>' %}
+    {% assign icon = '<i class="bi bi-check-circle px-1 me-1"></i>' %}
   {% when 'danger' %}
-    {% assign icon = '<i class="bi bi-check-circle fs-3 pe-3"></i>️' %}
+    {% assign icon = '<i class="bi bi-check-circle px-1 me-1"></i>️' %}
   {% when 'warning' %}
-    {% assign icon = '<i class="bi bi-exclamation-triangle fs-3 pe-3"></i>' %}
+    {% assign icon = '<i class="bi bi-exclamation-triangle px-1 me-1"></i>' %}
   {% when 'info' %}
-    {% assign icon = '<i class="bi bi-info-circle fs-3 pe-3"></i>' %}
+    {% assign icon = '<i class="bi bi-info-circle px-1 me-1"></i>' %}
 {% endcase %}
-<div class="alert alert-{{ type }} d-flex align-items-center py-2 {{ include.classes }}" role="alert">
+<div class="alert alert-{{ type }} d-flex p-2 p-lg-3 ps-lg-2 {{ include.classes }}" role="alert">
   {{ icon }}
   {{ entry[1] | strip | markdownify }}
 </div>
