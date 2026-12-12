@@ -189,12 +189,20 @@ Aspectran을 웹 애플리케이션으로 실행할 때의 환경을 정의합�
 - **`legacyHeadHandling`**: 레거시 시스템과의 호환성을 위해 HEAD 요청을 GET 요청처럼 처리할지 여부를 설정합니다.
 - **`proxyAddressForwarding`**: 리버스 프록시(Reverse Proxy) 환경에서 전달되는 `X-Forwarded-*` 헤더들(`X-Forwarded-For`, `X-Forwarded-Proto`, `X-Forwarded-Host`, `X-Forwarded-Port`, `X-Forwarded-Path`)을 인식하여 클라이언트의 원본 IP 주소, 프로토콜, 호스트, 포트 및 경로 정보를 사용할지 여부를 설정합니다.
   > ⚠️ **보안 주의사항 (Header Spoofing / IP Spoofing 위험)**
-  > 
+  >
   > `proxyAddressForwarding: true`로 설정하면 클라이언트가 전송한 `X-Forwarded-*` 헤더 값을 신뢰하게 됩니다.
-  > 
+  >
   > Nginx, HAProxy, AWS ALB 등 신뢰할 수 있는 리버스 프록시나 로드 밸런서가 전단에 배치되어 있지 않은 상태에서 이 옵션을 켜면, 외부 악의적 클라이언트가 `X-Forwarded-For` 헤더를 위조(Spoofing)하여 IP 기반 접근 제어(ACL) 및 차단 목록을 우회하거나, `X-Forwarded-Host`/`X-Forwarded-Proto` 헤더를 위조하여 Host 헤더 공격, 캐시 오염, 잘못된 리디렉션 등을 유발할 수 있습니다.
-  > 
+  >
   > 따라서 **신뢰할 수 있는 프록시 서버가 외부 클라이언트의 `X-Forwarded-*` 헤더를 재작성하거나 적절히 제거하도록 인프라 보안 조치가 완료된 환경에서만 이 옵션을 활성화해야 합니다.**
+- **`sse`**: `WebService` 컨텍스트 단위로 `SseEmitterRegistry`가 관리하는 Server-Sent Events(SSE) 동작 설정(`WebSseConfig`)을 정의합니다.
+    - **`enabled`**: 자동 `SseEmitter` 추적 및 유휴 하트비트 전송 기능을 활성화할지 여부를 설정합니다(기본값: `true`). `false`로 설정하면 용량 검사 및 레지스트리 등록을 수행하지 않습니다.
+    - **`heartbeatInterval`**: 활성 emitter에 하트비트 프레임을 전송하기까지의 유휴 기준 시간(밀리초)을 지정합니다(기본값: `15000`). `0` 이하로 설정하면 자동 하트비트를 비활성화합니다.
+    - **`heartbeatComment`**: 하트비트 프레임에 사용할 SSE 주석 텍스트를 지정합니다. 빈 문자열(기본값)은 `:\n\n`을 생성하며, `"ping"`과 같이 지정하면 `:ping\n\n`을 전송합니다.
+    - **`defaultTimeout`**: `SseEmitter.getTimeout()`이 `null`일 때 적용할 컨텍스트 기본 emitter 타임아웃(밀리초)을 지정합니다(기본값: 미설정).
+    - **`maxEmitters`**: 해당 `WebService` 컨텍스트에서 동시에 허용할 최대 활성 emitter 수를 지정합니다(`0` 이하는 무제한, 기본값: `0`).
+    - **`overflowPolicy`**: `maxEmitters` 한도를 초과했을 때 적용할 정책을 지정합니다. `REJECT`(기본값, `IllegalStateException` 발생) 또는 `CLOSE_OLDEST`(가장 오래된 emitter를 완료시켜 축출)를 사용할 수 있습니다.
+    - **`asyncHeartbeat`**: 하트비트 쓰기를 가상 스레드를 통해 비동기로 디스패치할지 여부를 설정합니다(기본값: `false`, 단 블로킹 `OutputStream`이 공유 하트비트 스케줄러를 멈추는 것을 방지하기 위해 Servlet 런타임에서는 기본값이 `true`로 동작).
 - **`acceptable`**: 웹 환경에서 허용(`+`)하거나 거부(`-`)할 Translet 요청 URL 패턴을 정의합니다. `/**`는 모든 요청을 의미합니다.
 
 ## 7. 전체 설정 예제
@@ -325,6 +333,15 @@ web: {
     trailingSlashRedirect: true
     legacyHeadHandling: true
     proxyAddressForwarding: false
+    sse: {
+        enabled: true
+        heartbeatInterval: 15000
+        heartbeatComment: ""
+        defaultTimeout: 60000
+        maxEmitters: 1000
+        overflowPolicy: REJECT
+        asyncHeartbeat: false
+    }
     acceptable: {
         +: /**
     }
