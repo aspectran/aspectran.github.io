@@ -189,12 +189,11 @@ Aspectran의 `AnnotatedConfigParser`는 액션 메서드의 **정적 반환 타�
 public SseEmitter stream(@NonNull Translet translet) {
     UserInfo userInfo = getCurrentUser(translet);
     if (userInfo == null) {
-        translet.response(new CustomTransformResponse(new FailureResponse().unauthorized()));
+        translet.transform(new FailureResponse().unauthorized());
         return null;
     }
     if (!isNotificationEnabled() || !isSseEnabled()) {
-        translet.response(new CustomTransformResponse(
-                new FailureResponse("Notification SSE stream is disabled").forbidden()));
+        translet.transform(new FailureResponse("Notification SSE stream is disabled").forbidden());
         return null;
     }
     return notificationService.subscribeStream(userInfo.getUserId());
