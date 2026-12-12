@@ -22,6 +22,7 @@ permalink: /ko/docs/
 *   [Aspectran Scheduler: Translet을 이용한 작업 자동화](/ko/docs/guides/aspectran-scheduler/)
 *   [Aspectran Session Manager: 상태 관리 및 세션 클러스터링 가이드](/ko/docs/guides/aspectran-session-manager/)
 *   [Aspectran 뷰(View) 기술](/ko/docs/guides/aspectran-view-technologies/)
+*   [Aspectran SSE (Server-Sent Events) 가이드](/ko/docs/guides/aspectran-sse-guide/)
 *   [Aspectran Profiles](/ko/docs/guides/aspectran-profiles/)
 *   [Aspectran 프로퍼티 구성 및 활용](/ko/docs/guides/aspectran-properties/)
 *   [AsEL (Aspectran Expression Language) 소개](/ko/docs/guides/introduce-asel/)

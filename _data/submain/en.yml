@@ -46,6 +46,8 @@ aspectran:
           url: /en/docs/guides/aspectran-session-manager/
         - title: View Tech
           url: /en/docs/guides/aspectran-view-technologies/
+        - title: SSE Guide
+          url: /en/docs/guides/aspectran-sse-guide/
         - title: Profiles
           url: /en/docs/guides/aspectran-profiles/
         - title: Properties

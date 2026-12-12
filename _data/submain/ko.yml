@@ -46,6 +46,8 @@ aspectran:
           url: /ko/docs/guides/aspectran-session-manager/
         - title: 뷰 기술
           url: /ko/docs/guides/aspectran-view-technologies/
+        - title: SSE 가이드
+          url: /ko/docs/guides/aspectran-sse-guide/
         - title: 프로파일
           url: /ko/docs/guides/aspectran-profiles/
         - title: 프로퍼티

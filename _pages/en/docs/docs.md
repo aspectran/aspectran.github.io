@@ -22,6 +22,7 @@ permalink: /en/docs/
 *   [Aspectran Scheduler: Task Automation with Translets](/en/docs/guides/aspectran-scheduler/)
 *   [Aspectran Session Manager: State Management & Session Clustering Guide](/en/docs/guides/aspectran-session-manager/)
 *   [Aspectran View Technologies](/en/docs/guides/aspectran-view-technologies/)
+*   [Aspectran SSE (Server-Sent Events) Guide](/en/docs/guides/aspectran-sse-guide/)
 *   [Aspectran Profiles](/en/docs/guides/aspectran-profiles/)
 *   [Aspectran Property Configuration and Utilization](/en/docs/guides/aspectran-properties/)
 *   [Introduction to AsEL (Aspectran Expression Language)](/en/docs/guides/introduce-asel/)
