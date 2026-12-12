@@ -24,6 +24,7 @@ In-depth technical specifications covering Aspectran's execution engine, resourc
 *   [Aspectran Configuration Loading Mechanism](/en/docs/mechanisms/aspectran-loading-mechanism/)
 *   [In-Depth Analysis of the Logging Mechanism](/en/docs/mechanisms/aspectran-logging-mechanism/)
 *   [Request and Response Handling Mechanism](/en/docs/mechanisms/aspectran-request-response/)
+*   [Deep Dive into Asynchronous Request Processing and Execution Timeout Mechanisms](/en/docs/mechanisms/aspectran-async-timeout-mechanism/)
 *   [In-Depth Analysis of Configuration Rule Architecture](/en/docs/mechanisms/aspectran-rule-architecture/)
 *   [In-Depth Analysis of Service Architecture](/en/docs/mechanisms/aspectran-services/)
 *   [AOP Proxy Mechanism: `AbstractBeanProxy` and `ProxyActivity`](/en/docs/mechanisms/new-aop-proxy-mechanism/)
