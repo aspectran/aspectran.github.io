@@ -5,7 +5,7 @@ subheadline: Core Guides
 
 Aspectran includes built-in **Server-Sent Events (SSE)** support so applications can reliably push one-way, real-time event streams to clients. Aspectran's SSE architecture is built on a **protocol-neutral streaming SPI** independent of any Servlet-specific API, allowing the exact same application code to run across **Servlet**, **Undertow (Aspectow Enterprise)**, and **Netty (Aspectow Edge)** runtimes.
 
-This guide covers everything needed to build production-grade SSE endpoints with Aspectran, including sending events with `SseEmitter`, formatting and JSON serialization rules in `SseEventBuilder`, grouping and broadcasting with `SseEmitterGroup`, context-scoped `SseEmitterRegistry` management and `web.sse` configuration, runtime-specific behavior, and graceful shutdown draining.
+This guide covers everything needed to build production-grade SSE endpoints with Aspectran, including sending events with `SseEmitter`, formatting and JSON serialization rules in `SseEventBuilder`, grouping and broadcasting with `SseEmitterGroup`, context-scoped `SseEmitterRegistry` management and `web.sse` configuration, **decoupling SSE streaming from HTTP session lifecycles**, runtime-specific behavior, and graceful shutdown draining.
 
 ## 1. Architecture and Core Components
 
@@ -357,6 +357,7 @@ Rather than spawning a timer thread per connection, `DefaultSseEmitterRegistry` 
 ### 6.1. Servlet Environment (`aspectran-web-servlet`)
 
 *   **`asyncSupported` Requirement**: `HttpServletResponseAdapter` opens the stream via `HttpServletRequest.startAsync()`. If `asyncSupported` is not enabled on `WebActivityServlet` and every Servlet filter in the request chain (`TowServlet`/`TowFilter`, `JettyServlet`/`JettyFilter`, or `web.xml`), an `IllegalStateException` is thrown.
+*   **Timeout Handling on Already-Started `AsyncContext`**: When a translet declares `async="true"` or an upstream Servlet filter has already started `AsyncContext` and returned the initial dispatch to the container (`request.isAsyncStarted() == true`), some Servlet containers (such as Undertow Servlet) throw an `IllegalStateException` if `AsyncContext.setTimeout(long)` is invoked afterwards. In that situation, Aspectran honors the timeout already configured on `AsyncContext`, logs the condition at debug level instead of failing the stream, and opens the stream cleanly.
 *   **Async Heartbeat Enabled by Default**: Because Servlet `OutputStream` writes are blocking I/O, `AbstractServletWebService` defaults `asyncHeartbeat` to `true` (unless explicitly configured in `web.sse.asyncHeartbeat`) so a slow client cannot stall the shared heartbeat scheduler thread.
 
 **Undertow Servlet Context (`TowServlet`) Example:**
@@ -425,9 +426,57 @@ When a server or web context stops, `AbstractWebService` drains SSE and streamin
 2.  **Fallback Stream Cleanup (`activeStreams`)**: Iterates over any remaining tracked `ResponseStream` instances (including non-SSE streams or streams opened prior to registry completion) and completes them.
 3.  **Container Drain**: With all long-lived streams closed, Undertow, Jetty, or Netty completes its graceful shutdown wait cleanly.
 
-## 7. Production Best Practices Checklist
+## 7. SSE Streaming and HTTP Session Lifecycle
+
+While an SSE connection can stay open for minutes or hours as a long-lived response, the application request transaction that accesses and updates the HTTP session finishes as soon as the initial controller method and its `after` / `finally` advices complete. Aspectran **decouples the initial request's session transaction from the lifetime of the streaming response** so the server runtime does not hold the session open unnecessarily.
+
+### 7.1. Why Sessions Must Complete When the Initial Request Ends
+
+Under default Servlet or HTTP container lifecycles, an asynchronous stream (`AsyncContext` or `HttpServerExchange`) keeps the request marked as "in progress" until the stream closes. If the session's active request counter (`active requests`) remains `>= 1` for the entire lifetime of an open SSE stream, several problems arise:
+
+1.  **Idle Session Expiration Disabled**: Both Aspectran's `ManagedSession` and Jetty's session handler only restart their inactivity timers (`SessionInactivityTimer`) when `requests == 0`. Even if a user leaves a browser tab idle well past `maxInactiveInterval`, automatic idle expiration never triggers.
+2.  **Delayed Persistence to `SessionStore`**: `ManagedSession.complete()` and `AbstractSessionCache.release()` only persist session state to `SessionStore` when `requests == 0`. Updates written by other regular page requests while an SSE stream is open are not saved to file, database, or Redis stores until the SSE connection closes.
+3.  **Cluster Synchronization and Premature Eviction Risks**: While `requests > 0`, `ManagedSession.access()` skips `refreshSession()`, preventing the node from loading session updates made on other cluster nodes. Furthermore, because the `expiry` timestamp in `SessionStore` is not persisted, a `HouseKeeper` on another node may treat the session as expired based on stored timestamps and delete it prematurely.
+4.  **Blocked Memory Cache Eviction & Slot Occupation**: Memory cache eviction (`evictionIdleSecs`) also skips sessions with `requests > 0`, leaving idle SSE sessions pinned in memory and consuming `maxActiveSessions` capacity.
+
+### 7.2. Early Session Completion Across Runtimes
+
+Aspectran completes the active session (`complete()`) not immediately inside `StreamingResponse.respond()`, but inside **`removeCurrentActivity()` after `after` and `finally` advices have finished executing**. This ensures advices can still safely access the session, while returning the active request count to `0` as soon as the SSE stream is handed off to the background.
+
+| Runtime | Component & Mechanism | Behavior Guarantee |
+| :--- | :--- | :--- |
+| **Netty** (`aspectran-with-netty`) | `NettyActivity.removeCurrentActivity()` | Calls `NettySessionAdapter.complete()` right after the `StreamingResponder` and advices finish, dropping `requests` to `0` immediately. |
+| **Undertow Native** (`aspectran-with-undertow`) | `TowActivity.removeCurrentActivity()` + `TowSessionManager` | Calls `TowSessionManager.completeActiveSession(exchange)` when `isOriginalActivity() && isStreaming()`. A `SESSION_COMPLETED` attachment ensures `LightRequestHandler`'s `ExchangeCompletionListener` never re-accesses or double-completes the session when the exchange later closes. |
+| **Undertow Servlet** (`aspectran-with-undertow` + `web-servlet`) | `ServletWebActivity.removeCurrentActivity()` + `ServletRequestHandlerFactory` | Registers a `Consumer<HttpServletRequest>` hook under `ServletWebService.STREAMING_SESSION_COMPLETER_ATTR_NAME` on `ServletContext`. When a streaming activity ends (including `async="true"` dispatches), `ServletRequestWrapper` is unwrapped to locate the underlying `HttpServerExchange` and invoke `TowSessionManager.completeActiveSession(exchange)`. |
+| **Embedded Jetty 12** (`aspectran-with-jetty` + `web-servlet`) | `JettyWebAppContext` + `JettySessionHandler` | `JettyWebAppContext.deferredInitialize()` binds `jettySessionHandler::completeActiveSession` to `STREAMING_SESSION_COMPLETER_ATTR_NAME`. `JettySessionHandler` overrides `addSessionStreamWrapper(Request)` with a `SESSION_COMPLETED_ATTR` guard so Jetty's later stream completion (`succeeded()` / `failed()`) will not invoke `ManagedSession.release()` a second time. |
+| **External Servlet Containers** (Tomcat / Plain WAR) | Container policy or system option | **Tomcat** calls `endAccess()` when the initial dispatch returns under its default setting (`org.apache.catalina.session.StandardSession.ACTIVITY_CHECK=false`), whereas `-Dorg.apache.catalina.session.StandardSession.ACTIVITY_CHECK=true` keeps the session active until `AsyncContext` completes. **Plain external WAR deployments** without Aspectran's session handler follow the container's standard `HttpSession` behavior because the Servlet API exposes no early-completion hook. |
+
+### 7.3. Handling SSE After Session Expiration (Application Policy)
+
+Once the initial request completes the session promptly, the session expires normally if the user performs no other requests for `maxInactiveInterval`. Because how open SSE streams should behave upon session expiration depends on your application's UX and security policy, Aspectran intentionally keeps `SseEmitterRegistry` decoupled from `SessionListener`. Choose the model that fits your use case:
+
+#### Pattern A: Auxiliary Channel (Notification Badges, Background Task Status)
+
+*   **Stay on Screen + Deferred Auth Check (Default, No Listener Wiring)**: Leave the emitter running until the user clicks a link or invokes an API; at that point, your authentication interceptor detects the expired session and redirects to login. No `SessionListener` wiring is needed (however, if sensitive user-specific data is pushed continuously over SSE, use the immediate termination approach below).
+*   **Close SSE Immediately on Session Expiration or Logout**: Group emitters by `sessionId` (obtained via `translet.getSessionAdapter().getId(false)` so missing sessions are not created) in an `SseEmitterGroup<String>`, and call `emitterGroup.complete(sessionId)` inside `SessionListener.sessionDestroyed(...)` (for Aspectran's `SessionManager`) or `HttpSessionListener.sessionDestroyed(...)` (for Servlet containers).
+    *   Optionally emit a custom event such as `session-expired` right before `complete()` so the browser can call `eventSource.close()` and navigate to the login page.
+    *   Because `ManagedSession.invalidate()` invokes `sessionDestroyed` while holding the session lock, offload `emitter.complete()` or outbound I/O to an asynchronous executor when closing multiple emitters to avoid lock contention.
+
+> ⚠️ **Preventing Browser `EventSource` Reconnect Loops After Session Expiration**\
+> Standard browser `EventSource` automatically reconnects after `retry` milliseconds (typically ~3 seconds) whenever the server closes the stream. If your auth aspect/interceptor responds to a reconnect request (`/sse/...`) after session expiration with `302 Redirect -> /login` or `200 OK` (login HTML), `EventSource` will treat it unexpectedly and spin in a retry loop. Always return **`401 Unauthorized` (or `204 No Content`)** for unauthenticated SSE requests so the browser stops reconnecting cleanly.
+
+#### Pattern B: Primary Feature (Real-Time Monitoring Dashboards)
+
+When users keep a monitoring dashboard open for extended periods without navigating elsewhere, the SSE stream no longer keeps the session alive automatically, so choose an explicit keep-alive strategy:
+
+1.  **Periodic Foreground Keep-Alive Requests (Recommended)**: Have the dashboard poll a lightweight keep-alive endpoint (`GET /session/ping`) at an interval shorter than `maxInactiveInterval` only while the tab is visible (`document.visibilityState === "visible"`). Once the user closes the tab or leaves it inactive in the background, the session expires naturally.
+2.  **Extended Session Timeout**: Call `session.setMaxInactiveInterval(...)` for dedicated monitoring accounts or monitoring mode sessions.
+3.  **Stateless Token-Authenticated Streams**: Decouple the monitoring stream from `HttpSession` completely using short-lived signed tokens or headers, letting clients refresh credentials on reconnect.
+
+## 8. Production Best Practices Checklist
 
 *   **Stop Background Producers on Disconnect**: Always exit background push loops when `emitter.send(...)` throws `IOException` or `IllegalStateException`, or when `onCompletion(...)` fires, to avoid leaking threads or work.
 *   **Verify Reverse Proxy Timeouts**: Aspectran sets `Cache-Control: no-cache` and `X-Accel-Buffering: no` automatically, but ensure upstream proxies or load balancers (Nginx `proxy_read_timeout`, AWS ALB idle timeout, etc.) are configured higher than `web.sse.heartbeatInterval`.
 *   **Per-Context Isolation**: In multi-context servers (e.g., `root`, `admin`, `api`), each `WebService` has its own `SseEmitterRegistry` and `web.sse` settings, allowing distinct `maxEmitters` and heartbeat policies per context.
 *   **Consistent `StringifyContext` Usage**: When setting a custom `StringifyContext` on an emitter, use `emitter.send(event -> ...)` or `emitter.createEventBuilder()`. When broadcasting through `SseEmitterGroup`, configure `group.setStringifyContext(...)` on the group as well.
+*   **Session Expiration & Reconnect Handling**: Because active session request counts drop back to `0` as soon as the SSE request finishes, wire `SessionListener`/`HttpSessionListener` to `SseEmitterGroup` if expired sessions must close open streams immediately, and ensure your auth interceptor returns `401 Unauthorized` rather than a login redirect on expired SSE reconnects.

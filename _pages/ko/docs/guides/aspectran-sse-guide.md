@@ -5,7 +5,7 @@ subheadline: 핵심 가이드
 
 Aspectran은 클라이언트에게 단방향 실시간 이벤트 스트림을 안정적으로 푸시할 수 있도록 **Server-Sent Events(SSE)** 기능을 내장하고 있습니다. Aspectran의 SSE 아키텍처는 특정 서블릿 API에 종속되지 않는 **프로토콜 중립 스트리밍 SPI** 위에 설계되어, **Servlet**, **Undertow(Aspectow Enterprise)**, **Netty(Aspectow Edge)** 런타임 모두에서 동일한 애플리케이션 코드로 동작합니다.
 
-이 가이드에서는 `SseEmitter`를 이용한 기본 이벤트 전송부터 `SseEventBuilder`의 직렬화 규칙, `SseEmitterGroup`을 활용한 그룹 브로드캐스트, 컨텍스트 단위로 자동 관리되는 `SseEmitterRegistry`와 `web.sse` 설정, 그리고 런타임별 동작 특성과 Graceful Shutdown 메커니즘까지 SSE 개발에 필요한 모든 내용을 상세히 다룹니다.
+이 가이드에서는 `SseEmitter`를 이용한 기본 이벤트 전송부터 `SseEventBuilder`의 직렬화 규칙, `SseEmitterGroup`을 활용한 그룹 브로드캐스트, 컨텍스트 단위로 자동 관리되는 `SseEmitterRegistry`와 `web.sse` 설정, **SSE 스트리밍과 HTTP 세션 수명 주기의 분리**, 그리고 런타임별 동작 특성과 Graceful Shutdown 메커니즘까지 SSE 개발에 필요한 모든 내용을 상세히 다룹니다.
 
 ## 1. 아키텍처 및 핵심 구성 요소
 
@@ -357,6 +357,7 @@ web: {
 ### 6.1. Servlet 환경 (`aspectran-web-servlet`)
 
 *   **`asyncSupported` 필수 설정**: `HttpServletResponseAdapter`는 `HttpServletRequest.startAsync()`를 사용하여 스트림을 엽니다. 서블릿 컨테이너 설정(`TowServlet`/`TowFilter`, `JettyServlet`/`JettyFilter`, 또는 `web.xml`)에서 `WebActivityServlet`과 요청 경로에 걸친 모든 서블릿 필터에 비동기 지원(`asyncSupported`)이 활성화되어 있지 않으면 `IllegalStateException`이 발생합니다.
+*   **이미 시작된 `AsyncContext`의 타임아웃 처리**: 트랜슬릿에 `async="true"`가 선언되었거나 선행 서블릿 필터 등이 이미 `AsyncContext`를 시작해 컨테이너로 디스패치가 반환된 상태(`request.isAsyncStarted() == true`)에서는, 서블릿 컨테이너(예: Undertow Servlet)에 따라 `AsyncContext.setTimeout(long)` 호출 시 `IllegalStateException`이 발생할 수 있습니다. Aspectran은 이 경우 기존 `AsyncContext`에 설정된 타임아웃을 우선 존중하여 예외를 전파하지 않고 디버그 로그만 남긴 뒤 스트림을 정상 오픈합니다.
 *   **비동기 하트비트 기본 활성화**: Servlet 스트림의 `write()` / `flush()`는 블로킹 I/O로 동작하므로, 느린 클라이언트 한 명 때문에 공유 하트비트 스케줄러 스레드가 멈추지 않도록 `AbstractServletWebService`는 `web.sse.asyncHeartbeat`가 명시되지 않은 경우 기본값을 `true`로 설정하여 가상 스레드 풀을 통해 하트비트를 격리 실행합니다.
 
 **Undertow 서블릿 컨텍스트 (`TowServlet`) 설정 예:**
@@ -425,9 +426,57 @@ web: {
 2.  **안전망 정리 (`activeStreams`)**: 레지스트리 등록 이전이나 비-SSE 스트리밍 등 `WebService`에 추적된 나머지 활성 `ResponseStream`도 순회하며 `complete()`로 마무리를 보장합니다.
 3.  **컨테이너 종료**: 열려 있던 모든 스트리밍 요청이 닫힌 뒤 Undertow/Jetty/Netty의 정상 종료 단계가 깔끔하게 마무리됩니다.
 
-## 7. 실전 개발 체크리스트
+## 7. SSE 스트리밍과 HTTP 세션 수명 주기
+
+SSE 연결은 수 분에서 수 시간 동안 열려 있는 장기 응답(Long-lived response)인 반면, HTTP 세션을 열람·갱신하는 애플리케이션 요청 트랜잭션은 초기 컨트롤러 및 어드바이스(`after` / `finally`) 실행이 끝나는 시점에 완료되어야 합니다. Aspectran은 런타임이 세션을 잘못 붙잡고 있지 않도록 **초기 요청 트랜잭션과 스트리밍 응답 수명을 분리**하여 관리합니다.
+
+### 7.1. 왜 초기 요청 종료 시 세션을 완료해야 하는가
+
+서블릿 컨테이너나 HTTP 서버의 기본 요청 수명 주기에서는 비동기 스트림(`AsyncContext` 또는 `HttpServerExchange`)이 완전히 닫힐 때까지 요청이 "진행 중"인 것으로 간주됩니다. 만약 SSE가 열린 전체 시간 동안 세션의 활성 요청 카운터(`active requests`)가 `1` 이상으로 유지되면 다음과 같은 부작용이 발생합니다.
+
+1.  **유휴 세션 자동 만료(Idle Timeout) 무력화**: Aspectran `ManagedSession`과 Jetty 세션 핸들러는 `requests == 0`이 되어야 비활성 타이머(`SessionInactivityTimer`)를 다시 시작합니다. 사용자가 브라우저 탭을 열어 둔 채 장시간 아무 조작 없이 자리를 비워도 `maxInactiveInterval`에 따른 세션 만료가 동작하지 않게 됩니다.
+2.  **`SessionStore` 영속화 지연**: `ManagedSession.complete()`와 `AbstractSessionCache.release()`는 `requests == 0`일 때만 `SessionStore`에 세션을 저장합니다. SSE가 열린 동안 다른 일반 페이지 요청으로 세션 속성을 변경하더라도, SSE 연결이 닫히기 전까지는 파일·DB·Redis 등 외부 저장소에 변경 내용이 반영되지 않습니다.
+3.  **클러스터링 환경의 불일치 및 조기 삭제 위험**: `requests > 0`인 동안에는 `ManagedSession.access()`의 `refreshSession()`이 실행되지 않아 다른 노드의 세션 변경을 읽어오지 못합니다. 또한 저장소의 `expiry` 시각이 제때 갱신되지 않으므로, 다른 노드의 `HouseKeeper`가 저장소 기준 만료 시각만 보고 해당 세션을 만료된 것으로 판단해 삭제할 위험이 생깁니다.
+4.  **메모리 캐시 축출 방해 및 활성 세션 슬롯 점유**: 캐시 축출(`evictionIdleSecs`) 또한 `requests <= 0`인 세션만 대상으로 삼으므로, 유휴 SSE 연결이 메모리 캐시 및 `maxActiveSessions` 한도를 계속 점유합니다.
+
+### 7.2. 런타임별 세션 조기 완료 메커니즘
+
+Aspectran은 `StreamingResponse.respond()` 직후가 아니라 **`after` / `finally` 어드바이스까지 모두 실행된 `removeCurrentActivity()` 시점**에 세션을 조기 완료(`complete()`)합니다. 덕분에 어드바이스에서 세션을 안전하게 참조할 수 있으며, 스트림이 열린 직후부터 세션의 활성 요청 카운터는 즉시 `0`으로 복귀합니다.
+
+| 실행 환경 | 구현 주체 및 메커니즘 | 동작 보장 |
+| :--- | :--- | :--- |
+| **Netty** (`aspectran-with-netty`) | `NettyActivity.removeCurrentActivity()` | `StreamingResponder` 반환 및 어드바이스 종료 직후 `NettySessionAdapter.complete()`를 호출해 즉시 `requests = 0` 처리 |
+| **Undertow 네이티브** (`aspectran-with-undertow`) | `TowActivity.removeCurrentActivity()` + `TowSessionManager` | `isOriginalActivity() && isStreaming()`일 때 `TowSessionManager.completeActiveSession(exchange)` 호출. `SESSION_COMPLETED` 마커로 이후 `exchange` 종료 시 `LightRequestHandler`의 `ExchangeCompletionListener`가 세션을 재조회(`access()`)하거나 중복 완료하지 않도록 멱등성 보장 |
+| **Undertow 서블릿** (`aspectran-with-undertow` + `web-servlet`) | `ServletWebActivity.removeCurrentActivity()` + `ServletRequestHandlerFactory` | 서블릿 컨텍스트 배포 시 `ServletContext`의 `ServletWebService.STREAMING_SESSION_COMPLETER_ATTR_NAME` 속성에 완료 훅 등록. 스트리밍 Activity 종료 시 `ServletRequestWrapper`를 언래핑해 얻은 `HttpServerExchange`에 대해 `TowSessionManager.completeActiveSession(exchange)` 실행(`async="true"` 비동기 디스패치 포함) |
+| **내장 Jetty 12** (`aspectran-with-jetty` + `web-servlet`) | `JettyWebAppContext` + `JettySessionHandler` | `JettyWebAppContext.deferredInitialize()`에서 `STREAMING_SESSION_COMPLETER_ATTR_NAME`에 `jettySessionHandler::completeActiveSession` 등록. `JettySessionHandler`가 `addSessionStreamWrapper(Request)`를 오버라이드해 `SESSION_COMPLETED_ATTR` 가드를 적용함으로써, 조기 `complete(session)` 호출 후 스트림 종료(`succeeded()` / `failed()`) 시 `ManagedSession.release()`가 중복 차감되지 않도록 보장 |
+| **외부 서블릿 컨테이너** (Tomcat / 일반 WAR) | 컨테이너 기본 정책 또는 옵션 제어 | **Tomcat**은 기본 설정(`org.apache.catalina.session.StandardSession.ACTIVITY_CHECK=false`)에서 초기 디스패치 종료 시 `endAccess()`를 호출해 타이머를 복원하며, `-Dorg.apache.catalina.session.StandardSession.ACTIVITY_CHECK=true`로 설정한 경우에만 `AsyncContext` 종료까지 세션을 유지합니다. Aspectran 전용 핸들러를 거치지 않는 **일반 외부 WAR 배포**는 표준 `HttpSession` API에 조기 완료 훅이 없으므로 컨테이너 기본 동작을 따릅니다. |
+
+### 7.3. 세션 만료 이후 SSE 처리 정책 (애플리케이션 선택 영역)
+
+초기 요청 종료 시 세션 `complete()`가 정상적으로 호출되면, 사용자가 오랫동안 다른 페이지나 API를 요청하지 않을 때 서버에서 세션이 정상 만료됩니다. 이때 이미 열려 있는 SSE 스트림과 브라우저 화면을 어떻게 다룰지는 서비스의 UX·보안 요구에 따라 다르므로, Aspectran은 `SseEmitterRegistry`와 `SessionListener`를 프레임워크 차원에서 강제 결합하지 않습니다. 애플리케이션은 다음 두 가지 시나리오 중 목적에 맞는 패턴을 선택해 구현합니다.
+
+#### 패턴 A: 보조 채널형 (알림 배지, 작업 완료 통지 등)
+
+*   **화면 유지 + 지연 인증 확인 (기본 무연동 방식)**: 사용자가 다른 메뉴를 클릭하거나 API를 호출하기 전까지는 현재 화면을 유지하고, 실제 상호작용 시점에만 인증 인터셉터가 세션 만료를 감지해 로그인 화면으로 이동시킵니다. 별도의 세션 리스너 연동이 필요하지 않습니다(단, SSE로 민감한 개인 데이터를 푸시하는 경우에는 아래 즉시 종료 방식을 사용해야 합니다).
+*   **세션 만료·로그아웃 즉시 SSE 종료 (개발자 직접 연동)**: 보안 콘솔이나 개인화 대시보드처럼 세션 만료 시 즉시 SSE를 닫아야 한다면, `SseEmitterGroup<String>` 등에 `sessionId`(`translet.getSessionAdapter().getId(false)`) 키로 emitter를 묶어 둔 뒤 `SessionListener.sessionDestroyed(...)`(Aspectran `SessionManager` 기반) 또는 `HttpSessionListener.sessionDestroyed(...)`(서블릿 컨테이너 기반)에서 `emitterGroup.complete(sessionId)`를 호출합니다.
+    *   필요 시 `complete()` 직전에 `session-expired` 같은 커스텀 이벤트를 전송해 브라우저가 즉시 `eventSource.close()` 후 로그인 페이지로 이동하도록 안내할 수 있습니다.
+    *   `ManagedSession.invalidate()`는 내부 세션 락을 잡은 상태에서 리스너를 호출하므로, 리스너 내부에서 다수 emitter를 닫거나 I/O를 수행할 때는 락 경합을 피하기 위해 비동기 실행기로 위임하는 편이 안전합니다.
+
+> ⚠️ **세션 만료 후 브라우저 `EventSource` 재연결 루프 방지**\
+> 브라우저의 표준 `EventSource`는 서버 연결이 닫히면 `retry` 시간(기본 약 3초)마다 자동으로 재접속을 시도합니다. 만약 세션이 만료된 상태에서 SSE 재연결 요청(`/sse/...`)을 받은 인증 어드바이스/인터셉터가 `302 Redirect -> /login`이나 `200 OK (로그인 HTML)`를 반환하면 `EventSource`가 잘못된 응답을 받고 재시도 루프에 빠질 수 있습니다. 따라서 SSE 엔드포인트에서 미인증 상태가 감지되면 리다이렉트 대신 **`401 Unauthorized` (또는 `204 No Content`)**를 명확히 반환하여 브라우저가 자동 재연결을 중단하도록 처리하세요.
+
+#### 패턴 B: 주 기능형 (실시간 모니터링 대시보드 등)
+
+사용자가 별도의 페이지 이동 없이 모니터링 대시보드 화면만 장시간 열어 두고 바라보는 서비스에서는, SSE가 세션을 붙잡지 않는 대신 **명시적인 세션 유지 전략**이 필요합니다.
+
+1.  **클라이언트 주기적 Keep-Alive 요청 (권장)**: 대시보드 탭이 실제로 포그라운드(`document.visibilityState === "visible"`)에 있을 때만 `maxInactiveInterval`보다 짧은 주기로 경량 엔드포인트(`GET /session/ping` 등)를 호출해 세션을 연장합니다. 탭이 닫히거나 백그라운드로 오래 전환되면 세션이 자연스럽게 만료됩니다.
+2.  **전용 세션 타임아웃 조정**: 모니터링 전용 모드 또는 전용 계정에 한해 `session.setMaxInactiveInterval(...)`로 충분한 유휴 시간을 부여합니다.
+3.  **세션 비의존 토큰 스트림 분리**: 스트림 엔드포인트 자체는 `HttpSession`을 사용하지 않고 단기 서명 토큰/헤더로 인증하며, 토큰 만료 시 클라이언트가 갱신 후 재연결하도록 구성합니다.
+
+## 8. 실전 개발 체크리스트
 
 *   **클라이언트 단절 감지 및 스레드 누수 방지**: 백그라운드 스레드에서 주기적으로 이벤트를 푸시하는 경우, `emitter.send(...)`에서 `IOException` 또는 `IllegalStateException`이 발생하거나 `onCompletion` 콜백이 호출되면 루프를 즉시 탈출하도록 작성해야 합니다.
 *   **리버스 프록시 환경 점검**: Aspectran이 `Cache-Control: no-cache`와 `X-Accel-Buffering: no` 헤더를 기본 설정하지만, 앞단 Nginx/ALB/로드밸런서 자체의 `proxy_read_timeout`이나 `idleTimeout`이 하트비트 주기보다 짧으면 프록시가 먼저 연결을 끊을 수 있으므로 `web.sse.heartbeatInterval`보다 충분히 길게 잡아야 합니다.
 *   **다중 컨텍스트 환경**: 하나의 서버에 여러 `WebService` 컨텍스트(예: `root`, `admin`, `api`)가 공존하는 경우, 각 컨텍스트는 독립된 `SseEmitterRegistry`와 `web.sse` 설정을 가지므로 `maxEmitters`와 하트비트 정책을 컨텍스트별로 다르게 구성할 수 있습니다.
 *   **`StringifyContext` 일관성 유지**: emitter에 커스텀 `StringifyContext`를 지정한 경우 `emitter.send(event -> ...)` 또는 `emitter.createEventBuilder()`를 사용하고, `SseEmitterGroup`으로 브로드캐스트할 때는 `group.setStringifyContext(...)`를 별도로 설정해야 그룹 공유 프레임에도 동일한 JSON 직렬화 규칙이 적용됩니다.
+*   **세션 만료 및 재연결 응답 분리**: SSE 요청을 처리한 직후 세션 활성 카운트는 자동으로 `0`이 되므로, 세션 만료 시 SSE까지 즉시 닫아야 한다면 `SessionListener`/`HttpSessionListener`로 `SseEmitterGroup`을 연동하고, 인증 인터셉터가 만료된 SSE 재연결 요청에 리다이렉트 대신 `401 Unauthorized`를 반환하도록 구성하세요.
