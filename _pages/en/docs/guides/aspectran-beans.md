@@ -162,30 +162,32 @@ public class AppInfo {
         this.appName = appName;
     }
 
-    // Injects Environment property value via a setter method
+    // Injects Environment property value directly via a setter method (@Autowired can be omitted)
     @Value("%{app.startup:true}")
     public void setStartup(boolean startup) {
         this.startup = startup;
     }
 }
 ```
+The `@Value` annotation can be placed on a field, a single-parameter setter method, or a constructor/method parameter. When `@Value` is declared directly on a field or a single-parameter setter method, `@Autowired` can be omitted; when `@Value` is used on a parameter of a method that injects multiple parameters alongside other beans, `@Autowired` is required on the method.
 
-### Collection Injection (`List<T>`, `Map<String, T>`)
+### Collection and Array Injection (`List<T>`, `Set<T>`, `Map<String, T>`, `T[]`)
 
-You can inject all beans that implement the same interface at once into a `List` or `Map`. This is very useful for implementing patterns like the Strategy Pattern.
+You can inject all beans that implement the same interface or type at once into a `List<T>`, `Collection<T>`, `Set<T>`, `Map<String, T>`, or array (`T[]`). This is very useful for implementing patterns like the Strategy Pattern or plugin architectures.
 
 ```java
-// Injects all NotificationService implementations
+// Injects all NotificationService implementations as both a List and a Map
 @Component
 public class NotificationManager {
     private final List<NotificationService> services;
     private final Map<String, NotificationService> serviceMap;
 
     @Autowired
-    public NotificationManager(List<NotificationService> services) {
-        this.services = services; // [EmailNotificationService, SmsNotificationService]
-        this.serviceMap = services.stream()
-                .collect(Collectors.toMap(s -> s.getClass().getSimpleName(), s -> s));
+    public NotificationManager(
+            List<NotificationService> services,
+            Map<String, NotificationService> serviceMap) {
+        this.services = services;     // [EmailNotificationService, SmsNotificationService]
+        this.serviceMap = serviceMap; // {"email": EmailNotificationService, "sms": SmsNotificationService}
     }
 
     public void sendToAll(String message) {
@@ -195,6 +197,10 @@ public class NotificationManager {
     }
 }
 ```
+-   **`Map<String, T>` Key Convention**: Each bean's ID (`beanRule.getId()`) is used as the map key; for unnamed `@Component` or anonymous XML beans without an explicit ID, the fully qualified class name (FQCN) is used as the key (if a key collision occurs, a unique suffix such as `FQCN#0`, `FQCN#1` is appended).
+-   **When No Matching Beans Exist**: By default (`@Autowired` with `required = true`), if no matching beans are found an error is raised, whereas `@Autowired(required = false)` safely injects an empty container (empty array, `List`, `Set`, or `Map`) instead of `null`.
+-   **Interaction with `@Qualifier` and `@Value`**: If `@Qualifier("beanId")` or `@Value(...)` is specified on a collection or array target, Aspectran performs single-bean lookup by ID or expression evaluation instead of multi-bean collection injection.
+-   (In addition to constructor, field, and setter autowiring, you can also look them up programmatically via `BeanRegistry.getBeansOfType(Class<V>)` and `BeanRegistry.getBeanMapOfType(Class<V>)`.)
 
 ### Optional Dependency Injection (`Optional<T>`)
 
@@ -291,7 +297,7 @@ This allows a single `FactoryBean` instance (which is itself a singleton bean) t
 ```java
 @Component
 @Bean("myPrototypeProduct")
-public class MyProductFactory implements FactoryBean<MyProduct> {
+public class MyPrototypeProductFactory implements FactoryBean<MyProduct> {
     @Override
     public MyProduct getObject() throws Exception {
         // This method will be called for every request for "myPrototypeProduct".
@@ -341,7 +347,7 @@ The most common way to use a factory method is to annotate a method with `@Bean`
 ```java
 @Component
 public class AppConfig {
-    @Bean(id = "someClient")
+    @Bean(id = "someClient", initMethod = "connect", destroyMethod = "close")
     public SomeLibraryClient createSomeLibraryClient() {
         // Complex setup logic
         SomeLibraryClient client = new SomeLibraryClient();
@@ -351,7 +357,7 @@ public class AppConfig {
     }
 }
 ```
-In this case, any lifecycle annotations like `@Initialize` or `@Destroy` should be placed on the `SomeLibraryClient` class itself, as they apply to the product object.
+For beans created by a factory method, lifecycle callbacks are invoked on the product object (`SomeLibraryClient`) when you specify `initMethod` and `destroyMethod` on the `@Bean` annotation, or when the returned object implements `InitializableBean` / `DisposableBean`. Because Aspectran does not scan `@Initialize` or `@Destroy` annotations on the return type of a factory method bean, using `@Bean`'s `initMethod`/`destroyMethod` attributes is the appropriate way to manage the lifecycle of third-party library objects or factory-produced beans.
 
 #### Using XML Configuration
 
@@ -494,12 +500,13 @@ public class SystemBatchTask extends InstantActivitySupport {
 
     public void executeTask() {
         // Utilize helper methods provided by InstantActivitySupport
-        String appName = getApplicationAdapter().getName();
+        String contextName = getActivityContext().getName();
+        String basePath = getApplicationAdapter().getBasePathString();
         getBeanRegistry().getBean("auditLogger");
 
         // Execute logic within an instant activity boundary
         instantActivity(activity -> {
-            System.out.println("Instant activity running on " + appName);
+            System.out.println("Instant activity running on " + contextName + " (" + basePath + ")");
             return null;
         });
     }
@@ -554,9 +561,9 @@ public class OrderEventListener {
 
 #### Publishing an Event (`EventPublisher`)
 
-Events are published through the `EventPublisher` interface. You just need to inject a bean of this type and call the `publish()` method.
+Events are published through the `EventPublisher` interface. Since `EventPublisher` is a built-in component managed by `ActivityContext`, you obtain it by calling `getEventPublisher()` on a class extending `InstantActivitySupport` or via `ActivityContext.getEventPublisher()` injected through `ActivityContextAware`, and then invoke `publish()`.
 
-*   Define an event publishing bean and inject it.
+*   Define an event-publishing bean that extends `InstantActivitySupport` or retrieve `EventPublisher` from `ActivityContext`.
 *   Call the `publish(Object event)` method to publish an event.
 *   The `EventPublisher` checks the type of the published event object and propagates the event to all `@EventListener`s that subscribe to that event.
 
@@ -672,12 +679,18 @@ public Future<String> wrongUsage() {
 
 #### Using a Custom Executor
 
-If you want to apply a separate thread pool policy instead of the default Executor, you can define a bean of type `AsyncTaskExecutor` yourself and specify the bean's ID or class in the `@Async` annotation.
+If you want to apply a separate thread pool policy instead of the default Executor, you can define a bean of type `AsyncTaskExecutor` yourself and specify the bean's ID (`value`) or implementation class (`executor`) in the `@Async` annotation.
 
 ```java
 // Use an Executor registered with the ID "myCustomExecutor"
 @Async("myCustomExecutor")
-public void doSomethingWithCustomExecutor() {
+public void doSomethingWithCustomExecutorById() {
+    // ...
+}
+
+// Specify a particular AsyncTaskExecutor implementation class
+@Async(executor = MyCustomExecutor.class)
+public void doSomethingWithCustomExecutorByType() {
     // ...
 }
 ```
@@ -690,16 +703,15 @@ A singleton bean is created and destroyed by the container in the following orde
 
 1.  **Instantiation**: Object instance creation via constructor call
 2.  **Aware Interface Processing (Aware Callbacks)**: If the bean implements `Aware` interfaces, container resources are injected (`CurrentActivityAware` &rarr; `ActivityContextAware` &rarr; `ApplicationAdapterAware` &rarr; `EnvironmentAware`)
-3.  **Dependency Injection**: Field and setter method injection annotated with `@Autowired`, XML `<property>` attribute injection
-4.  **Post-Initialization Callbacks**:
-    -   Call methods annotated with `@Initialize`
-    -   Call the `initialize()` method of the `InitializableBean` interface
-    -   Call `initMethod` defined in XML
+3.  **Annotation-based Dependency Injection**: Field and setter method injection annotated with `@Autowired` and `@Value`
+4.  **Post-Processing and Initialization Callbacks**:
+    -   Inject XML-defined `<property>` attributes
+    -   Call the method annotated with `@Initialize` or XML-defined `initMethod`
+    -   Call the `initialize()` method of the `InitializableBean` interface (an XML `initMethod` cannot also be specified on a bean that implements `InitializableBean`)
 5.  **(Bean is ready to use - In Service)**
 6.  **Pre-Destruction Callbacks**:
-    -   Call methods annotated with `@Destroy`
-    -   Call the `destroy()` method of the `DisposableBean` interface
-    -   Call `destroyMethod` defined in XML
+    -   Call the method annotated with `@Destroy` or XML-defined `destroyMethod`
+    -   Call the `destroy()` method of the `DisposableBean` interface (an XML `destroyMethod` cannot also be specified on a bean that implements `DisposableBean`)
 
 ### Annotation-based Callbacks: `@Initialize` & `@Destroy`
 
@@ -824,7 +836,7 @@ You can also enable component scanning in XML using `<bean scan="...">`.
 You can define an anonymous inner bean that will only be used as a property of another bean. Thanks to a flexible parsing architecture, there is no arbitrary limit on the nesting depth of inner beans, but it is recommended to keep the structure simple for readability.
 
 > ⚠️ **Note on AOP and Inner Beans**\
-> Inner beans are generally not recommended for beans that require AOP proxying. Specifically, "self-registering" beans (like `DefaultSqlSessionAgent`) that register their own Aspects during initialization cannot be proxied when used as inner beans. This is because the Aspect registration occurs during the `initialize()` phase, which is after the instance has been created and passed to the outer bean. For such beans, always define them as top-level beans.
+> Beans that require AOP proxying (especially self-registering beans like `DefaultSqlSessionAgent`) may not be proxied when defined as inner beans. For the detailed mechanism and recommendations, see [Avoid Using Inner Beans for AOP Proxy Targets](#avoid-using-inner-beans-for-aop-proxy-targets) in Section 7.
 
 ```xml
 <bean id="outerBean" class="com.example.OuterBean">
@@ -839,7 +851,7 @@ You can define an anonymous inner bean that will only be used as a property of a
 
 ### Combining Annotations and XML Configuration
 
-You can use annotation-based component scanning and explicit XML-based bean definitions together. It is common to use component scanning as the default and use XML to override specific beans or register external libraries. If a bean with the same ID is defined in both, the configuration that is loaded later may take precedence, and you can force an override with the `<bean important="true">` attribute.
+You can use annotation-based component scanning and explicit XML-based bean definitions together. It is common to use component scanning as the default and use XML to override specific beans or register external libraries. When a bean with the same ID is defined in both, the configuration loaded later overrides the earlier bean definition by default. Conversely, to protect an essential bean defined earlier from being unexpectedly overridden by subsequent configurations or scans, you can specify `<bean important="true">` (or `@Bean(important = true)`), in which case attempting to register a duplicate bean with the same ID or type throws a `BeanRuleException`.
 
 ## 7. Best Practices and Pitfalls
 

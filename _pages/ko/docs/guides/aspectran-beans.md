@@ -162,30 +162,32 @@ public class AppInfo {
         this.appName = appName;
     }
 
-    // 수정자(Setter) 메소드를 통해 Environment 프로퍼티 값 주입
+    // 수정자(Setter) 메소드를 통해 Environment 프로퍼티 값 주입 (@Value 단독 사용 시 @Autowired 생략 가능)
     @Value("%{app.startup:true}")
     public void setStartup(boolean startup) {
         this.startup = startup;
     }
 }
 ```
+`@Value` 어노테이션은 필드, 단일 파라미터 수정자(Setter) 메소드, 또는 생성자/메소드의 파라미터에 지정할 수 있습니다. 필드나 단일 파라미터 수정자 메소드에 `@Value`를 직접 선언할 때는 `@Autowired`를 생략할 수 있으며, 다른 빈과 함께 여러 파라미터를 주입받는 메소드에서 특정 파라미터에 `@Value`를 사용할 때는 메소드에 `@Autowired`를 선언해야 합니다.
 
-### 컬렉션 주입 (`List<T>`, `Map<String, T>`)
+### 컬렉션 및 배열 주입 (`List<T>`, `Set<T>`, `Map<String, T>`, `T[]`)
 
-동일한 인터페이스를 구현하는 모든 빈을 `List`나 `Map`으로 한 번에 주입받을 수 있습니다. 이는 전략 패턴(Strategy Pattern) 등을 구현할 때 매우 유용합니다.
+동일한 인터페이스나 타입을 구현하는 모든 빈을 `List<T>`, `Collection<T>`, `Set<T>`, `Map<String, T>` 또는 배열(`T[]`)로 한 번에 주입받을 수 있습니다. 이는 전략 패턴(Strategy Pattern)이나 플러그인 아키텍처를 구현할 때 매우 유용합니다.
 
 ```java
-// 모든 NotificationService 구현체를 주입받음
+// 모든 NotificationService 구현체를 List와 Map으로 한 번에 주입받음
 @Component
 public class NotificationManager {
     private final List<NotificationService> services;
     private final Map<String, NotificationService> serviceMap;
 
     @Autowired
-    public NotificationManager(List<NotificationService> services) {
-        this.services = services; // [EmailNotificationService, SmsNotificationService]
-        this.serviceMap = services.stream()
-                .collect(Collectors.toMap(s -> s.getClass().getSimpleName(), s -> s));
+    public NotificationManager(
+            List<NotificationService> services,
+            Map<String, NotificationService> serviceMap) {
+        this.services = services;     // [EmailNotificationService, SmsNotificationService]
+        this.serviceMap = serviceMap; // {"email": EmailNotificationService, "sms": SmsNotificationService}
     }
 
     public void sendToAll(String message) {
@@ -195,6 +197,10 @@ public class NotificationManager {
     }
 }
 ```
+-   **`Map<String, T>` 키 규칙**: 각 빈의 ID(`beanRule.getId()`)가 맵의 키로 사용되며, ID가 명시되지 않은 익명 `@Component` 빈이나 익명 XML 빈의 경우 전체 클래스 이름(FQCN)이 키로 사용됩니다(동일한 이름의 빈이 이미 존재하여 키가 겹칠 때는 `FQCN#0`, `FQCN#1` 형태로 고유 키가 부여됩니다).
+-   **빈이 하나도 없는 경우**: 기본적으로 `@Autowired`(`required = true`) 상태에서 일치하는 빈이 하나도 없으면 오류가 발생하지만, `@Autowired(required = false)`로 선언하면 `null` 대신 빈 컬렉션(빈 배열, 빈 `List`, 빈 `Set`, 빈 `Map`)이 안전하게 주입됩니다.
+-   **`@Qualifier` / `@Value`와의 구분**: 컬렉션이나 배열 대상에 `@Qualifier("beanId")`나 `@Value(...)`를 함께 지정하면 다중 빈 수집 대신 해당 ID의 단일 빈 조회 또는 표현식 평가로 동작합니다.
+-   (생성자·필드·수정자 주입 외에도 `BeanRegistry.getBeansOfType(Class<V>)` 및 `BeanRegistry.getBeanMapOfType(Class<V>)`를 호출하여 프로그래밍 방식으로 직접 조회할 수도 있습니다.)
 
 ### 선택적 의존성 주입 (`Optional<T>`)
 
@@ -291,7 +297,7 @@ public class MyProductFactory implements FactoryBean<MyProduct> {
 ```java
 @Component
 @Bean("myPrototypeProduct")
-public class MyProductFactory implements FactoryBean<MyProduct> {
+public class MyPrototypeProductFactory implements FactoryBean<MyProduct> {
     @Override
     public MyProduct getObject() throws Exception {
         // "myPrototypeProduct" 빈이 요청될 때마다 이 메소드가 호출됩니다.
@@ -341,7 +347,7 @@ public class ComplexServiceFactoryBean implements InitializableFactoryBean<Compl
 ```java
 @Component
 public class AppConfig {
-    @Bean(id = "someClient")
+    @Bean(id = "someClient", initMethod = "connect", destroyMethod = "close")
     public SomeLibraryClient createSomeLibraryClient() {
         // 복잡한 설정 로직
         SomeLibraryClient client = new SomeLibraryClient();
@@ -351,7 +357,7 @@ public class AppConfig {
     }
 }
 ```
-이 경우, `@Initialize`나 `@Destroy`와 같은 생명주기 어노테이션은 생산물 객체에 적용되므로 `SomeLibraryClient` 클래스 자체에 위치해야 합니다.
+팩토리 메소드로 생성된 빈의 경우, `@Bean` 어노테이션에 `initMethod`와 `destroyMethod` 속성을 지정하거나 반환되는 객체가 `InitializableBean` / `DisposableBean` 인터페이스를 구현하면 해당 생명주기 콜백이 생산물 객체(`SomeLibraryClient`)에 대해 호출됩니다. 팩토리 메소드로 등록된 빈은 반환 클래스 내부의 `@Initialize` / `@Destroy` 어노테이션을 별도로 스캔하지 않으므로, 서드파티 라이브러리 객체나 팩토리 메소드 생성 빈의 생명주기를 제어할 때는 `@Bean`의 `initMethod`/`destroyMethod` 속성을 사용하는 것이 적합합니다.
 
 #### XML 설정 사용하기
 
@@ -494,12 +500,13 @@ public class SystemBatchTask extends InstantActivitySupport {
 
     public void executeTask() {
         // InstantActivitySupport가 제공하는 편리한 단축 메소드 활용
-        String appName = getApplicationAdapter().getName();
+        String contextName = getActivityContext().getName();
+        String basePath = getApplicationAdapter().getBasePathString();
         getBeanRegistry().getBean("auditLogger");
 
         // 별도의 독립 Activity를 생성하여 로직 실행
         instantActivity(activity -> {
-            System.out.println("Instant activity running on " + appName);
+            System.out.println("Instant activity running on " + contextName + " (" + basePath + ")");
             return null;
         });
     }
@@ -554,9 +561,9 @@ public class OrderEventListener {
 
 #### 이벤트 발행하기 (`EventPublisher`)
 
-이벤트 발행은 `EventPublisher` 인터페이스를 통해 이루어집니다. 이 타입의 빈을 주입받아 `publish()` 메소드를 호출하기만 하면 됩니다.
+이벤트 발행은 `EventPublisher` 인터페이스를 통해 이루어집니다. `EventPublisher`는 `ActivityContext`가 관리하는 내장 컴포넌트이므로, `InstantActivitySupport`를 상속받아 `getEventPublisher()`를 호출하거나 `ActivityContextAware`로 주입받은 `ActivityContext.getEventPublisher()`를 통해 접근한 뒤 `publish()` 메소드를 호출합니다.
 
-*   이벤트 발행 빈을 정의하고, 해당 빈을 주입받습니다.
+*   `InstantActivitySupport`를 상속한 발행용 빈을 정의하거나 `ActivityContext`에서 `EventPublisher`를 조회합니다.
 *   `publish(Object event)` 메소드를 호출하여 이벤트를 발행합니다.
 *   `EventPublisher`는 발행된 이벤트 객체의 타입을 확인하고, 해당 이벤트를 구독하는 모든 `@EventListener`에게 이벤트를 전파합니다.
 
@@ -672,12 +679,18 @@ public Future<String> wrongUsage() {
 
 #### 사용자 정의 Executor 사용
 
-기본 Executor 대신 별도의 스레드 풀 정책을 적용하고 싶다면, `AsyncTaskExecutor` 타입의 Bean을 직접 정의하고 `@Async` 어노테이션에 해당 Bean의 ID나 클래스를 지정할 수 있습니다.
+기본 Executor 대신 별도의 스레드 풀 정책을 적용하고 싶다면, `AsyncTaskExecutor` 타입의 Bean을 직접 정의하고 `@Async` 어노테이션에 해당 Bean의 ID(`value`) 또는 클래스(`executor`)를 지정할 수 있습니다.
 
 ```java
 // "myCustomExecutor"라는 ID로 등록된 Executor 사용
 @Async("myCustomExecutor")
-public void doSomethingWithCustomExecutor() {
+public void doSomethingWithCustomExecutorById() {
+    // ...
+}
+
+// 특정 AsyncTaskExecutor 구현체 클래스 지정
+@Async(executor = MyCustomExecutor.class)
+public void doSomethingWithCustomExecutorByType() {
     // ...
 }
 ```
@@ -690,16 +703,15 @@ public void doSomethingWithCustomExecutor() {
 
 1.  **인스턴스화 (Instantiation)**: 생성자 호출을 통한 객체 인스턴스 생성
 2.  **Aware 인터페이스 처리 (Aware Callbacks)**: 빈이 `Aware` 인터페이스를 구현한 경우 컨테이너 리소스 주입 (`CurrentActivityAware` &rarr; `ActivityContextAware` &rarr; `ApplicationAdapterAware` &rarr; `EnvironmentAware`)
-3.  **의존성 주입 (Dependency Injection)**: `@Autowired`가 지정된 필드 및 수정자(setter) 메소드 주입, XML `<property>` 속성 주입
-4.  **초기화 콜백 (Post-Initialization)**:
-    -   `@Initialize` 어노테이션이 붙은 메소드 호출
-    -   `InitializableBean` 인터페이스의 `initialize()` 메소드 호출
-    -   XML에 정의된 `initMethod` 호출
+3.  **어노테이션 기반 의존성 주입 (Dependency Injection)**: `@Autowired`가 지정된 필드 및 수정자(setter) 메소드 주입, `@Value` 값 주입
+4.  **후처리 및 초기화 콜백 (Post-Processing & Initialization)**:
+    -   XML에 정의된 `<property>` 속성 주입
+    -   `@Initialize` 어노테이션이 붙은 메소드 또는 XML에 정의된 `initMethod` 호출
+    -   `InitializableBean` 인터페이스의 `initialize()` 메소드 호출 (`InitializableBean`을 구현한 빈에는 XML `initMethod`를 중복 지정할 수 없습니다)
 5.  **(빈 사용 가능 상태 - In Service)**
 6.  **소멸 전 콜백 (Pre-Destruction)**:
-    -   `@Destroy` 어노테이션이 붙은 메소드 호출
-    -   `DisposableBean` 인터페이스의 `destroy()` 메소드 호출
-    -   XML에 정의된 `destroyMethod` 호출
+    -   `@Destroy` 어노테이션이 붙은 메소드 또는 XML에 정의된 `destroyMethod` 호출
+    -   `DisposableBean` 인터페이스의 `destroy()` 메소드 호출 (`DisposableBean`을 구현한 빈에는 XML `destroyMethod`를 중복 지정할 수 없습니다)
 
 ### 어노테이션 기반 콜백: `@Initialize` & `@Destroy`
 
@@ -824,7 +836,7 @@ XML에서도 `<bean scan="...">`을 사용하여 컴포넌트 스캔을 활성�
 다른 빈의 속성으로만 사용될 익명의 내부 빈을 정의할 수 있습니다. 유연한 파싱 아키텍처 덕분에 내부 빈의 중첩 깊이에 대한 임의의 제한은 없지만, 가독성을 위해 구조를 단순하게 유지하는 것이 좋습니다.
 
 > ⚠️ **AOP와 내부 빈 사용 시 주의사항**\
-> AOP 프록시가 필요한 빈은 내부 빈으로 정의하지 않는 것이 좋습니다. 특히 `DefaultSqlSessionAgent`와 같이 초기화(`initialize()`) 과정에서 자기 자신을 위한 Aspect를 직접 등록하는 "자가 등록형(self-registering)" 빈은 내부 빈으로 사용될 때 프록시가 생성되지 않습니다. 이는 인스턴스가 생성되어 상위 빈에 전달된 이후에야 Aspect 등록이 이루어지기 때문입니다. 이러한 빈은 반드시 최상위 빈으로 정의하여 참조를 통해 주입받아야 합니다.
+> AOP 프록시가 필요한 빈(특히 `DefaultSqlSessionAgent`와 같은 자가 등록형 빈)은 내부 빈으로 정의하면 프록시가 적용되지 않을 수 있습니다. 자세한 동작 원인과 권장 사항은 7장의 [AOP 프록시 대상인 빈은 내부 빈으로 사용하지 마세요](#aop-프록시-대상인-빈은-내부-빈으로-사용하지-마세요)를 참고하세요.
 
 ```xml
 <bean id="outerBean" class="com.example.OuterBean">
@@ -839,7 +851,7 @@ XML에서도 `<bean scan="...">`을 사용하여 컴포넌트 스캔을 활성�
 
 ### 어노테이션과 XML 설정의 조합
 
-어노테이션 기반의 컴포넌트 스캔과 XML 기반의 명시적 빈 정의를 함께 사용할 수 있습니다. 일반적으로 컴포넌트 스캔을 기본으로 사용하고, 특정 빈을 재정의하거나 외부 라이브러리를 등록할 때 XML을 사용합니다. 동일한 ID의 빈이 둘 다에 정의된 경우, 나중에 로드되는 설정이 우선권을 가질 수 있으며, `<bean important="true">` 속성으로 덮어쓰기를 강제할 수 있습니다.
+어노테이션 기반의 컴포넌트 스캔과 XML 기반의 명시적 빈 정의를 함께 사용할 수 있습니다. 일반적으로 컴포넌트 스캔을 기본으로 사용하고, 특정 빈을 재정의하거나 외부 라이브러리를 등록할 때 XML을 사용합니다. 동일한 ID의 빈이 둘 다에 정의된 경우, 기본적으로 나중에 로드되는 설정이 이전 빈 정의를 덮어씁니다. 반대로 먼저 정의된 핵심 빈이 다른 설정이나 스캔에 의해 예기치 않게 덮어쓰이지 않도록 보호하려면 `<bean important="true">` 속성(또는 `@Bean(important = true)`)을 지정할 수 있으며, 이 경우 동일 ID/타입의 빈을 중복 등록하려고 하면 `BeanRuleException`이 발생합니다.
 
 ## 7. Best Practices 및 흔한 실수 (Pitfalls)
 
