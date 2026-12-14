@@ -21,14 +21,23 @@ Aspectran is a lightweight, high-performance Java framework capable of developin
 *   **Aspect-Oriented Programming (AOP)**: Modularizes cross-cutting concerns that appear repeatedly throughout the application, such as logging, transactions, and security, and separates them from the core business logic.
 *   **Adapter Pattern for Environmental Abstraction**: Provides the flexibility for the same business logic to run without modification in any environment (web, shell, daemon, etc.).
 
+### 1.3. Architecture and Environmental Abstraction (Adapter Pattern)
+
+Aspectran completely decouples runtime environments from business logic through a modular, layered architecture. The core execution engine resides in `ActivityContext` and `Activity` inside `aspectran-core`, while differences among external environments are absorbed by the **Adapter Layer**.
+
+*   **`CoreService`**: The top-level entry point that manages the service lifecycle tailored to the execution environment (Web, Shell, Daemon, Embed) and initializes and drives `ActivityContext`.
+*   **`ActivityContext`**: The central container that integrates and manages all core resources of the application, including the IoC/DI bean container, `TransletRuleRegistry`, `AspectRuleRegistry`, `Environment`, `TemplateRenderer`, and `SessionManager`.
+*   **`Adapter` Layer**: Translates incoming requests from diverse entry points—such as HTTP requests (Servlet, embedded Netty/Undertow/Jetty), CLI shell commands, background daemon events, and embedded Java calls—into unified abstraction interfaces (`RequestAdapter`, `ResponseAdapter`, and `SessionAdapter`) and passes them to `Activity`.
+*   **Environment Independence**: Because of this abstraction, developers can run the exact same `Translet` and `Bean` code unchanged across web applications, interactive CLI shells, background daemon services, or embedded inside existing Java applications.
+
 ## 2. Getting Started with Aspectran
 
-Aspectran is designed to be easy to start with. You can quickly create a "Hello, World" application to understand the basic structure and workflow of an Aspectran project.
+Aspectran is designed to be easy to start with. You can quickly create a "Hello, World" application to understand the basic structure and workflow of an Aspectran project. (Java 21+ and Maven 3.9.4+ are recommended.)
 
-1.  **Project Setup**: Create a Maven project and add the `aspectran-core` dependency.
-2.  **Configuration**: Create an `aspectran-config.apon` file to define the base package for component scanning.
-3.  **Code**: Write a simple POJO class annotated with `@Component` and `@Request` to handle commands.
-4.  **Run**: Build the project and run it as a standalone application.
+1.  **Project Setup**: Create a Maven project and add `aspectran-core` along with the module for your target execution environment (for example, `aspectran-shell-jline` and `aspectran-logging` for an interactive shell application). Also enable the `-parameters` compiler option (`<maven.compiler.parameters>true</maven.compiler.parameters>`) for automatic runtime parameter name binding.
+2.  **Configuration**: Create an `aspectran-config.apon` file to define the base package (`context.scan`) or rule file path (`context.rules`).
+3.  **Code**: Write a simple POJO class annotated with `@Component` and `@Request` to handle commands or requests.
+4.  **Run**: Build the project and run it as an executable JAR or standalone application.
 
 For a step-by-step tutorial on building your first Aspectran application, please refer to the [Getting Started with Aspectran](/en/docs/guides/aspectran-getting-started/) document.
 
@@ -124,7 +133,8 @@ Aspectran provides two main ways to define a Translet:
             Example: `@RequestToGet("/user/info/@{userId}")`
             The parsed `userId` value from the URL path is automatically added to the **request attributes (`AttributeMap`)**. Without writing any storage code, it can be retrieved via `translet.getAttribute("userId")` or directly passed as a model attribute to view templates like JSP or Thymeleaf for immediate rendering.
         *   **Standard Request Parameters and DTO Binding**: HTTP query string or form parameters are automatically converted and injected into method arguments matching parameter names. When declaring a composite DTO/Command POJO, properties are automatically populated via their setter methods (model binding). Declaring a `Translet` type in method parameters also automatically injects the current executing `Translet` instance.
-        *   **Mandatory Parameter Validation (`@NonNull`)**: You can annotate parameters with standard JSpecify `@NonNull` (`org.jspecify.annotations.NonNull`) to enforce safe validation against missing mandatory parameters.
+        *   **Mandatory Parameter Validation (`@NonNull`) and Type Conversion (`TypeConverter`, `@Format`)**: You can annotate parameters with standard JSpecify `@NonNull` (`org.jspecify.annotations.NonNull`) to enforce safe validation against missing mandatory parameters. In addition, string-based request parameters are automatically converted to target Java types via built-in or custom `TypeConverter` implementations, and formatting patterns such as dates or numbers can be specified using `@Format`.
+        *   **Multipart File Uploads (`@Multipart`)**: Action methods or Activity classes handling file uploads can be annotated with `@Multipart` to automatically parse multipart form data and access uploaded files via `FileParameter`.
 
     *   **Asynchronous Request Handling**: If you need to handle a long-running task, you can execute the Translet asynchronously by setting `async = true`. This prevents blocking request threads and performs processing in the background, keeping the application responsive.
 
@@ -152,6 +162,15 @@ Aspectran provides two main ways to define a Translet:
         ```
 
     *   **Annotation Details**: The `@Request` annotation is used to define detailed rules such as request paths and HTTP methods. For convenience, dedicated annotations corresponding to each HTTP method are provided: `@RequestToGet`, `@RequestToPost`, `@RequestToPut`, `@RequestToDelete`, and `@RequestToPatch`. These annotations share common attributes such as `value` or `translet` (path), `async`, and `timeout`.
+
+3.  **Dynamic Translet Generation (Scanning)**:
+    Instead of repetitively declaring `<translet>` rules for hundreds of view templates (JSP, Thymeleaf, etc.) or static resource files, you can use the `scan` attribute to scan a directory and automatically register Translets matching the file path structure:
+    ```xml
+    <translet name="*" scan="/WEB-INF/jsp/**/*.jsp">
+        <dispatch name="/"/>
+    </translet>
+    ```
+    With the rule above, if `/WEB-INF/jsp/user/list.jsp` is found, a Translet named `user/list` is automatically generated and mapped to the view.
 
 #### 3.1.3. Request Path Mapping and Search Priority
 
@@ -546,7 +565,9 @@ Aspectran provides lifecycle callbacks to execute specific logic at the time of 
         }
         ```
 
-*   **Asynchronous Method Execution (`@Async`)**: Using the `@Async` annotation, you can execute long-running tasks asynchronously in a separate thread, allowing the current request processing thread to return immediately without being blocked. This feature is implemented through Aspectran's Bean proxy.
+*   **Asynchronous Method Execution (`@Async`)**: Using the `@Async` annotation, you can execute long-running tasks asynchronously in a separate thread, allowing the current request processing thread to return immediately without being blocked. This feature is implemented through Aspectran's Bean proxy, and methods can return either `void` or `java.util.concurrent.Future` implementations.
+    *   **Context Propagation (`ProxyActivity`)**: When an `@Async` method is called from a thread with an active `Activity`, `ProxyActivity` wraps the existing `Activity` so that `ActivityData` can be shared. However, spawning another thread pool inside an `@Async` method (such as `CompletableFuture.supplyAsync()`) will not propagate the `Activity` context.
+    *   **Custom Executor**: To use a custom thread pool policy instead of the default executor, register an `AsyncTaskExecutor` bean and specify its bean ID in `@Async("myCustomExecutor")`.
 
     ```java
     @Component
@@ -750,10 +771,20 @@ public class LoggingAspect {
 
 ##### Pattern 1: Declarative Transaction Management (`SqlSessionAdvice` + `@Advisable`)
 
-Transparently separates database transaction boundaries (open, commit, rollback, close) from business services using AOP.
+Transparently separates database transaction boundaries (open, commit, rollback, close) from business services using AOP. In `aspectran-with-mybatis`, `DefaultSqlSessionAgent` (via its superclass `AbstractSqlSessionAgent`) marks SQL execution methods such as `selectOne`, `insert`, `update`, and `delete` with `@Advisable`, making them interception targets for Bean Proxy AOP without extra boilerplate. (`EntityManagerAdvice` in `aspectran-with-jpa` works in the same way.)
 
-**1. Java Annotation-Based Transaction Aspect:**
-Define an Aspect extending `SqlSessionAdvice` and target the desired service with `@Joinpoint`:
+**1. Session Agent and Java Annotation-Based Transaction Aspect:**
+Define a session agent bean extending `DefaultSqlSessionAgent` and an Aspect extending `SqlSessionAdvice`:
+
+```java
+@Component
+@Bean(id = "simpleSqlSession", lazyDestroy = true)
+public class SimpleSqlSession extends DefaultSqlSessionAgent {
+    public SimpleSqlSession() {
+        super("simpleTxAspect");
+    }
+}
+```
 
 ```java
 package com.aspectran.demo.aspect;
@@ -770,7 +801,7 @@ import com.aspectran.mybatis.SqlSessionAdvice;
 import org.apache.ibatis.session.SqlSessionFactory;
 
 @Component
-@Aspect(order = 0)
+@Aspect(id = "simpleTxAspect", order = 0)
 @Joinpoint(pointcut = "+: **@simpleSqlSession")
 public class SimpleTxAspect extends SqlSessionAdvice {
 
@@ -781,6 +812,8 @@ public class SimpleTxAspect extends SqlSessionAdvice {
 
     @Before
     public void open() {
+        // Eager opening: opens a connection immediately before business logic
+        // For lazy opening, omit super.open() and leave this method body empty
         super.open();
     }
 
@@ -849,7 +882,7 @@ public class OrderService {
     }
 
     public void processOrder(Order order) {
-        // When invoked, txAspect triggers to manage the transaction automatically
+        // When invoked, simpleTxAspect triggers to manage the transaction automatically
         sqlSession.insert("app.demo.mapper.OrderMapper.insertOrder", order);
         sqlSession.update("app.demo.mapper.ItemMapper.updateStock", order.getItemId());
         // On success: after(commit) -> finally(close)
@@ -949,7 +982,7 @@ AsEL (Aspectran Expression Language) is a powerful expression language used to r
 
 #### 3.4.1. AsEL Token Types
 
-AsEL uses three main tokens to access data in different scopes.
+AsEL uses five main token types to access data across different scopes and templates.
 
 *   **`${...}` (Parameter Token)**: Accesses the **parameters** of the current request. It is mainly used to reference path variables or request parameters of a Translet.
     ```xml
@@ -977,15 +1010,23 @@ AsEL uses three main tokens to access data in different scopes.
 
     <action bean="boardService" method="getArticleList">
         <!-- Passes the value of the defaultPageSize property of the appConfig bean as an argument -->
-        <argument value="#{appConfig.defaultPageSize}"/>
+        <argument value="#{appConfig^defaultPageSize}"/>
     </action>
     ```
 
-#### 3.4.2. @Value Annotation and AsEL
+*   **`%{...}` (Property Token)**: References a **property** value registered via `<environment>` rules, JVM system properties, or `PropertiesFactoryBean` (used both in `@Value` annotations and across XML configurations).
 
-When used with the `@Value` annotation, the power of AsEL can be extended to the code level. Configuration values defined in environments (`properties`) can be injected directly into a Bean's fields or constructor arguments.
+*   **`~{...}` (Template Token)**: Renders a built-in template defined via `<template id="...">` and embeds the resulting string (e.g., `<template>~{welcomeMailTemplate}</template>`).
 
-*   **`%{...}` (Property Token)**: Used within the `@Value` annotation, it references a **property** value registered via `<environment>` rules, JVM system properties, or `PropertiesFactoryBean`.
+> 💡 **Key Rules of AsEL Token Syntax**
+> *   **Property Accessor `^`**: To access a property (getter) on an object referenced by a token, use **`^`** instead of a dot (`.`) (e.g., `#{appConfig^defaultPageSize}`, `@{user^name}`). This distinguishes property navigation from identifiers that contain dots, such as `app.version`.
+> *   **Default Values `:`**: You can specify a fallback value after a colon (`:`) when the referenced value is missing or `null` (e.g., `${page:1}`, `%{app.version:1.0.0}`).
+> *   **Token Directives**: You can qualify the source of a value using directives such as `#{field:java.awt.Color^RED}`, `#{method:java.lang.System^currentTimeMillis}`, `#{class:java.io.File^separator}`, `%{classpath:config/jdbc.properties^jdbc.url}`, and `%{system:user.home}`.
+> *   **No Nested Tokens**: Token expressions cannot be nested inside another token expression.
+
+#### 3.4.2. @Value Annotation and Composite AsEL Expressions
+
+When used with the `@Value` annotation, the power of AsEL can be extended to the code level. Configuration values defined in environments (`properties`) can be injected directly into a Bean's fields or constructor arguments, or evaluated using OGNL-based composite expressions.
 
 ```java
 // References the app.version property registered in PropertiesFactoryBean or <environment>
@@ -1001,6 +1042,13 @@ public class AppInfo {
     }
 }
 ```
+
+Beyond single-token lookups, AsEL supports combining tokens with OGNL and modern expression operators:
+*   **Arithmetic / Ternary Operations**: `@Value("%{app.mode} == 'dev' ? 'DEBUG' : 'INFO'")`
+*   **Safe Navigation (`?.`) & Elvis (`?:`)**: `@{user}?.profile?.bio ?: 'No bio provided.'`
+*   **Type Operator (`T()`)**: `T(java.lang.Math).PI`, `T(java.lang.System).currentTimeMillis()`
+*   **Collection Selection (`.^[...]`, `.$[...]`, `.?[...]`) & Projection (`.![...]`)**: `@{members}.?[role == 'ADMIN'].![email]`
+*   **Regex Matching (`matches`)**: `${email} matches '^[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}$'`
 
 By making good use of AsEL, you can effectively connect static configurations with dynamic application logic to create flexible applications that can respond to various situations just by changing the configuration without modifying the code.
 
@@ -1049,7 +1097,7 @@ database: {
 
 #### 3.5.3. Parameters Object Model and Java Integration
 
-APON is more than a file format; it integrates one-to-one with the **`Parameters` (`com.aspectran.core.context.rule.params.Parameters`)** interface in Java:
+APON is more than a file format; it integrates one-to-one with the **`Parameters` (`com.aspectran.utils.apon.Parameters`)** interface in Java:
 
 *   **Automatic Request Body Parsing**: Payloads in JSON, XML, or APON sent by clients are instantly parsed into Aspectran's standard `Parameters` object via `translet.getRequestAdapter().getBodyAsParameters()` without requiring third-party parsing dependencies.
 *   **Type-Safe Data Access**:
@@ -1091,7 +1139,7 @@ Profiles are mainly activated through JVM system properties (`-D` option).
 
 #### 4.1.3. Conditional Configuration Using Profiles
 
-In Aspectran's configuration files (XML or APON), you can use the `profile` attribute on most elements to apply that setting only when a specific profile is active.
+In Aspectran's XML configuration, you can specify the `profile` attribute directly on `<arguments>`, `<properties>`, `<parameters>`, `<attributes>`, `<environment>`, and `<append>` elements to apply settings only when a specific profile is active. (Individual elements such as `<bean>`, `<property>`, and `<argument>` do not support `profile` directly, so use wrapper elements or `<append>` instead.)
 
 ```xml
 <aspectran>
@@ -1113,9 +1161,19 @@ In Aspectran's configuration files (XML or APON), you can use the `profile` attr
     </environment>
 
     <!-- Include a specific configuration file only when the 'prod' profile is active -->
-    <append file="/config/metrics-rules.xml" profile="prod"/>
+    <append resource="config/metrics-rules.xml" profile="prod"/>
 
 </aspectran>
+```
+
+When defining Beans in Java code, you can annotate `@Component` classes or `@Bean` methods with **`@Profile`** to intuitively control conditional Bean registration:
+
+```java
+@Component
+@Profile("dev")
+public class DevDataService implements DataService {
+    // Registered in the bean container only when the 'dev' profile is active.
+}
 ```
 
 #### 4.1.4. Profile Expressions
@@ -1156,10 +1214,10 @@ Here is a complete example of setting different database connection information 
 
     <!-- Data source bean definition -->
     <bean id="dataSource" class="com.zaxxer.hikari.HikariDataSource">
-        <property name="driverClassName" value="${db.driver}"/>
-        <property name="jdbcUrl" value="${db.url}"/>
-        <property name="username" value="${db.username}"/>
-        <property name="password" value="${db.password}"/>
+        <property name="driverClassName" value="%{db.driver}"/>
+        <property name="jdbcUrl" value="%{db.url}"/>
+        <property name="username" value="%{db.username}"/>
+        <property name="password" value="%{db.password}"/>
     </bean>
 
 </aspectran>
@@ -1186,10 +1244,11 @@ Aspectran provides a powerful, hierarchical **Properties System** supporting fle
 Aspectran ingests properties through multiple channels into a unified container, with higher-priority channels overriding lower ones:
 
 1.  **JVM System Properties (`-D` Options)**: Most common and carries top precedence. (`-Dproperty.name=value`)
-2.  **Deployment Configurations (`setup/app.conf`)**: In Aspectow-based applications, properties are automatically converted to JVM system properties (VM options) during boot script execution (`startup.sh`, `daemon.sh`).
-3.  **Application Bootstrap Settings (`aspectran-config.apon`)**: Values defined in the `system.properties` section of the skeleton configuration file, registered at startup via `System.setProperty()`.
-4.  **External Property Files (`PropertiesFactoryBean`)**: `.properties` files located on the filesystem or classpath integrated into container properties.
-5.  **Rule-Based Environment Definitions (XML `<environment>`)**: Properties declaratively defined in XML rule files.
+2.  **Application Bootstrap Settings (`aspectran-config.apon`)**: Values defined in the `system.properties` section of the skeleton configuration file, registered at startup via `System.setProperty()` (without overwriting properties already set via command-line `-D` options).
+3.  **External Property Files (`PropertiesFactoryBean`)**: `.properties` files located on the filesystem or classpath integrated into container properties.
+4.  **Rule-Based Environment Definitions (XML `<environment>`)**: Properties declaratively defined in XML rule files.
+
+Aspectran also provides reserved properties for managing working directories (`aspectran.basePath`, `aspectran.workPath`, `aspectran.tempPath`, `aspectran.logsDir`) and encryption (`aspectran.encryption.password`, `aspectran.encryption.algorithm`). Powered by `PBEncryptionUtils`, sensitive values inside configuration files can be encrypted using PBE (Password-Based Encryption) and safely decrypted at runtime.
 
 #### 4.2.2. Rule-Based Property Definitions (`<environment>`)
 
@@ -1415,16 +1474,15 @@ Aspectran provides versatile response handling mechanisms to return Translet res
 
 #### 4.4.1. Dispatch: View Template Rendering
 
-The `dispatch` response renders complete HTML pages by delegating to external view template engines (JSP, Thymeleaf, FreeMarker, etc.), ideal for traditional web applications:
+The `dispatch` response renders complete HTML pages by delegating to external view template engines (JSP, Thymeleaf, FreeMarker, Pebble, etc.), ideal for traditional web applications:
 
 The `name` attribute of `<dispatch>` specifies the template file path, and `dispatcher` specifies the `ViewDispatcher` bean responsible for rendering. If omitted, the default `ViewDispatcher` is used.
 
 ```xml
 <!-- 1. Thymeleaf view dispatcher bean configuration -->
 <bean id="thymeleafViewDispatcher" class="com.aspectran.thymeleaf.view.ThymeleafViewDispatcher">
-    <property name="prefix" value="/WEB-INF/templates/"/>
-    <property name="suffix" value=".html"/>
-    <property name="templateEngine" value-ref="thymeleafEngine"/>
+    <argument>#{thymeleafEngine}</argument>
+    <property name="contentType">text/html</property>
 </bean>
 
 <!-- 2. Using Dispatch rule in Translet to invoke Thymeleaf view -->
@@ -1433,9 +1491,19 @@ The `name` attribute of `<dispatch>` specifies the template file path, and `disp
 </translet>
 ```
 
+With Java annotations, you can concisely specify a view using **`@Dispatch`**, and the return value of the action method is automatically bound to the template model via `ActivityData`:
+
+```java
+@RequestToGet("/user/profile/${userId}")
+@Dispatch("user/profile")
+public User showProfile(long userId) {
+    return userService.getUserById(userId);
+}
+```
+
 #### 4.4.2. Transform: Data Format Conversion
 
-The `transform` response generates response payloads directly by serializing action results into data formats (JSON, XML, text, etc.), essential for REST APIs:
+The `transform` response generates response payloads directly by serializing action results into data formats (JSON, XML, APON, text, etc.), essential for REST APIs, CLI output, and structured data exchange:
 
 *   **JSON Conversion**: Use `format="json"` to convert results into JSON strings. Adding `pretty="true"` formats the output for readability.
     ```xml
@@ -1444,8 +1512,9 @@ The `transform` response generates response payloads directly by serializing act
         <transform format="json" pretty="true"/>
     </translet>
     ```
+    In Java annotations, you can declare `@Transform(format = FormatType.JSON, pretty = true)`.
 
-*   **XML Conversion**: Use `format="xml"` to convert results into XML.
+*   **XML / APON Conversion**: Use `format="xml"` or `format="apon"` to serialize results into XML or APON format.
     ```xml
     <translet name="/api/users/1.xml">
         <action bean="userService" method="getUser" id="user"/>
@@ -1453,14 +1522,14 @@ The `transform` response generates response payloads directly by serializing act
     </translet>
     ```
 
-*   **Text Conversion and Template Usage**: Use `format="text"` for plain text. When combined with `<template>`, dynamic content can be constructed using AsEL tokens.
+*   **Text Conversion and Template Usage**: Use `format="text"` for plain text. When combined with `<template>`, dynamic content can be constructed using AsEL tokens or embedded templates (`~{templateId}`).
     ```xml
     <translet name="/api/users/1/info">
         <action bean="userService" method="getUser" id="user"/>
         <transform format="text">
             <template>
-                User Name: @{user.name}
-                Email: @{user.email}
+                User Name: @{user^name}
+                Email: @{user^email}
             </template>
         </transform>
     </translet>
@@ -1471,7 +1540,7 @@ The `transform` response generates response payloads directly by serializing act
 A `forward` response transfers request execution to another Translet internally on the server without immediately sending a response to the client:
 
 *   **Preserving Request Context**: Because a new HTTP request is not generated by the client, existing request attributes (`translet.getAttribute()`) and parameters stored in the current `Activity` are seamlessly preserved.
-*   **Declarative XML Configuration**:
+*   **Declarative XML and Annotation Configuration**:
     ```xml
     <translet name="/order/process">
         <action bean="orderService" method="processPayment"/>
@@ -1479,6 +1548,7 @@ A `forward` response transfers request execution to another Translet internally 
         <forward translet="/order/summary"/>
     </translet>
     ```
+    In Java code, you can use `@Forward(translet = "/order/summary")` declaratively, or dynamically invoke `translet.forward()` based on runtime conditions.
 *   **Dynamic Forwarding in Java Code**:
     ```java
     @RequestToPost("/login")
@@ -1497,7 +1567,7 @@ A `forward` response transfers request execution to another Translet internally 
 
 A `redirect` response issues an HTTP redirect instruction (default: 302 Found) to the client web browser, directing it to request a new URL. This is the cornerstone of the **POST-Redirect-GET (PRG) pattern**, preventing duplicate form submissions upon page refresh.
 
-*   **Declarative XML Configuration**:
+*   **Declarative XML and Annotation Configuration**:
     ```xml
     <translet name="/user/register" method="POST">
         <action bean="userService" method="register"/>
@@ -1505,6 +1575,7 @@ A `redirect` response issues an HTTP redirect instruction (default: 302 Found) t
         <redirect path="/user/welcome"/>
     </translet>
     ```
+    In Java code, you can also declare redirects using `@Redirect(path = "/orders/${orderId}", parameters = @ParamItem(name = "status", value = "created"))`.
 
 *   **Dynamic Redirection in Java Code with FlashMap Integration**:
     Because redirection causes the browser to issue an entirely new request, standard request scope attributes are discarded. Aspectran provides **`FlashMap`** as a temporary store for one-time attributes across redirects:
@@ -1535,14 +1606,14 @@ A `redirect` response issues an HTTP redirect instruction (default: 302 Found) t
 
 #### 4.4.5. RestResponse: Programmatic REST Response
 
-While the `transform` rule offers declarative simplicity, the `RestResponse` interface provides full programmatic control in Java code to construct dynamic RESTful responses. You can finely control HTTP status codes, headers, and body payloads conditionally.
+While the `transform` rule offers declarative simplicity, the `RestResponse` interface provides full programmatic control in Java code to construct dynamic RESTful responses. You can finely control HTTP status codes, headers, content negotiation (JSON/APON/XML), and body payloads conditionally.
 
-Typically, instantiate `DefaultRestResponse` inside an action method, set data, and chain methods such as `.ok()`, `.notFound()`, or `.created()` to return the final response:
+Typically, instantiate `DefaultRestResponse` or the standard payload wrappers `SuccessResponse` / `FailureResponse` (`com.aspectran.web.support.rest.response.*`) inside an action method, and chain fluent API methods such as `.ok()`, `.notFound()`, or `.created()` to return the final `RestResponse`:
 
 *   **Key Features**:
-    *   **Set Data**: Pass payload data via `setData("key", value)` or constructors.
-    *   **Status Code Chaining**: Easily chain status methods like `.ok()`, `.created(location)`, `.notFound()`, `.forbidden()`.
-    *   **Dynamic Flexibility**: Ideal when response structures and statuses depend on complex conditional business logic.
+    *   **Standard Payloads (`SuccessResponse` / `FailureResponse`)**: Easily build consistent `{ "success": true/false, "data": ... }` response structures.
+    *   **Data & Status Code Chaining**: Set payload data via `setData("key", value)` or constructors, and chain status methods like `.ok()`, `.created(location)`, `.notFound()`, and `.forbidden()`.
+    *   **Sensitive Data Log Protection (`.protect()`)**: Calling `.protect()` masks sensitive response payloads (such as auth tokens) as `[PROTECTED]` in server logs while keeping the HTTP body sent to the client intact.
 
 *   **Usage Example**:
     ```java
@@ -1559,16 +1630,15 @@ Typically, instantiate `DefaultRestResponse` inside an action method, set data, 
         @RequestToGet("/customers/${id}")
         public RestResponse getCustomer(@NonNull Integer id) {
             Customer customer = repository.getCustomer(id);
-            RestResponse response = new DefaultRestResponse();
             if (customer != null) {
-                // Return 200 OK with data
-                response.setData("customer", customer);
-                response.ok();
+                // Return 200 OK with standard success payload
+                return new SuccessResponse(customer).ok();
             } else {
-                // Return 404 Not Found
-                response.notFound();
+                // Return 404 Not Found with error details
+                return new FailureResponse()
+                        .notFound()
+                        .setError("CUSTOMER_NOT_FOUND", "Customer not found: " + id);
             }
-            return response;
         }
 
         @RequestToPost("/customers")
@@ -1581,6 +1651,57 @@ Typically, instantiate `DefaultRestResponse` inside an action method, set data, 
     }
     ```
 With `RestResponse`, you can implement more complex and dynamic REST API responses more effectively than with the declarative `<transform>` rule.
+
+### 4.5. Hint Mechanism (`@Hint`)
+
+Aspectran's **Hint Mechanism** is a **loose-coupling** feature that lets business methods (Services, DAOs, Activities) declaratively pass execution hints—such as caching policies, read-only transaction flags, or layout modes—to the framework or Aspects without depending directly on module-specific APIs.
+
+*   **Declaring `@Hint` (APON Format)**: Annotate a method with `@Hint`, specifying `type` and `value` in APON format. Multiple `@Hint` annotations can be declared on the same method.
+    ```java
+    @Component
+    public class ProductService {
+
+        @Hint(type = "cache", value = "name: product_list, expire: 60")
+        @Hint(type = "transactional", value = "readOnly: true")
+        public List<Product> getProducts() {
+            return productDao.getProducts();
+        }
+    }
+    ```
+*   **Consuming Hints (`translet.peekHint()`)**: Aspects or extension modules call `translet.peekHint("cache")` to read the hint as a `HintParameters` object.
+*   **Propagation and Isolation (`propagated`)**: Hints propagate to nested method calls by default, but setting `@Hint(..., propagated = false)` isolates the hint so it is not passed to downstream calls.
+
+### 4.6. Session Management
+
+Rather than being tied to a servlet container's HTTP session, Aspectran provides its own built-in, environment-agnostic **Session Manager** architecture that works consistently across web servers (Undertow, Netty, Jetty), interactive CLI shells, and other execution environments.
+
+*   **Core Components**: Comprises `SessionManager` (`DefaultSessionManager`) as the central coordinator, `SessionCache` for fast in-memory caching, `SessionStore` for pluggable persistence, `HouseKeeper` for periodic background scavenging of expired sessions, and `SessionIdGenerator` for cryptographically secure session IDs.
+*   **Three-Tier Storage Strategies**: Depending on `SessionStore` configuration, you can switch seamlessly without code changes between a **pure in-memory mode** (zero I/O overhead), a **file-based persistent store**, and a **Redis distributed cluster store** (`aspectran-rss-lettuce`).
+*   **Integration with Session Scope**: Bean `@Scope("session")` and `Translet` session APIs operate uniformly on top of this manager via `SessionAdapter`.
+
+### 4.7. Testing Support (`@AspectranTest`)
+
+The `aspectran-test` module integrates with JUnit 5 via **`@AspectranTest`** and **`ActivityTester`**, enabling isolated testing of `ActivityContext`, Beans, AOP, and Translets without starting a full server.
+
+```java
+@AspectranTest(
+    profiles = {"dev"},
+    basePackages = "com.example.app",
+    rules = "/config/aspectran-rules.xml"
+)
+class OrderServiceTest {
+
+    @Test
+    void testOrderProcess(@NonNull ActivityTester tester) throws ActivityPerformException {
+        tester.perform(activity -> {
+            OrderService orderService = activity.getBean(OrderService.class);
+            assertNotNull(orderService);
+            return null;
+        });
+    }
+}
+```
+`@AspectranTest` supports attributes such as `rules`, `configFile`, `configProvider`, `basePackages`, `profiles`, `async`, and `debugMode`, and can inject `ActivityContext` or `ActivityTester` directly into test methods.
 
 ## 5. Aspectran Configuration
 
@@ -1678,17 +1799,7 @@ aspectran-config.apon (System Configuration)
 </aspectran>
 ```
 
-### 5.4. Servlet-based Web Application Configuration
-
-To run Aspectran in a traditional servlet container (like Tomcat or Jetty), you need to register Aspectran's `WebActivityServlet` and `WebServiceListener` in the `web.xml` deployment descriptor.
-
-*   **`WebServiceListener`**: Manages the lifecycle (start/stop) of the Aspectran service.
-*   **`WebActivityServlet`**: Acts as a Front Controller that handles all incoming web requests and dispatches them to the appropriate Translets.
-*   **`aspectran:config`**: A context parameter used to specify the location of the root configuration file (e.g., `classpath:config/aspectran-config.apon`).
-
-For more details, please refer to the [Servlet-based Web Application Configuration](/en/docs/guides/aspectran-servlet-configuration/) document.
-
-### 5.5. Combining Annotations and XML Configuration
+### 5.4. Combining Annotations and XML Configuration
 
 In most cases, it is common to use annotation-based component scanning as the default and combine it with XML configuration when you need to override a specific Bean or register an external library.
 If a Bean with the same ID is defined in both, the configuration that is loaded later may take precedence, and you can force an override with the `<bean important="true">` attribute.
@@ -1732,7 +1843,7 @@ For more details, please refer to the [Aspectran Logging Mechanism](/en/docs/mec
 
 *   **`BeanNotFoundException`**: Occurs when the requested Bean cannot be found in the container. Check the following:
     *   Whether the Bean is correctly defined with the `@Component` or `@Bean` annotation.
-    *   Whether the package containing the Bean is correctly specified in the `context.scan` or `<bean-scan>` of the main configuration file (`aspectran.apon` or `aspectran.xml`).
+    *   Whether the package containing the Bean is correctly specified in `context.scan` of the main configuration file (`aspectran-config.apon`) or `<bean scan="...">` in an XML rule file.
     *   Whether the Bean ID or type is correctly referenced.
 *   **`NoActivityStateException`**: Occurs when there is no `Activity` context in the current thread. This can often happen when executing code in a new thread pool, such as with `CompletableFuture.supplyAsync()` inside an `@Async` method. It is safer to handle all tasks synchronously within the thread created by `@Async` and wrap only the final result with `CompletableFuture.completedFuture()`.
 *   **Configuration File Parsing Error**: Occurs due to a syntax error in the XML or APON configuration file. Check the line number and location indicated in the error message to correct the syntax.
@@ -1741,19 +1852,25 @@ For more details, please refer to the [Aspectran Logging Mechanism](/en/docs/mec
 
 We hope this guide helps you in using Aspectran. For more detailed information on each topic, please refer to the documents below.
 
+*   [Aspectran Overview](https://aspectran.com/en/docs/guides/aspectran-overview/)
 *   [Aspectran Basic Configuration Guide](https://aspectran.com/en/docs/guides/aspectran-configuration/)
 *   [Aspectran XML Configuration Guide](https://aspectran.com/en/docs/guides/aspectran-xml-configuration/)
-*   [Aspectran Rule File Naming Conventions](https://aspectran.com/en/docs/guides/aspectran-rule-file-naming/)
-*   [Aspectran Properties Configuration and Usage](https://aspectran.com/en/docs/guides/aspectran-properties/)
-*   [Aspectran Wildcard Pattern Matching Guide](https://aspectran.com/en/docs/guides/aspectran-wildcard-matching/)
-*   [Servlet-based Web Application Configuration](https://aspectran.com/en/docs/guides/aspectran-servlet-configuration/)
+*   [Aspectran Rule File Naming Convention](https://aspectran.com/en/docs/guides/aspectran-rule-file-naming/)
+*   [Aspectran Property Configuration and Utilization](https://aspectran.com/en/docs/guides/aspectran-properties/)
+*   [Aspectran Wildcard Matching Guide](https://aspectran.com/en/docs/guides/aspectran-wildcard-matching/)
 *   [Aspectran Beans](https://aspectran.com/en/docs/guides/aspectran-beans/)
 *   [Aspectran AOP: Features & Architecture](https://aspectran.com/en/docs/guides/aspectran-aop/)
 *   [Understanding Translet: The Face of Aspectran](https://aspectran.com/en/docs/guides/aspectran-translet/)
-*   [Practical Guide to Translets](https://aspectran.com/en/docs/guides/practical-guide-to-translets/)
+*   [Practical Guide to Aspectran Translets](https://aspectran.com/en/docs/guides/practical-guide-to-translets/)
+*   [Standard REST Response Handling Guide](https://aspectran.com/en/docs/guides/practical-guide-to-rest-response/)
+*   [Aspectran Hint Mechanism Guide](https://aspectran.com/en/docs/guides/aspectran-hint-mechanism/)
+*   [Aspectran Session Manager: State Management & Session Clustering Guide](https://aspectran.com/en/docs/guides/aspectran-session-manager/)
 *   [Aspectran Scheduler: Task Automation with Translets](https://aspectran.com/en/docs/guides/aspectran-scheduler/)
 *   [Aspectran View Technologies](https://aspectran.com/en/docs/guides/aspectran-view-technologies/)
 *   [Aspectran Profiles](https://aspectran.com/en/docs/guides/aspectran-profiles/)
+*   [MyBatis Transaction Management in Aspectran](https://aspectran.com/en/docs/guides/aspectran-mybatis-transaction-management/)
+*   [JPA Transaction Management in Aspectran](https://aspectran.com/en/docs/guides/aspectran-jpa-transaction-management/)
+*   [Practical Guide to Custom Type Converters](https://aspectran.com/en/docs/guides/practical-guide-to-type-converter/)
 *   [Introduction to AsEL (Aspectran Expression Language)](https://aspectran.com/en/docs/guides/introduce-asel/)
 *   [Introduction to APON (Aspectran Parameters Object Notation)](https://aspectran.com/en/docs/guides/introduce-apon/)
 *   [Aspectran JSON Utilities Guide](https://aspectran.com/en/docs/guides/aspectran-json-guide/)

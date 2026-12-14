@@ -21,14 +21,23 @@ Aspectran은 간단한 커맨드 라인 도구부터 복잡한 엔터프라이�
 *   **관점 지향 프로그래밍 (AOP)**: 로깅, 트랜잭션, 보안 등 애플리케이션 전반에 걸쳐 반복적으로 나타나는 횡단 관심사를 모듈화하여 핵심 비즈니스 로직과 분리합니다.
 *   **환경 추상화를 위한 어댑터 패턴**: 동일한 비즈니스 로직이 어떤 환경(웹, 셸, 데몬 등)에서든 수정 없이 실행될 수 있도록 유연성을 제공합니다.
 
+### 1.3. 아키텍처 및 환경 추상화 (Adapter 패턴)
+
+Aspectran은 모듈화된 계층형 아키텍처를 통해 실행 환경과 비즈니스 로직을 완전히 분리합니다. 핵심 실행 엔진은 `aspectran-core`의 `ActivityContext`와 `Activity`이며, 외부 환경과의 차이는 **어댑터 계층(Adapter Layer)**이 흡수합니다.
+
+*   **`CoreService`**: 애플리케이션의 실행 환경(Web, Shell, Daemon, Embed)에 맞는 서비스 생명주기를 관리하고, `ActivityContext`를 초기화 및 구동하는 최상위 진입점입니다.
+*   **`ActivityContext`**: IoC/DI 빈 컨테이너, `TransletRuleRegistry`, `AspectRuleRegistry`, `Environment`, `TemplateRenderer`, `SessionManager` 등 애플리케이션의 모든 핵심 자원을 통합 관리하는 중앙 컨테이너입니다.
+*   **`Adapter` 계층**: HTTP 요청(서블릿, 임베디드 Netty/Undertow/Jetty), CLI 셸 명령어, 백그라운드 데몬 이벤트, 임베디드 Java 호출 등 다양한 진입점을 `RequestAdapter`, `ResponseAdapter`, `SessionAdapter`라는 일관된 추상화 인터페이스로 변환하여 `Activity`에 전달합니다.
+*   **실행 환경 독립성**: 덕분에 개발자는 동일한 `Translet`과 `Bean` 코드를 수정하지 않고도 웹 애플리케이션, 대화형 CLI 셸, 백그라운드 데몬 서비스 또는 기존 Java 애플리케이션 내부에 임베드된 형태로 자유롭게 실행할 수 있습니다.
+
 ## 2. Aspectran 시작하기
 
-Aspectran은 쉽게 시작할 수 있도록 설계되었습니다. 간단한 "Hello, World" 애플리케이션을 직접 만들어보며 Aspectran 프로젝트의 기본 구조와 동작 방식을 빠르게 파악할 수 있습니다.
+Aspectran은 쉽게 시작할 수 있도록 설계되었습니다. 간단한 "Hello, World" 애플리케이션을 직접 만들어보며 Aspectran 프로젝트의 기본 구조와 동작 방식을 빠르게 파악할 수 있습니다. (Java 21 이상 및 Maven 3.9.4 이상을 권장합니다.)
 
-1.  **프로젝트 설정**: Maven 프로젝트를 생성하고 `aspectran-core` 의존성을 추가합니다.
-2.  **구성**: `aspectran-config.apon` 파일을 생성하여 컴포넌트 스캔을 위한 베이스 패키지를 지정합니다.
-3.  **코드 작성**: `@Component`와 `@Request` 어노테이션을 사용하여 명령을 처리할 간단한 POJO 클래스를 작성합니다.
-4.  **실행**: 프로젝트를 빌드하고 독립형 애플리케이션으로 실행합니다.
+1.  **프로젝트 설정**: Maven 프로젝트를 생성하고 `aspectran-core` 및 실행 환경에 맞는 모듈(예: 대화형 셸 기반 애플리케이션이라면 `aspectran-shell-jline`과 `aspectran-logging`) 의존성을 추가합니다. 또한 런타임 파라미터 이름 자동 매핑을 위해 컴파일러 옵션에 `-parameters`(`<maven.compiler.parameters>true</maven.compiler.parameters>`)를 활성화합니다.
+2.  **구성**: `aspectran-config.apon` 파일을 생성하여 컴포넌트 스캔을 위한 베이스 패키지(`context.scan`)나 규칙 파일 경로(`context.rules`)를 지정합니다.
+3.  **코드 작성**: `@Component`와 `@Request` 어노테이션을 사용하여 명령이나 요청을 처리할 간단한 POJO 클래스를 작성합니다.
+4.  **실행**: 프로젝트를 빌드하고 실행 가능한 JAR 등으로 구동합니다.
 
 첫 번째 Aspectran 애플리케이션을 만드는 단계별 튜토리얼은 [Aspectran 시작하기](/ko/docs/guides/aspectran-getting-started/) 문서를 참고하세요.
 
@@ -124,7 +133,8 @@ Aspectran은 Translet을 정의하는 두 가지 주요 방법을 제공합니�
             예: `@RequestToGet("/user/info/@{userId}")`
             경로에서 파싱된 `userId` 값이 **요청 속성(`AttributeMap`)**에 자동으로 추가됩니다. 별도의 저장 코드 없이도 `translet.getAttribute("userId")`로 조회되거나, JSP나 Thymeleaf 같은 뷰 템플릿의 모델 속성으로 즉시 전달되어 렌더링에 바로 활용할 수 있습니다.
         *   **일반 요청 파라미터 및 DTO 바인딩**: HTTP 쿼리 스트링이나 폼 파라미터 역시 메서드 인자 이름과 일치하면 기본 타입으로 자동 변환 주입되며, 복합 DTO/Command 객체(POJO)를 선언하면 Setter 메서드를 통해 자동으로 주입(Model Binding)됩니다. 메서드 인자에 `Translet` 타입을 선언하면 현재 실행 중인 `Translet` 인스턴스도 함께 주입받을 수 있습니다.
-        *   **필수 인자 검증 (`@NonNull`)**: 표준 JSpecify의 `@NonNull`(`org.jspecify.annotations.NonNull`) 어노테이션을 매개변수에 선언하여 필수 파라미터 누락 시 유효성 검증을 안전하게 수행합니다.
+        *   **필수 인자 검증 (`@NonNull`) 및 타입 변환 (`TypeConverter`, `@Format`)**: 표준 JSpecify의 `@NonNull`(`org.jspecify.annotations.NonNull`) 어노테이션을 매개변수에 선언하여 필수 파라미터 누락 시 유효성 검증을 안전하게 수행합니다. 또한 문자열 기반의 요청 파라미터는 내장 또는 커스텀 `TypeConverter`를 통해 원하는 Java 타입으로 자동 변환되며, 날짜·숫자 등 서식 지정이 필요한 경우 `@Format` 어노테이션으로 포맷 패턴을 선언할 수 있습니다.
+        *   **멀티파트 파일 업로드 (`@Multipart`)**: 파일 업로드를 처리해야 하는 액션 메서드나 Activity 클래스에는 `@Multipart` 어노테이션을 선언하여 멀티파트 폼 데이터를 자동으로 파싱하고 `FileParameter` 등을 통해 업로드된 파일에 손쉽게 접근할 수 있습니다.
 
     *   **비동기 요청 처리**: 시간이 오래 걸리는 작업을 처리해야 할 경우, `async = true` 속성을 사용하여 Translet을 비동기적으로 실행할 수 있습니다. 이는 요청 스레드를 차단하지 않고 백그라운드에서 작업을 수행하여 애플리케이션의 응답성을 유지하는 데 도움을 줍니다.
 
@@ -152,6 +162,15 @@ Aspectran은 Translet을 정의하는 두 가지 주요 방법을 제공합니�
         ```
 
     *   **어노테이션 상세**: `@Request` 어노테이션은 요청 경로, 요청 메소드 등 상세한 규칙을 정의할 때 사용합니다. 편의를 위해 `GET`, `POST` 등 각 요청 메소드에 해당하는 `@RequestToGet`, `@RequestToPost`, `@RequestToPut`, `@RequestToDelete`, `@RequestToPatch` 같은 전용 어노테이션도 제공됩니다. 이 어노테이션들은 `value` 또는 `translet` (경로), `async`, `timeout` 속성을 공통으로 가집니다.
+
+3.  **동적 Translet 생성 (Scanning)**:
+    수백 개의 뷰 템플릿(JSP, Thymeleaf 등)이나 정적 리소스 파일마다 일일이 `<translet>` 규칙을 반복 작성하는 대신, `scan` 속성을 사용하여 지정된 디렉토리 하위의 파일들을 탐색하고 경로 규칙에 따라 Translet을 자동으로 일괄 등록할 수 있습니다.
+    ```xml
+    <translet name="*" scan="/WEB-INF/jsp/**/*.jsp">
+        <dispatch name="/"/>
+    </translet>
+    ```
+    위 규칙은 `/WEB-INF/jsp/user/list.jsp` 파일이 발견되면 `user/list`라는 이름의 Translet을 자동으로 생성하여 뷰로 연결합니다.
 
 #### 3.1.3. 요청 경로 매핑 및 검색 우선순위
 
@@ -546,7 +565,9 @@ Aspectran은 Bean의 생성 및 소멸 시점에 특정 로직을 실행할 수 
         }
         ```
 
-*   **비동기 메소드 실행 (`@Async`)**: `@Async` 어노테이션을 사용하면, 시간이 오래 걸리는 작업을 별도의 스레드에서 비동기적으로 실행하여 현재 요청 처리 스레드를 차단하지 않고 즉시 반환할 수 있습니다. 이 기능은 Aspectran의 Bean 프록시를 통해 구현됩니다.
+*   **비동기 메소드 실행 (`@Async`)**: `@Async` 어노테이션을 사용하면, 시간이 오래 걸리는 작업을 별도의 스레드에서 비동기적으로 실행하여 현재 요청 처리 스레드를 차단하지 않고 즉시 반환할 수 있습니다. 이 기능은 Aspectran의 Bean 프록시를 통해 구현되며, 반환 타입은 `void` 또는 `java.util.concurrent.Future` 계열을 사용할 수 있습니다.
+    *   **컨텍스트 전파 (`ProxyActivity`)**: 기존 `Activity`가 실행 중인 스레드에서 `@Async` 메서드가 호출되면, `ProxyActivity`가 기존 `Activity`를 래핑(Wrapping)하여 `ActivityData`를 공유할 수 있게 합니다. 반면 `@Async` 메서드 내부에서 `CompletableFuture.supplyAsync()`처럼 별도 스레드 풀을 새로 생성하면 `Activity` 컨텍스트가 전파되지 않으므로 주의해야 합니다.
+    *   **커스텀 Executor 지정**: 기본 Executor 대신 별도의 스레드 풀 정책을 사용하려면 `AsyncTaskExecutor` 타입의 Bean을 등록하고 `@Async("myCustomExecutor")`와 같이 Bean ID를 지정할 수 있습니다.
 
     ```java
     @Component
@@ -750,10 +771,20 @@ public class LoggingAspect {
 
 ##### 패턴 1: 선언적 트랜잭션 관리 (`SqlSessionAdvice` + `@Advisable`)
 
-비즈니스 로직에 데이터베이스 트랜잭션 코드(open, commit, rollback, close)를 직접 작성하지 않고, AOP를 통해 투명하게 분리합니다.
+비즈니스 로직에 데이터베이스 트랜잭션 코드(open, commit, rollback, close)를 직접 작성하지 않고, AOP를 통해 투명하게 분리합니다. `aspectran-with-mybatis`의 `DefaultSqlSessionAgent`(및 부모 클래스 `AbstractSqlSessionAgent`)는 `selectOne`, `insert`, `update`, `delete` 등 SQL 실행 메서드에 `@Advisable`이 선언되어 있어, 별도의 보일러플레이트 없이 Bean 프록시 AOP의 인터셉트 대상이 됩니다. (`aspectran-with-jpa`의 `EntityManagerAdvice` 역시 동일한 아키텍처로 동작합니다.)
 
-**1. 자바 어노테이션 기반 트랜잭션 Aspect:**
-`SqlSessionAdvice`를 상속받아 Aspect를 정의하고 `@Joinpoint`로 대상을 지정합니다:
+**1. 세션 에이전트 및 자바 어노테이션 기반 트랜잭션 Aspect:**
+`DefaultSqlSessionAgent`를 상속한 세션 에이전트 Bean과 `SqlSessionAdvice`를 상속한 Aspect 클래스를 정의합니다:
+
+```java
+@Component
+@Bean(id = "simpleSqlSession", lazyDestroy = true)
+public class SimpleSqlSession extends DefaultSqlSessionAgent {
+    public SimpleSqlSession() {
+        super("simpleTxAspect");
+    }
+}
+```
 
 ```java
 package com.aspectran.demo.aspect;
@@ -770,7 +801,7 @@ import com.aspectran.mybatis.SqlSessionAdvice;
 import org.apache.ibatis.session.SqlSessionFactory;
 
 @Component
-@Aspect(order = 0)
+@Aspect(id = "simpleTxAspect", order = 0)
 @Joinpoint(pointcut = "+: **@simpleSqlSession")
 public class SimpleTxAspect extends SqlSessionAdvice {
 
@@ -781,6 +812,8 @@ public class SimpleTxAspect extends SqlSessionAdvice {
 
     @Before
     public void open() {
+        // 즉시 오픈(Eager Opening): 비즈니스 로직 실행 전 연결을 즉시 맺음
+        // 지연 오픈(Lazy Opening)을 원하면 super.open() 호출을 생략하고 빈 메서드로 둠
         super.open();
     }
 
@@ -849,7 +882,7 @@ public class OrderService {
     }
 
     public void processOrder(Order order) {
-        // 메서드 실행 시 txAspect가 발동하여 트랜잭션이 자동으로 관리됩니다.
+        // 메서드 실행 시 simpleTxAspect가 발동하여 트랜잭션이 자동으로 관리됩니다.
         sqlSession.insert("app.demo.mapper.OrderMapper.insertOrder", order);
         sqlSession.update("app.demo.mapper.ItemMapper.updateStock", order.getItemId());
         // 정상 완료 시 after(commit) -> finally(close)
@@ -949,7 +982,7 @@ AsEL (Aspectran Expression Language)은 Aspectran의 설정 파일(XML, APON)이
 
 #### 3.4.1. AsEL 토큰 유형
 
-AsEL은 세 가지 주요 토큰을 사용하여 서로 다른 스코프의 데이터에 접근합니다.
+AsEL은 다섯 가지 주요 토큰을 사용하여 서로 다른 스코프의 데이터 및 템플릿에 접근합니다.
 
 *   **`${...}` (파라미터 토큰)**: 현재 요청의 **파라미터(Parameter)**에 접근합니다. 주로 Translet의 경로 변수(Path Variable)나 요청 파라미터(Request Parameter) 값을 참조하는 데 사용됩니다.
     ```xml
@@ -977,15 +1010,23 @@ AsEL은 세 가지 주요 토큰을 사용하여 서로 다른 스코프의 데�
 
     <action bean="boardService" method="getArticleList">
         <!-- appConfig 빈의 defaultPageSize 속성 값을 인자로 전달 -->
-        <argument value="#{appConfig.defaultPageSize}"/>
+        <argument value="#{appConfig^defaultPageSize}"/>
     </action>
     ```
 
-#### 3.4.2. @Value 어노테이션과 AsEL
+*   **`%{...}` (프로퍼티 토큰)**: `<environment>` 규칙, JVM 시스템 프로퍼티, `PropertiesFactoryBean` 등으로 등록된 **프로퍼티(Property)** 값을 참조합니다. (`@Value` 어노테이션과 XML 설정 전반에서 사용됩니다.)
 
-`@Value` 어노테이션과 함께 사용하면 AsEL의 강력함을 코드 레벨까지 확장할 수 있습니다. 환경 설정(`properties`)에 정의된 값을 Bean의 필드나 생성자 인자에 직접 주입할 수 있습니다.
+*   **`~{...}` (템플릿 토큰)**: `<template id="...">`로 정의된 내장 템플릿을 렌더링하고 그 결과 문자열을 포함시킵니다. (예: `<template>~{welcomeMailTemplate}</template>`)
 
-*   **`%{...}` (프로퍼티 토큰)**: `@Value` 어노테이션 내에서 사용되며, `<environment>` 규칙이나 JVM 시스템 프로퍼티, `PropertiesFactoryBean` 등으로 등록된 **프로퍼티(Property)** 값을 참조합니다.
+> 💡 **AsEL 토큰 문법 핵심 규칙**
+> *   **속성 접근자 `^`**: 토큰 표현식 내에서 객체의 특정 속성(Getter)에 접근할 때는 점(`.`) 대신 **`^`** 구분자를 사용합니다(예: `#{appConfig^defaultPageSize}`, `@{user^name}`). 이는 `app.version`처럼 점(`.`)이 포함된 식별자와 프로퍼티 접근을 명확히 구별하기 위함입니다.
+> *   **기본값 지정 `:`**: 값이 없거나 `null`일 때 사용할 기본값을 콜론(`:`) 뒤에 지정할 수 있습니다(예: `${page:1}`, `%{app.version:1.0.0}`).
+> *   **토큰 지시자**: `#{field:java.awt.Color^RED}`, `#{method:java.lang.System^currentTimeMillis}`, `#{class:java.io.File^separator}`, `%{classpath:config/jdbc.properties^jdbc.url}`, `%{system:user.home}`처럼 값의 출처를 명시할 수 있습니다.
+> *   **토큰 중첩 불가**: 토큰 표현식 내부에 또 다른 토큰 표현식을 중첩할 수 없습니다.
+
+#### 3.4.2. @Value 어노테이션과 복합 AsEL 표현식
+
+`@Value` 어노테이션과 함께 사용하면 AsEL의 강력함을 코드 레벨까지 확장할 수 있습니다. 환경 설정(`properties`)에 정의된 값을 Bean의 필드나 생성자 인자에 직접 주입하거나, OGNL 기반의 복합 표현식을 평가할 수 있습니다.
 
 ```java
 // PropertiesFactoryBean 또는 <environment>에 등록된 app.version 프로퍼티 참조
@@ -1001,6 +1042,13 @@ public class AppInfo {
     }
 }
 ```
+
+AsEL은 단일 토큰 참조 외에도 OGNL 및 현대적인 표현식 연산자를 결합하여 동적인 로직을 처리할 수 있습니다:
+*   **산술/조건 연산**: `@Value("%{app.mode} == 'dev' ? 'DEBUG' : 'INFO'")`
+*   **Safe Navigation (`?.`) 및 Elvis (`?:`)**: `@{user}?.profile?.bio ?: '자기소개가 없습니다.'`
+*   **타입 연산자 (`T()`)**: `T(java.lang.Math).PI`, `T(java.lang.System).currentTimeMillis()`
+*   **컬렉션 필터링(`.^[...]`, `.$[...]`, `.?[...]`) 및 투영(`.![...]`)**: `@{members}.?[role == 'ADMIN'].![email]`
+*   **정규식 일치 (`matches`)**: `${email} matches '^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$'`
 
 AsEL을 잘 활용하면 정적인 설정을 동적인 애플리케이션 로직과 효과적으로 연결하여, 코드 변경 없이 설정만으로 다양한 상황에 대응할 수 있는 유연한 애플리케이션을 만들 수 있습니다.
 
@@ -1049,7 +1097,7 @@ database: {
 
 #### 3.5.3. Parameters 객체 모델과 자바 코드 연동
 
-APON은 단순한 텍스트 포맷에 머무르지 않고, Java 코드 내에서 **`Parameters`(`com.aspectran.core.context.rule.params.Parameters`)** 인터페이스와 일대일로 완벽하게 연동됩니다:
+APON은 단순한 텍스트 포맷에 머무르지 않고, Java 코드 내에서 **`Parameters`(`com.aspectran.utils.apon.Parameters`)** 인터페이스와 일대일로 완벽하게 연동됩니다:
 
 *   **요청 본문 자동 파싱**: 클라이언트가 전송한 JSON, XML, 또는 APON 형식의 페이로드는 `translet.getRequestAdapter().getBodyAsParameters()` 메서드를 통해 별도의 서드파티 파서 없이 즉시 Aspectran 표준 `Parameters` 객체로 파싱됩니다.
 *   **타입 세이프한 데이터 접근**:
@@ -1091,7 +1139,7 @@ Aspectran의 Profiles 기능은 애플리케이션의 전체 또는 일부 설�
 
 #### 4.1.3. 프로필을 이용한 조건부 설정
 
-Aspectran의 설정 파일(XML 또는 APON) 내 대부분의 엘리먼트에서 `profile` 속성을 사용하여 특정 프로필이 활성화되었을 때만 해당 설정을 적용하도록 할 수 있습니다.
+Aspectran의 XML 설정에서는 `<arguments>`, `<properties>`, `<parameters>`, `<attributes>`, `<environment>`, `<append>` 요소에서 `profile` 속성을 직접 지정하여 특정 프로필이 활성화되었을 때만 해당 설정을 적용할 수 있습니다. (`<bean>`, `<property>`, `<argument>` 등 개별 요소는 `profile` 속성을 직접 지원하지 않으므로 래퍼 요소나 `<append>`를 사용합니다.)
 
 ```xml
 <aspectran>
@@ -1113,9 +1161,19 @@ Aspectran의 설정 파일(XML 또는 APON) 내 대부분의 엘리먼트에서 
     </environment>
 
     <!-- 'prod' 프로필이 활성화될 때만 특정 설정 파일을 포함 -->
-    <append file="/config/metrics-rules.xml" profile="prod"/>
+    <append resource="config/metrics-rules.xml" profile="prod"/>
 
 </aspectran>
+```
+
+Java 코드에서 빈을 정의할 때는 `@Component` 또는 `@Bean` 메서드에 **`@Profile`** 어노테이션을 부여하여 조건부 빈 등록을 직관적으로 제어할 수 있습니다:
+
+```java
+@Component
+@Profile("dev")
+public class DevDataService implements DataService {
+    // 'dev' 프로필이 활성화되었을 때만 빈 컨테이너에 등록됩니다.
+}
 ```
 
 #### 4.1.4. 프로필 표현식 (Profile Expressions)
@@ -1156,10 +1214,10 @@ Aspectran의 설정 파일(XML 또는 APON) 내 대부분의 엘리먼트에서 
 
     <!-- 데이터 소스 빈 정의 -->
     <bean id="dataSource" class="com.zaxxer.hikari.HikariDataSource">
-        <property name="driverClassName" value="${db.driver}"/>
-        <property name="jdbcUrl" value="${db.url}"/>
-        <property name="username" value="${db.username}"/>
-        <property name="password" value="${db.password}"/>
+        <property name="driverClassName" value="%{db.driver}"/>
+        <property name="jdbcUrl" value="%{db.url}"/>
+        <property name="username" value="%{db.username}"/>
+        <property name="password" value="%{db.password}"/>
     </bean>
 
 </aspectran>
@@ -1186,10 +1244,11 @@ Aspectran은 실행 환경에 따른 유연한 설정 관리와 런타임 동적
 Aspectran은 다음과 같은 다양한 경로를 통해 프로퍼티를 주입받아 통합 관리하며, 상위 경로의 설정이 하위 경로의 설정을 오버라이드합니다:
 
 1.  **JVM 시스템 프로퍼티 (`-D` 옵션)**: 가장 보편적이며 최우선권을 가집니다. (`-Dproperty.name=value`)
-2.  **운영 배포 설정 (`setup/app.conf`)**: Aspectow 기반 애플리케이션의 구동 스크립트(`startup.sh`, `daemon.sh`) 실행 시 JVM 시스템 프로퍼티(VM Options)로 자동 변환되어 적용됩니다.
-3.  **애플리케이션 초기 설정 (`aspectran-config.apon`)**: 뼈대 설정 파일의 `system.properties` 섹션에 정의된 값들로, 애플리케이션 구동 시 `System.setProperty()`를 통해 등록됩니다.
-4.  **외부 프로퍼티 파일 (`PropertiesFactoryBean`)**: 파일시스템이나 클래스패스에 위치한 `.properties` 파일을 읽어와 컨테이너 프로퍼티로 통합합니다.
-5.  **규칙 기반 환경 설정 (XML `<environment>`)**: XML 규칙 파일 내에서 선언적으로 정의한 프로퍼티들입니다.
+2.  **애플리케이션 초기 설정 (`aspectran-config.apon`)**: 뼈대 설정 파일의 `system.properties` 섹션에 정의된 값들로, 애플리케이션 구동 시 `System.setProperty()`를 통해 등록됩니다. (단, 커맨드라인 `-D` 옵션으로 이미 지정된 속성은 덮어쓰지 않습니다.)
+3.  **외부 프로퍼티 파일 (`PropertiesFactoryBean`)**: 파일시스템이나 클래스패스에 위치한 `.properties` 파일을 읽어와 컨테이너 프로퍼티로 통합합니다.
+4.  **규칙 기반 환경 설정 (XML `<environment>`)**: XML 규칙 파일 내에서 선언적으로 정의한 프로퍼티들입니다.
+
+또한 Aspectran은 작업 경로(`aspectran.basePath`, `aspectran.workPath`, `aspectran.tempPath`, `aspectran.logsDir`) 및 암호화(`aspectran.encryption.password`, `aspectran.encryption.algorithm`)를 제어하는 전용 예약 프로퍼티를 제공합니다. `PBEncryptionUtils`를 기반으로 설정 파일 내 민감한 값을 PBE(Password-Based Encryption)로 암호화해 두고 런타임에 안전하게 복호화하여 사용할 수 있습니다.
 
 #### 4.2.2. 규칙 기반 프로퍼티 정의 (`<environment>`)
 
@@ -1415,16 +1474,15 @@ Aspectran은 Translet 처리 결과를 클라이언트에 반환하거나 다음
 
 #### 4.4.1. Dispatch: 뷰 템플릿 렌더링
 
-`dispatch` 응답은 JSP, Thymeleaf, FreeMarker와 같은 외부 뷰 템플릿 엔진으로 처리를 위임하여 완전한 HTML 웹 페이지를 렌더링하는 데 사용됩니다. 이는 전통적인 웹 애플리케이션의 UI 화면을 구성하는 데 적합합니다.
+`dispatch` 응답은 JSP, Thymeleaf, FreeMarker, Pebble 같은 외부 뷰 템플릿 엔진으로 처리를 위임하여 완전한 HTML 웹 페이지를 렌더링하는 데 사용됩니다. 이는 전통적인 웹 애플리케이션의 UI 화면을 구성하는 데 적합합니다.
 
 `<dispatch>` 규칙의 `name` 속성에는 템플릿 파일의 경로를 지정하며, `dispatcher` 속성에는 렌더링을 담당할 `ViewDispatcher` 빈(bean)을 지정할 수 있습니다. 만약 `dispatcher` 속성이 생략되면 기본 `ViewDispatcher`가 사용됩니다.
 
 ```xml
 <!-- 1. Thymeleaf 뷰 디스패처 빈 설정 -->
 <bean id="thymeleafViewDispatcher" class="com.aspectran.thymeleaf.view.ThymeleafViewDispatcher">
-    <property name="prefix" value="/WEB-INF/templates/"/>
-    <property name="suffix" value=".html"/>
-    <property name="templateEngine" value-ref="thymeleafEngine"/>
+    <argument>#{thymeleafEngine}</argument>
+    <property name="contentType">text/html</property>
 </bean>
 
 <!-- 2. Translet에서 Dispatch 규칙을 사용하여 Thymeleaf 뷰 호출 -->
@@ -1433,9 +1491,19 @@ Aspectran은 Translet 처리 결과를 클라이언트에 반환하거나 다음
 </translet>
 ```
 
+Java 어노테이션 방식에서는 **`@Dispatch`**를 사용하여 간결하게 뷰를 지정할 수 있으며, 액션 메서드의 반환값은 `ActivityData`를 통해 템플릿 모델에 자동으로 바인딩됩니다:
+
+```java
+@RequestToGet("/user/profile/${userId}")
+@Dispatch("user/profile")
+public User showProfile(long userId) {
+    return userService.getUserById(userId);
+}
+```
+
 #### 4.4.2. Transform: 데이터 형식 변환
 
-`transform` 응답은 액션의 처리 결과를 특정 데이터 형식(JSON, XML, 텍스트 등)으로 변환하여 응답 본문을 직접 생성하는 데 사용됩니다. 이는 주로 REST API의 응답을 생성하거나, 데이터 연동을 위한 특정 형식의 텍스트를 반환할 때 매우 유용합니다.
+`transform` 응답은 액션의 처리 결과를 특정 데이터 형식(JSON, XML, APON, 텍스트 등)으로 변환하여 응답 본문을 직접 생성하는 데 사용됩니다. 이는 주로 REST API의 응답을 생성하거나, CLI 출력 및 데이터 연동을 위한 특정 형식의 텍스트를 반환할 때 매우 유용합니다.
 
 *   **JSON 변환**: `format="json"`을 사용하여 처리 결과를 JSON 문자열로 변환합니다. REST API에서 가장 흔하게 사용됩니다. `pretty="true"` 속성을 추가하면 가독성 좋게 출력됩니다.
     ```xml
@@ -1444,8 +1512,9 @@ Aspectran은 Translet 처리 결과를 클라이언트에 반환하거나 다음
         <transform format="json" pretty="true"/>
     </translet>
     ```
+    Java 어노테이션에서는 `@Transform(format = FormatType.JSON, pretty = true)`로 선언할 수 있습니다.
 
-*   **XML 변환**: `format="xml"`을 사용하여 XML로 변환합니다.
+*   **XML / APON 변환**: `format="xml"` 또는 `format="apon"`을 사용하여 XML이나 APON 포맷으로 직렬화할 수 있습니다.
     ```xml
     <translet name="/api/users/1.xml">
         <action bean="userService" method="getUser" id="user"/>
@@ -1453,14 +1522,14 @@ Aspectran은 Translet 처리 결과를 클라이언트에 반환하거나 다음
     </translet>
     ```
 
-*   **텍스트 변환 및 템플릿 활용**: `format="text"`을 사용하여 일반 텍스트로 변환합니다. `<template>` 규칙과 함께 사용하면 AsEL 토큰을 통해 동적인 텍스트 내용을 만들 수 있습니다.
+*   **텍스트 변환 및 템플릿 활용**: `format="text"`을 사용하여 일반 텍스트로 변환합니다. `<template>` 규칙과 함께 사용하면 AsEL 토큰이나 `~{templateId}` 내장 템플릿을 통해 동적인 텍스트 내용을 만들 수 있습니다.
     ```xml
     <translet name="/api/users/1/info">
         <action bean="userService" method="getUser" id="user"/>
         <transform format="text">
             <template>
-                사용자 이름: @{user.name}
-                이메일: @{user.email}
+                사용자 이름: @{user^name}
+                이메일: @{user^email}
             </template>
         </transform>
     </translet>
@@ -1471,7 +1540,7 @@ Aspectran은 Translet 처리 결과를 클라이언트에 반환하거나 다음
 `forward` 응답은 클라이언트에게 응답을 바로 보내지 않고, **서버 내부에서 현재 요청을 다른 Translet으로 즉시 전달(Forwarding)**하여 처리를 위임하는 방식입니다.
 
 *   **요청 컨텍스트 유지**: 클라이언트의 새로운 HTTP 요청이 발생하는 것이 아니므로, 현재 `Activity`에 저장된 요청 속성(`translet.getAttribute()`)과 파라미터들이 그대로 대상 Translet으로 안전하게 전달됩니다.
-*   **선언적 XML 설정**:
+*   **선언적 XML 및 어노테이션 설정**:
     ```xml
     <translet name="/order/process">
         <action bean="orderService" method="processPayment"/>
@@ -1479,6 +1548,7 @@ Aspectran은 Translet 처리 결과를 클라이언트에 반환하거나 다음
         <forward translet="/order/summary"/>
     </translet>
     ```
+    Java 코드에서는 `@Forward(translet = "/order/summary")` 어노테이션을 사용하거나, 조건에 따라 `translet.forward()`를 동적으로 호출할 수 있습니다.
 *   **Java 코드에서 동적 포워딩**:
     ```java
     @RequestToPost("/login")
@@ -1497,7 +1567,7 @@ Aspectran은 Translet 처리 결과를 클라이언트에 반환하거나 다음
 
 `redirect` 응답은 클라이언트 웹 브라우저에게 HTTP 리다이렉트 응답(기본 302 Found)을 보내 새로운 URL로 다시 요청하도록 지시하는 방식입니다. 주로 양식 제출 후 브라우저 새로고침으로 인한 중복 처리를 방지하는 **POST-Redirect-GET(PRG) 패턴**을 구현할 때 핵심적으로 사용됩니다.
 
-*   **선언적 XML 설정**:
+*   **선언적 XML 및 어노테이션 설정**:
     ```xml
     <translet name="/user/register" method="POST">
         <action bean="userService" method="register"/>
@@ -1505,6 +1575,7 @@ Aspectran은 Translet 처리 결과를 클라이언트에 반환하거나 다음
         <redirect path="/user/welcome"/>
     </translet>
     ```
+    Java 어노테이션에서는 `@Redirect(path = "/orders/${orderId}", parameters = @ParamItem(name = "status", value = "created"))`처럼 선언적으로 리다이렉트를 지정할 수도 있습니다.
 
 *   **Java 코드에서 동적 리다이렉트 및 FlashMap 연계**:
     리다이렉트는 브라우저가 새로운 요청을 생성하므로 일반적인 요청 속성(`Request Scope`)은 소멸됩니다. Aspectran은 이 문제를 우아하게 해결하기 위해 1회성 데이터 임시 보관소인 **`FlashMap`**을 기본 제공합니다:
@@ -1535,14 +1606,14 @@ Aspectran은 Translet 처리 결과를 클라이언트에 반환하거나 다음
 
 #### 4.4.5. RestResponse: 프로그래밍 방식의 REST 응답
 
-`transform` 규칙이 선언적으로 응답을 생성하는 간편한 방법을 제공하는 반면, `RestResponse` 인터페이스는 Java 코드 내에서 프로그래밍 방식으로 RESTful 응답을 동적으로 구성할 수 있는 더 유연하고 강력한 방법을 제공합니다. 이 방식을 사용하면, 조건에 따라 HTTP 상태 코드, 헤더, 응답 데이터를 세밀하게 제어할 수 있습니다.
+`transform` 규칙이 선언적으로 응답을 생성하는 간편한 방법을 제공하는 반면, `RestResponse` 인터페이스는 Java 코드 내에서 프로그래밍 방식으로 RESTful 응답을 동적으로 구성할 수 있는 더 유연하고 강력한 방법을 제공합니다. 이 방식을 사용하면, 조건에 따라 HTTP 상태 코드, 헤더, 콘텐츠 협상(JSON/APON/XML), 응답 데이터를 세밀하게 제어할 수 있습니다.
 
-일반적으로 액션 메소드에서 `DefaultRestResponse`의 인스턴스를 생성하고, 데이터를 설정한 뒤, `.ok()`, `.notFound()`, `.created()` 와 같은 메소드를 호출하여 최종 `RestResponse` 객체를 반환합니다.
+일반적으로 액션 메소드에서 `DefaultRestResponse` 또는 표준 응답 래퍼인 `SuccessResponse` / `FailureResponse`(`com.aspectran.web.support.rest.response.*`)를 생성하고, `.ok()`, `.notFound()`, `.created()` 와 같은 Fluent API 메소드를 체이닝하여 최종 `RestResponse` 객체를 반환합니다.
 
 *   **주요 특징**:
-    *   **데이터 설정**: `setData("key", value)` 또는 생성자를 통해 응답 데이터를 설정합니다.
-    *   **상태 코드 체이닝**: `.ok()`, `.created(location)`, `.notFound()`, `.forbidden()` 등 직관적인 메소드를 체이닝하여 HTTP 상태 코드를 설정하고 응답 객체를 반환합니다.
-    *   **유연성**: 복잡한 비즈니스 로직의 결과에 따라 응답 내용과 상태를 동적으로 결정해야 할 때 매우 유용합니다.
+    *   **표준 페이로드 (`SuccessResponse` / `FailureResponse`)**: 일관된 `{ "success": true/false, "data": ... }` 구조의 응답 페이로드를 손쉽게 생성할 수 있습니다.
+    *   **데이터 설정 및 상태 코드 체이닝**: `setData("key", value)` 또는 생성자로 데이터를 지정하고, `.ok()`, `.created(location)`, `.notFound()`, `.forbidden()` 등 직관적인 Fluent 메소드로 HTTP 상태 코드를 설정합니다.
+    *   **민감 데이터 로깅 보호 (`.protect()`)**: 인증 토큰 등 민감한 데이터를 반환할 때 `.protect()`를 호출하면, 클라이언트 전송 본문은 유지되면서 서버 로그에는 `[PROTECTED]`로 안전하게 마스킹됩니다.
 
 *   **사용 예제**:
     ```java
@@ -1559,28 +1630,78 @@ Aspectran은 Translet 처리 결과를 클라이언트에 반환하거나 다음
         @RequestToGet("/customers/${id}")
         public RestResponse getCustomer(@NonNull Integer id) {
             Customer customer = repository.getCustomer(id);
-            RestResponse response = new DefaultRestResponse();
             if (customer != null) {
-                // 데이터와 함께 200 OK 상태를 반환
-                response.setData("customer", customer);
-                response.ok();
+                // 200 OK 상태와 함께 표준 성공 응답 반환
+                return new SuccessResponse(customer).ok();
             } else {
-                // 404 Not Found 상태를 반환
-                response.notFound();
+                // 404 Not Found 상태와 에러 코드 반환
+                return new FailureResponse()
+                        .notFound()
+                        .setError("CUSTOMER_NOT_FOUND", "고객을 찾을 수 없습니다: " + id);
             }
-            return response;
         }
 
         @RequestToPost("/customers")
         public RestResponse addCustomer(@NonNull Translet translet, @NonNull Customer customer) {
             int id = repository.insertCustomer(customer);
             String resourceUri = translet.getActualRequestName() + "/" + id;
-            // 생성된 리소스의 URI와 함께 201 Created 상태를 반환
+            // 생성된 리소스의 Location 헤더와 함께 201 Created 상태 반환
             return new DefaultRestResponse(customer).created(resourceUri);
         }
     }
     ```
 `RestResponse`를 사용하면, 선언적 방식인 `<transform>` 규칙보다 더 복잡하고 동적인 REST API 응답을 효과적으로 구현할 수 있습니다.
+
+### 4.5. Hint 메커니즘 (`@Hint`)
+
+Aspectran의 **힌트(Hint) 메커니즘**은 비즈니스 메서드(Service, DAO, Activity 등)가 특정 프레임워크 모듈에 직접 의존하지 않고도 실행 환경이나 부가 동작(캐시, 트랜잭션 읽기 전용, 레이아웃 모드 등)을 프레임워크나 Aspect에 선언적으로 전달할 수 있도록 하는 **느슨한 결합(Loose Coupling)** 장치입니다.
+
+*   **`@Hint` 선언 (APON 형식)**: 메서드에 `@Hint` 어노테이션을 붙여 `type`과 `value`(APON 형식)를 지정합니다. 하나의 메서드에 여러 개의 `@Hint`를 중복 선언할 수도 있습니다.
+    ```java
+    @Component
+    public class ProductService {
+
+        @Hint(type = "cache", value = "name: product_list, expire: 60")
+        @Hint(type = "transactional", value = "readOnly: true")
+        public List<Product> getProducts() {
+            return productDao.getProducts();
+        }
+    }
+    ```
+*   **힌트 소비 (`translet.peekHint()`)**: Aspect 어드바이스나 확장 모듈에서 `translet.peekHint("cache")`를 호출하여 `HintParameters` 객체로 힌트 값을 읽어 처리합니다.
+*   **전파와 격리 (`propagated`)**: 기본적으로 상위 메서드의 힌트는 하위 메서드 호출까지 전파되지만, `@Hint(..., propagated = false)`를 지정하면 해당 힌트가 하위 호출로 전달되지 않도록 격리할 수 있습니다.
+
+### 4.6. 세션 관리 (Session Management)
+
+Aspectran은 서블릿 컨테이너의 HTTP 세션에 종속되지 않고, 웹(Undertow, Netty, Jetty), 대화형 CLI 셸 등 다양한 실행 환경에서 일관된 상태 관리를 제공하는 자체 **Session Manager** 아키텍처를 내장하고 있습니다.
+
+*   **핵심 컴포넌트**: 중앙 관리자 `SessionManager`(`DefaultSessionManager`), 고속 메모리 캐시 계층 `SessionCache`, 물리 저장소 추상화 `SessionStore`, 만료 세션을 주기적으로 정리하는 백그라운드 `HouseKeeper`, 보안 난수 기반 `SessionIdGenerator`로 구성됩니다.
+*   **3단계 저장소 전략**: `SessionStore` 설정에 따라 I/O 오버헤드가 전혀 없는 **순수 인메모리 모드**, 디스크에 영속화하는 **파일 저장소 모드**, 그리고 `aspectran-rss-lettuce`를 이용해 다중 인스턴스 간 세션을 공유하는 **Redis 분산 클러스터링 모드**를 코드 변경 없이 전환할 수 있습니다.
+*   **세션 스코프 연동**: Bean의 `@Scope("session")`이나 `Translet`의 세션 API는 모두 `SessionAdapter`를 통해 이 세션 관리자와 일관되게 연동됩니다.
+
+### 4.7. 테스트 지원 (`@AspectranTest`)
+
+`aspectran-test` 모듈은 JUnit 5와 통합되는 **`@AspectranTest`** 어노테이션과 **`ActivityTester`**를 제공하여, 실제 서버를 구동하지 않고도 격리된 환경에서 `ActivityContext`, Bean, AOP, Translet을 손쉽게 테스트할 수 있도록 지원합니다.
+
+```java
+@AspectranTest(
+    profiles = {"dev"},
+    basePackages = "com.example.app",
+    rules = "/config/aspectran-rules.xml"
+)
+class OrderServiceTest {
+
+    @Test
+    void testOrderProcess(@NonNull ActivityTester tester) throws ActivityPerformException {
+        tester.perform(activity -> {
+            OrderService orderService = activity.getBean(OrderService.class);
+            assertNotNull(orderService);
+            return null;
+        });
+    }
+}
+```
+`@AspectranTest`는 `rules`, `configFile`, `configProvider`, `basePackages`, `profiles`, `async`, `debugMode` 등의 속성을 지원하며, 테스트 메서드 인자로 `ActivityContext`나 `ActivityTester`를 직접 주입받을 수 있습니다.
 
 ## 5. Aspectran 구성 설정
 
@@ -1678,17 +1799,7 @@ aspectran-config.apon (시스템 설정)
 </aspectran>
 ```
 
-### 5.4. 서블릿 기반 웹 애플리케이션 구성
-
-전통적인 서블릿 컨테이너(Tomcat, Jetty 등) 환경에서 Aspectran을 구동하기 위해서는 `web.xml` 배포 서술자에 Aspectran의 `WebActivityServlet`과 `WebServiceListener`를 등록해야 합니다.
-
-*   **`WebServiceListener`**: Aspectran 서비스의 생명주기(시작/종료)를 관리합니다.
-*   **`WebActivityServlet`**: 모든 웹 요청을 받아 적절한 Translet으로 연결해 주는 프론트 컨트롤러(Front Controller) 역할을 수행합니다.
-*   **`aspectran:config`**: 루트 설정 파일의 위치(예: `classpath:config/aspectran-config.apon`)를 지정하는 컨텍스트 파라미터입니다.
-
-자세한 내용은 [서블릿 기반 웹 애플리케이션 구성](/ko/docs/guides/aspectran-servlet-configuration/) 문서를 참고하세요.
-
-### 5.5. 어노테이션과 XML 설정의 조합
+### 5.4. 어노테이션과 XML 설정의 조합
 
 대부분의 경우 어노테이션 기반의 컴포넌트 스캔을 기본으로 사용하고, 특정 Bean을 재정의하거나 외부 라이브러리를 등록할 때 XML 설정을 조합하여 사용하는 것이 일반적입니다.
 동일한 ID의 Bean이 둘 다에 정의된 경우, 나중에 로드되는 설정이 우선권을 가질 수 있으며, `<bean important="true">` 속성으로 덮어쓰기를 강제할 수 있습니다.
@@ -1732,7 +1843,7 @@ Aspectran은 SLF4J와 Logback을 기반으로 유연하고 강력한 로깅 시�
 
 *   **`BeanNotFoundException`**: 요청한 Bean을 컨테이너에서 찾을 수 없을 때 발생합니다. 다음을 확인하세요:
     *   Bean이 `@Component` 또는 `@Bean` 어노테이션으로 올바르게 정의되었는지.
-    *   메인 설정 파일(`aspectran.apon` 또는 `aspectran.xml`)의 `context.scan` 또는 `<bean-scan>`에 해당 Bean이 포함된 패키지가 올바르게 지정되었는지.
+    *   메인 설정 파일(`aspectran-config.apon`)의 `context.scan` 또는 XML 규칙 파일의 `<bean scan="...">`에 해당 Bean이 포함된 패키지가 올바르게 지정되었는지.
     *   Bean ID나 타입이 올바르게 참조되었는지.
 *   **`NoActivityStateException`**: 현재 스레드에 `Activity` 컨텍스트가 없을 때 발생합니다. 주로 `@Async` 메소드 내에서 `CompletableFuture.supplyAsync()`와 같이 새로운 스레드 풀에서 코드를 실행할 때 발생할 수 있습니다. `@Async`에 의해 생성된 스레드 내에서 모든 작업을 동기적으로 처리하고 최종 결과만 `CompletableFuture.completedFuture()`로 감싸서 반환하는 것이 안전합니다.
 *   **설정 파일 파싱 오류**: XML 또는 APON 설정 파일의 문법 오류로 인해 발생합니다. 오류 메시지에 표시된 줄 번호와 위치를 확인하여 문법을 수정하세요.
@@ -1741,19 +1852,25 @@ Aspectran은 SLF4J와 Logback을 기반으로 유연하고 강력한 로깅 시�
 
 이 가이드가 Aspectran을 사용하는 데 도움이 되기를 바랍니다. 각 주제에 대한 더 상세한 정보는 아래 문서들을 참고하십시오.
 
+*   [Aspectran 개요](https://aspectran.com/ko/docs/guides/aspectran-overview/)
 *   [Aspectran 기본 구성 가이드](https://aspectran.com/ko/docs/guides/aspectran-configuration/)
 *   [Aspectran XML 구성 가이드](https://aspectran.com/ko/docs/guides/aspectran-xml-configuration/)
 *   [Aspectran 규칙 파일 명명 규칙](https://aspectran.com/ko/docs/guides/aspectran-rule-file-naming/)
 *   [Aspectran 프로퍼티 구성 및 활용](https://aspectran.com/ko/docs/guides/aspectran-properties/)
 *   [Aspectran 와일드카드 패턴 매칭 가이드](https://aspectran.com/ko/docs/guides/aspectran-wildcard-matching/)
-*   [서블릿 기반 웹 애플리케이션 구성](https://aspectran.com/ko/docs/guides/aspectran-servlet-configuration/)
 *   [Aspectran Beans](https://aspectran.com/ko/docs/guides/aspectran-beans/)
 *   [Aspectran AOP: 기능과 아키텍처](https://aspectran.com/ko/docs/guides/aspectran-aop/)
 *   [Aspectran의 대표 얼굴: Translet 이해하기](https://aspectran.com/ko/docs/guides/aspectran-translet/)
 *   [Aspectran Translet 실용 가이드](https://aspectran.com/ko/docs/guides/practical-guide-to-translets/)
+*   [Aspectran의 표준 REST 응답 처리 가이드](https://aspectran.com/ko/docs/guides/practical-guide-to-rest-response/)
+*   [Aspectran Hint 메커니즘 가이드](https://aspectran.com/ko/docs/guides/aspectran-hint-mechanism/)
+*   [Aspectran Session Manager 가이드](https://aspectran.com/ko/docs/guides/aspectran-session-manager/)
 *   [Aspectran Scheduler: Translet을 이용한 작업 자동화](https://aspectran.com/ko/docs/guides/aspectran-scheduler/)
 *   [Aspectran 뷰(View) 기술](https://aspectran.com/ko/docs/guides/aspectran-view-technologies/)
 *   [Aspectran Profiles](https://aspectran.com/ko/docs/guides/aspectran-profiles/)
+*   [Aspectran에서의 MyBatis 트랜잭션 관리 가이드](https://aspectran.com/ko/docs/guides/aspectran-mybatis-transaction-management/)
+*   [Aspectran에서의 JPA 트랜잭션 관리 가이드](https://aspectran.com/ko/docs/guides/aspectran-jpa-transaction-management/)
+*   [커스텀 TypeConverter 실용 가이드](https://aspectran.com/ko/docs/guides/practical-guide-to-type-converter/)
 *   [AsEL(Aspectran Expression Language) 소개](https://aspectran.com/ko/docs/guides/introduce-asel/)
 *   [APON(Aspectran Parameters Object Notation) 소개](https://aspectran.com/ko/docs/guides/introduce-apon/)
 *   [Aspectran JSON 유틸리티 가이드](https://aspectran.com/ko/docs/guides/aspectran-json-guide/)
