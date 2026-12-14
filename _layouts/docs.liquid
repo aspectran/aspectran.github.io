@@ -1,0 +1,63 @@
+---
+layout: page
+---
+
+<style>
+  .doc-category-group {
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+    margin-top: 0.75rem;
+    margin-bottom: 1.5rem;
+  }
+  .doc-category-row {
+    border: 1px solid var(--bs-border-color);
+    border-radius: 0.5rem;
+    overflow: hidden;
+  }
+  .doc-category-header {
+    padding: 0.65rem 1rem;
+    background-color: var(--bs-tertiary-bg);
+    border-left: 3px solid var(--bs-primary);
+    border-bottom: 1px solid var(--bs-border-color);
+    font-weight: 600;
+    font-size: 0.95rem;
+    line-height: 1.4;
+  }
+  .doc-category-body {
+    padding: 0.65rem 1rem;
+  }
+  .doc-category-list {
+    margin: 0;
+  }
+  @media (min-width: 768px) {
+    .doc-category-header {
+      border-bottom: none;
+      border-right: 1px solid var(--bs-border-color);
+    }
+  }
+</style>
+
+{% assign docs_id = page.docs_id | default: "docs" %}
+{% assign docs_data = site.data.docs[page.lang][docs_id] %}
+
+{% for section in docs_data.sections %}
+<h2{% if section.id %} id="{{ section.id }}"{% endif %}>{% if section.icon %}<i class="{{ section.icon }}"></i> {% endif %}{{ section.title }}</h2>
+{% if section.description %}
+<p>{{ section.description }}</p>
+{% endif %}
+{% if section.subsections %}
+  {% for subsection in section.subsections %}
+<h3{% if subsection.id %} id="{{ subsection.id }}"{% endif %}>{% if subsection.symbol %}<span class="aspectran-symbol symbol-md" role="img" aria-hidden="true"></span> {% endif %}{{ subsection.title }}</h3>
+    {% if subsection.description %}
+<p>{{ subsection.description }}</p>
+    {% endif %}
+    {% if subsection.categories %}
+      {% include _docs-categories.liquid categories=subsection.categories %}
+    {% endif %}
+  {% endfor %}
+{% endif %}
+{% if section.categories %}
+  {% include _docs-categories.liquid categories=section.categories %}
+{% endif %}
+{% endfor %}

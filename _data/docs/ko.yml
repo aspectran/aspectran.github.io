@@ -1,0 +1,292 @@
+docs:
+  sections:
+    - title: Aspectran Framework
+      icon: bi bi-gear-wide-connected
+      subsections:
+        - title: 핵심 가이드
+          id: 핵심-가이드
+          symbol: true
+          categories:
+            - title: 입문 및 전체 가이드
+              items:
+                - title: Aspectran 개요
+                  url: /ko/docs/guides/aspectran-overview/
+                - title: Aspectran 사용자 가이드
+                  url: /ko/docs/guides/aspectran-user-guide/
+            - title: 코어 모델 및 실행 엔진
+              items:
+                - title: "Aspectran Beans: 공식 가이드"
+                  url: /ko/docs/guides/aspectran-beans/
+                - title: "Aspectran AOP: 기능과 아키텍처"
+                  url: /ko/docs/guides/aspectran-aop/
+                - title: "Aspectran의 대표 얼굴: Translet 이해하기"
+                  url: /ko/docs/guides/aspectran-translet/
+                - title: Aspectran 힌트 메커니즘 가이드
+                  url: /ko/docs/guides/aspectran-hint-mechanism/
+                - title: Aspectran 와일드카드 패턴 매칭 가이드
+                  url: /ko/docs/guides/aspectran-wildcard-matching/
+            - title: 구성 및 환경 관리
+              items:
+                - title: Aspectran 기본 구성 가이드
+                  url: /ko/docs/guides/aspectran-configuration/
+                - title: Aspectran XML 구성 가이드
+                  url: /ko/docs/guides/aspectran-xml-configuration/
+                - title: Aspectran 규칙 파일 명명 규칙
+                  url: /ko/docs/guides/aspectran-rule-file-naming/
+                - title: Aspectran Profiles
+                  url: /ko/docs/guides/aspectran-profiles/
+                - title: Aspectran 프로퍼티 구성 및 활용
+                  url: /ko/docs/guides/aspectran-properties/
+            - title: 표현식 및 데이터 포맷
+              items:
+                - title: AsEL (Aspectran Expression Language) 소개
+                  url: /ko/docs/guides/introduce-asel/
+                - title: APON (Aspectran Parameters Object Notation) 소개
+                  url: /ko/docs/guides/introduce-apon/
+                - title: Aspectran JSON 유틸리티 가이드
+                  url: /ko/docs/guides/aspectran-json-guide/
+            - title: 웹, 세션 및 스케줄링
+              items:
+                - title: Aspectran 뷰(View) 기술
+                  url: /ko/docs/guides/aspectran-view-technologies/
+                - title: Aspectran SSE (Server-Sent Events) 가이드
+                  url: /ko/docs/guides/aspectran-sse-guide/
+                - title: "Aspectran Session Manager: 상태 관리 및 세션 클러스터링 가이드"
+                  url: /ko/docs/guides/aspectran-session-manager/
+                - title: "Aspectran Scheduler: Translet을 이용한 작업 자동화"
+                  url: /ko/docs/guides/aspectran-scheduler/
+                - title: 서블릿 기반 웹 애플리케이션 구성
+                  url: /ko/docs/guides/aspectran-servlet-configuration/
+            - title: "런타임 환경: Shell & Daemon"
+              items:
+                - title: Aspectran Shell 소개
+                  url: /ko/docs/guides/aspectran-shell-introduction/
+                - title: Aspectran Daemon 소개
+                  url: /ko/docs/guides/aspectran-daemon-introduction/
+                - title: File Commander를 통한 원격 명령 주입 및 제어
+                  url: /ko/docs/guides/aspectran-daemon-file-commander/
+
+        - title: 실용 가이드
+          id: 실용-가이드
+          symbol: true
+          categories:
+            - title: 코어 및 런타임 활용
+              items:
+                - title: "Aspectran Beans: IoC/DI 실용 가이드"
+                  url: /ko/docs/guides/practical-guide-to-beans/
+                - title: Aspectran Translet 실용 가이드
+                  url: /ko/docs/guides/practical-guide-to-translets/
+                - title: 커스텀 TypeConverter 실용 가이드
+                  url: /ko/docs/guides/practical-guide-to-type-converter/
+                - title: 쉘 그리팅(Greetings) 설정 및 스타일링 가이드
+                  url: /ko/docs/guides/practical-guide-to-shell-greetings/
+            - title: 웹 애플리케이션 및 뷰
+              items:
+                - title: Aspectran의 표준 REST 응답 처리 가이드
+                  url: /ko/docs/guides/practical-guide-to-rest-response/
+                - title: Aspectran 파일 업로드 실용 가이드
+                  url: /ko/docs/guides/practical-guide-to-file-upload/
+                - title: Aspectran에서 Thymeleaf 레이아웃 적용 가이드
+                  url: /ko/docs/guides/practical-guide-to-thymeleaf-layout/
+                - title: Aspectran JSP 태그 라이브러리 가이드
+                  url: /ko/docs/guides/aspectran-jsp-tag-library/
+            - title: 보안 및 접근 제어
+              items:
+                - title: Aspectran에서 CORS(Cross-Origin Resource Sharing) 활용하기
+                  url: /ko/docs/guides/practical-guide-to-cors/
+                - title: PBE를 이용한 인증 토큰 활용 가이드
+                  url: /ko/docs/guides/practical-guide-to-pbe-token-based-authentication/
+            - title: 데이터베이스 및 트랜잭션
+              items:
+                - title: Aspectran에서의 MyBatis 트랜잭션 관리 가이드
+                  url: /ko/docs/guides/aspectran-mybatis-transaction-management/
+                - title: Aspectran에서의 JPA 트랜잭션 관리 가이드
+                  url: /ko/docs/guides/aspectran-jpa-transaction-management/
+
+        - title: 아키텍처
+          id: 아키텍처
+          symbol: true
+          categories:
+            - title: 아키텍처 및 세부 명세
+              items:
+                - title: "지속 가능한 단순성을 위한 설계: Aspectran 아키텍처 철학"
+                  url: /ko/why-aspectran/
+                - title: "Aspectran 아키텍처: 통합 아키텍처 청사진"
+                  url: /ko/docs/guides/aspectran-architecture/
+                - title: Aspectran 아키텍처 다이어그램
+                  url: /ko/docs/guides/aspectran-architecture-diagrams/
+                - title: Aspectran 세부 메커니즘 및 패키지 명세 전체 보기 →
+                  url: /ko/docs/mechanisms/
+                  strong: true
+
+    - title: Aspectow
+      id: aspectow
+      icon: bi bi-layers-half
+      description: Aspectran 기반의 차세대 엔터프라이즈 애플리케이션 서버입니다.
+      categories:
+        - title: 개요 및 시작하기
+          items:
+            - title: Why Aspectow
+              url: /ko/why-aspectow/
+            - title: Aspectow 시작하기
+              url: /ko/docs/aspectow/getting-started/
+            - title: Aspectow 플랫폼 개요 및 시스템 아키텍처
+              url: /ko/docs/aspectow/overview/
+        - title: 서버 구성 및 노드 제어
+          items:
+            - title: Aspectow Enterprise 구성 가이드
+              url: /ko/docs/aspectow/configuration-guide/
+            - title: Aspectow Edge 구성 가이드
+              url: /ko/docs/aspectow/edge-configuration-guide/
+            - title: Aspectow Node Manager 가이드
+              url: /ko/docs/aspectow/node-manager/
+        - title: 배포, 세션 및 클러스터링
+          items:
+            - title: 배포 및 운영 가이드
+              url: /ko/docs/aspectow/deployment-and-operations/
+            - title: 멀티 컨텍스트 세션 구성 전략 및 패턴
+              url: /ko/docs/aspectow/multi-context-session-strategy/
+            - title: Nginx 리버스 프록시 및 클러스터링 가이드
+              url: /ko/docs/aspectow/nginx-reverse-proxy-guide/
+
+    - title: Aspectow Console
+      id: aspectow-console
+      icon: bi bi-sliders
+      description: Aspectran 애플리케이션 서버 환경을 중앙에서 통합 관리하고 관찰하는 실시간 웹 콘솔입니다.
+      categories:
+        - title: 개요, 기능 및 보안
+          items:
+            - title: Aspectow Console 개요 및 아키텍처
+              url: /ko/docs/aspectow/console-overview/
+            - title: Aspectow Console 주요 화면 및 기능 가이드
+              url: /ko/docs/aspectow/console/feature-guide/
+            - title: Aspectow Console 빌드 및 배포 가이드
+              url: /ko/docs/aspectow/console/build-and-deployment/
+            - title: Aspectow Console 구성 가이드
+              url: /ko/docs/aspectow/console/configuration-guide/
+            - title: Aspectow Console 운영 보안 아키텍처 및 보안 강화 가이드
+              url: /ko/docs/aspectow/console/security-architecture/
+
+    - title: Aspectow AppMon
+      id: aspectow-appmon
+      icon: bi bi-graph-up
+      description: 시스템 리소스 및 애플리케이션 활동을 실시간으로 감시하는 경량 모니터링 솔루션입니다. Aspectow Console에 통합되어 구동되거나 독립적으로 설치/운용될 수 있습니다.
+      categories:
+        - title: 실시간 모니터링 가이드
+          items:
+            - title: Aspectow AppMon 개요 및 특징
+              url: /ko/docs/aspectow/appmon-overview/
+            - title: AppMon 대시보드 가이드
+              url: /ko/docs/aspectow/appmon/dashboard-guide/
+            - title: AppMon 메시지 프로토콜 명세
+              url: /ko/docs/aspectow/appmon/message-protocol/
+            - title: AppMon 이벤트 카운트 데이터 구조 및 아키텍처
+              url: /ko/docs/aspectow/appmon/event-count-data-structure/
+
+    - title: 기타 프로젝트 및 라이브러리
+      icon: bi bi-box-seam
+      categories:
+        - title: aspectran-utils-legacy
+          items:
+            - title: 레거시 시스템과 최신 Aspectran 서버 연동 가이드
+              url: /ko/docs/guides/practical-guide-to-legacy-integration/
+        - title: APON.js
+          items:
+            - title: 소개 및 사용법
+              url: /ko/docs/guides/introducing-apon-js/
+
+mechanisms:
+  sections:
+    - title: 내부 동작 메커니즘
+      id: 내부-동작-메커니즘
+      icon: bi bi-cpu
+      description: Aspectran 프레임워크의 실행 엔진, 소스 로딩, 컨텍스트 빌드 및 세션 관리 등 세부 내부 메커니즘 기술 문서입니다.
+      categories:
+        - title: 컨텍스트 빌드 및 로딩
+          items:
+            - title: "ActivityContext 빌드 과정: 심층 분석"
+              url: /ko/docs/mechanisms/activity-context-building/
+            - title: Aspectran 자동 리로딩 메커니즘 심층 분석
+              url: /ko/docs/mechanisms/aspectran-reloading-mechanism/
+            - title: Aspectran 구성 로딩 메커니즘
+              url: /ko/docs/mechanisms/aspectran-loading-mechanism/
+            - title: Aspectran 설정 규칙 아키텍처 심층 분석
+              url: /ko/docs/mechanisms/aspectran-rule-architecture/
+            - title: "SiblingClassLoader: 동적이고 유연한 클래스 로딩의 핵심"
+              url: /ko/docs/mechanisms/aspectran-classloader/
+        - title: 코어 실행 엔진 및 아키텍처
+          items:
+            - title: "ActivityContext: Aspectran의 심장부"
+              url: /ko/docs/mechanisms/activity-context/
+            - title: Aspectran 서비스 아키텍처 심층 분석
+              url: /ko/docs/mechanisms/aspectran-services/
+            - title: "Activity 아키텍처: 요청 처리의 실행 엔진"
+              url: /ko/docs/mechanisms/aspectran-activities/
+            - title: "Adapter 아키텍처: 환경 독립성의 핵심"
+              url: /ko/docs/mechanisms/aspectran-adapters/
+            - title: "Aspectran Actions: 개념, 종류 및 처리 결과"
+              url: /ko/docs/mechanisms/aspectran-actions/
+        - title: 요청/응답 및 비동기 처리
+          items:
+            - title: 요청(Request) 및 응답(Response) 처리 메커니즘
+              url: /ko/docs/mechanisms/aspectran-request-response/
+            - title: 비동기 요청 처리 및 실행 타임아웃(Timeout) 메커니즘 심층 분석
+              url: /ko/docs/mechanisms/aspectran-async-timeout-mechanism/
+        - title: 빈, AOP, 환경 및 로깅
+          items:
+            - title: "Environment: 프로필과 속성을 이용한 환경 제어"
+              url: /ko/docs/mechanisms/activity-environment/
+            - title: Aspectran의 빈 스코프(Bean Scopes) 심층 분석
+              url: /ko/docs/mechanisms/aspectran-bean-scopes/
+            - title: "Aspectran AOP 프록시 메커니즘: <code>AbstractBeanProxy</code>와 <code>ProxyActivity</code>"
+              url: /ko/docs/mechanisms/new-aop-proxy-mechanism/
+            - title: Aspectran 실행 환경 심층 분석
+              url: /ko/docs/mechanisms/aspectran-execution-environments/
+            - title: Aspectran 로깅 메커니즘
+              url: /ko/docs/mechanisms/aspectran-logging-mechanism/
+
+    - title: 패키지별 상세 명세
+      id: 패키지별-상세-명세
+      icon: bi bi-box
+      description: Aspectran 코어, 데몬, 쉘, 임베디드, 세션 및 웹 서비스 등 주요 모듈 패키지의 상세 구성 및 명세 문서입니다.
+      categories:
+        - title: Core & Scheduler
+          items:
+            - title: Aspectran Core Service
+              url: /ko/docs/mechanisms/packages/aspectran-core-service/
+            - title: Aspectran Core Activity
+              url: /ko/docs/mechanisms/packages/aspectran-core-activity/
+            - title: Aspectran Scheduler Service
+              url: /ko/docs/mechanisms/packages/aspectran-scheduler-service/
+            - title: Aspectran Config Parameters
+              url: /ko/docs/mechanisms/packages/aspectran-config-parameters/
+            - title: Aspectran Process Package
+              url: /ko/docs/mechanisms/packages/aspectran-process-package/
+        - title: Web, Undertow & Netty
+          items:
+            - title: Aspectran Web Service
+              url: /ko/docs/mechanisms/packages/aspectran-web-service/
+            - title: Aspectran Web Activity
+              url: /ko/docs/mechanisms/packages/aspectran-web-activity/
+            - title: Aspectran Undertow Service
+              url: /ko/docs/mechanisms/packages/aspectran-undertow-service/
+            - title: Aspectran Undertow Activity
+              url: /ko/docs/mechanisms/packages/aspectran-undertow-activity/
+            - title: Aspectran Netty Service
+              url: /ko/docs/mechanisms/packages/aspectran-netty-service/
+            - title: Aspectran Netty Activity
+              url: /ko/docs/mechanisms/packages/aspectran-netty-activity/
+        - title: Shell, Daemon & Embed
+          items:
+            - title: Aspectran Shell Service
+              url: /ko/docs/mechanisms/packages/aspectran-shell-service/
+            - title: Aspectran Shell Activity
+              url: /ko/docs/mechanisms/packages/aspectran-shell-activity/
+            - title: Aspectran Daemon Service
+              url: /ko/docs/mechanisms/packages/aspectran-daemon-service/
+            - title: Aspectran Daemon Activity
+              url: /ko/docs/mechanisms/packages/aspectran-daemon-activity/
+            - title: Aspectran Embed Service
+              url: /ko/docs/mechanisms/packages/aspectran-embed-service/
+            - title: Aspectran Embed Activity
+              url: /ko/docs/mechanisms/packages/aspectran-embed-activity/

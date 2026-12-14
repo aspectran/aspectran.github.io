@@ -1,0 +1,14 @@
+<div class="doc-category-group">
+  {% for category in include.categories %}
+  <div class="doc-category-row row g-0">
+    <div class="doc-category-header col-md-4 col-lg-3">{{ category.title }}</div>
+    <div class="doc-category-body col-md-8 col-lg-9">
+      <ul class="doc-category-list">
+        {% for item in category.items %}
+        <li>{% if item.strong %}<strong>{% endif %}<a href="{{ item.url }}">{{ item.title }}</a>{% if item.strong %}</strong>{% endif %}</li>
+        {% endfor %}
+      </ul>
+    </div>
+  </div>
+  {% endfor %}
+</div>

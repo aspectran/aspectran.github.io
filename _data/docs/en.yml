@@ -1,0 +1,292 @@
+docs:
+  sections:
+    - title: Aspectran Framework
+      icon: bi bi-gear-wide-connected
+      subsections:
+        - title: Core Guides
+          id: core-guides
+          symbol: true
+          categories:
+            - title: Getting Started & Overview
+              items:
+                - title: Aspectran Overview
+                  url: /en/docs/guides/aspectran-overview/
+                - title: Aspectran User Guide
+                  url: /en/docs/guides/aspectran-user-guide/
+            - title: Core Model & Execution Engine
+              items:
+                - title: "Aspectran Beans: The Official Guide"
+                  url: /en/docs/guides/aspectran-beans/
+                - title: "Aspectran AOP: Features & Architecture"
+                  url: /en/docs/guides/aspectran-aop/
+                - title: "Understanding Translet: The Face of Aspectran"
+                  url: /en/docs/guides/aspectran-translet/
+                - title: Aspectran Hint Mechanism Guide
+                  url: /en/docs/guides/aspectran-hint-mechanism/
+                - title: Aspectran Wildcard Matching Guide
+                  url: /en/docs/guides/aspectran-wildcard-matching/
+            - title: Configuration & Environment
+              items:
+                - title: Aspectran Basic Configuration Guide
+                  url: /en/docs/guides/aspectran-configuration/
+                - title: Aspectran XML Configuration Guide
+                  url: /en/docs/guides/aspectran-xml-configuration/
+                - title: Aspectran Rule File Naming Convention
+                  url: /en/docs/guides/aspectran-rule-file-naming/
+                - title: Aspectran Profiles
+                  url: /en/docs/guides/aspectran-profiles/
+                - title: Aspectran Property Configuration and Utilization
+                  url: /en/docs/guides/aspectran-properties/
+            - title: Expressions & Data Formats
+              items:
+                - title: Introduction to AsEL (Aspectran Expression Language)
+                  url: /en/docs/guides/introduce-asel/
+                - title: Introduction to APON (Aspectran Parameters Object Notation)
+                  url: /en/docs/guides/introduce-apon/
+                - title: Aspectran JSON Utilities Guide
+                  url: /en/docs/guides/aspectran-json-guide/
+            - title: Web, Session & Scheduling
+              items:
+                - title: Aspectran View Technologies
+                  url: /en/docs/guides/aspectran-view-technologies/
+                - title: Aspectran SSE (Server-Sent Events) Guide
+                  url: /en/docs/guides/aspectran-sse-guide/
+                - title: "Aspectran Session Manager: State Management & Session Clustering Guide"
+                  url: /en/docs/guides/aspectran-session-manager/
+                - title: "Aspectran Scheduler: Task Automation with Translets"
+                  url: /en/docs/guides/aspectran-scheduler/
+                - title: Servlet-based Web Application Configuration
+                  url: /en/docs/guides/aspectran-servlet-configuration/
+            - title: "Runtime Environments: Shell & Daemon"
+              items:
+                - title: Introduction to Aspectran Shell
+                  url: /en/docs/guides/aspectran-shell-introduction/
+                - title: Introduction to Aspectran Daemon
+                  url: /en/docs/guides/aspectran-daemon-introduction/
+                - title: Remote Command Injection and Control via File Commander
+                  url: /en/docs/guides/aspectran-daemon-file-commander/
+
+        - title: Practical Guides
+          id: practical-guides
+          symbol: true
+          categories:
+            - title: Core & Runtime Usage
+              items:
+                - title: "Aspectran Beans: Practical Guide to IoC/DI"
+                  url: /en/docs/guides/practical-guide-to-beans/
+                - title: Practical Guide to Aspectran Translets
+                  url: /en/docs/guides/practical-guide-to-translets/
+                - title: Practical Guide to Custom Type Converters
+                  url: /en/docs/guides/practical-guide-to-type-converter/
+                - title: Guide to Setting and Styling Shell Greetings
+                  url: /en/docs/guides/practical-guide-to-shell-greetings/
+            - title: Web Applications & Views
+              items:
+                - title: Standard REST Response Handling Guide
+                  url: /en/docs/guides/practical-guide-to-rest-response/
+                - title: Practical Guide to Aspectran File Uploads
+                  url: /en/docs/guides/practical-guide-to-file-upload/
+                - title: Guide to Applying Thymeleaf Layout in Aspectran
+                  url: /en/docs/guides/practical-guide-to-thymeleaf-layout/
+                - title: Aspectran JSP Tag Library Guide
+                  url: /en/docs/guides/aspectran-jsp-tag-library/
+            - title: Security & Access Control
+              items:
+                - title: Using CORS (Cross-Origin Resource Sharing) in Aspectran
+                  url: /en/docs/guides/practical-guide-to-cors/
+                - title: Practical Guide to PBE Token-Based Authentication
+                  url: /en/docs/guides/practical-guide-to-pbe-token-based-authentication/
+            - title: Database & Transactions
+              items:
+                - title: MyBatis Transaction Management in Aspectran
+                  url: /en/docs/guides/aspectran-mybatis-transaction-management/
+                - title: JPA Transaction Management in Aspectran
+                  url: /en/docs/guides/aspectran-jpa-transaction-management/
+
+        - title: Architecture
+          id: architecture
+          symbol: true
+          categories:
+            - title: Architecture & Specifications
+              items:
+                - title: "Designing for Sustainable Simplicity: Architectural Philosophy"
+                  url: /en/why-aspectran/
+                - title: "Aspectran Architecture: Integrated Architecture Blueprint"
+                  url: /en/docs/guides/aspectran-architecture/
+                - title: Aspectran Architecture Diagrams
+                  url: /en/docs/guides/aspectran-architecture-diagrams/
+                - title: View All Aspectran Internal Mechanisms & Package Specifications →
+                  url: /en/docs/mechanisms/
+                  strong: true
+
+    - title: Aspectow
+      id: aspectow
+      icon: bi bi-layers-half
+      description: Next-generation enterprise application server built on Aspectran.
+      categories:
+        - title: Overview & Getting Started
+          items:
+            - title: Why Aspectow
+              url: /en/why-aspectow/
+            - title: Aspectow Getting Started
+              url: /en/docs/aspectow/getting-started/
+            - title: Aspectow Platform Overview & System Architecture
+              url: /en/docs/aspectow/overview/
+        - title: Server Config & Node Control
+          items:
+            - title: Aspectow Enterprise Configuration Guide
+              url: /en/docs/aspectow/configuration-guide/
+            - title: Aspectow Edge Configuration Guide
+              url: /en/docs/aspectow/edge-configuration-guide/
+            - title: Aspectow Node Manager Guide
+              url: /en/docs/aspectow/node-manager/
+        - title: Deployment & Clustering
+          items:
+            - title: Deployment and Operations Guide
+              url: /en/docs/aspectow/deployment-and-operations/
+            - title: Multi-context Session Configuration Strategy and Patterns
+              url: /en/docs/aspectow/multi-context-session-strategy/
+            - title: Nginx Reverse Proxy and Clustering Guide
+              url: /en/docs/aspectow/nginx-reverse-proxy-guide/
+
+    - title: Aspectow Console
+      id: aspectow-console
+      icon: bi bi-sliders
+      description: Real-time web control console for centrally managing and observing Aspectran application server environments.
+      categories:
+        - title: Overview, Features & Security
+          items:
+            - title: Aspectow Console Overview & Architecture
+              url: /en/docs/aspectow/console-overview/
+            - title: Aspectow Console Feature & Screen Guide
+              url: /en/docs/aspectow/console/feature-guide/
+            - title: Aspectow Console Build & Deployment Guide
+              url: /en/docs/aspectow/console/build-and-deployment/
+            - title: Aspectow Console Configuration Guide
+              url: /en/docs/aspectow/console/configuration-guide/
+            - title: Aspectow Console Operational Security Architecture & Hardening Guide
+              url: /en/docs/aspectow/console/security-architecture/
+
+    - title: Aspectow AppMon
+      id: aspectow-appmon
+      icon: bi bi-graph-up
+      description: Lightweight monitoring solution for real-time monitoring of system resources and application activities. Runs integrated within Aspectow Console or can be deployed independently.
+      categories:
+        - title: Real-Time Monitoring Guides
+          items:
+            - title: Aspectow AppMon Overview & Features
+              url: /en/docs/aspectow/appmon-overview/
+            - title: AppMon Dashboard Guide
+              url: /en/docs/aspectow/appmon/dashboard-guide/
+            - title: AppMon Message Protocol Specification
+              url: /en/docs/aspectow/appmon/message-protocol/
+            - title: AppMon Event Count Data Structure and Architecture
+              url: /en/docs/aspectow/appmon/event-count-data-structure/
+
+    - title: Other Projects & Libraries
+      icon: bi bi-box-seam
+      categories:
+        - title: aspectran-utils-legacy
+          items:
+            - title: Integrating Legacy Systems with Modern Aspectran Servers
+              url: /en/docs/guides/practical-guide-to-legacy-integration/
+        - title: APON.js
+          items:
+            - title: Introduction and Usage
+              url: /en/docs/guides/introducing-apon-js/
+
+mechanisms:
+  sections:
+    - title: Internal Mechanisms
+      id: internal-mechanisms
+      icon: bi bi-cpu
+      description: In-depth technical specifications covering Aspectran's execution engine, resource loading, context building, and session management.
+      categories:
+        - title: Context Building & Loading
+          items:
+            - title: "ActivityContext Build Process: An In-Depth Analysis"
+              url: /en/docs/mechanisms/activity-context-building/
+            - title: "Aspectran Auto-Reloading Mechanism: Deep Dive"
+              url: /en/docs/mechanisms/aspectran-reloading-mechanism/
+            - title: Aspectran Configuration Loading Mechanism
+              url: /en/docs/mechanisms/aspectran-loading-mechanism/
+            - title: In-Depth Analysis of Configuration Rule Architecture
+              url: /en/docs/mechanisms/aspectran-rule-architecture/
+            - title: "SiblingClassLoader: Dynamic and Flexible Class Loading"
+              url: /en/docs/mechanisms/aspectran-classloader/
+        - title: Core Engine & Architecture
+          items:
+            - title: "ActivityContext: The Heart of Aspectran"
+              url: /en/docs/mechanisms/activity-context/
+            - title: In-Depth Analysis of Service Architecture
+              url: /en/docs/mechanisms/aspectran-services/
+            - title: "Activity Architecture: The Execution Engine"
+              url: /en/docs/mechanisms/aspectran-activities/
+            - title: "Adapter Architecture: The Core of Environmental Independence"
+              url: /en/docs/mechanisms/aspectran-adapters/
+            - title: "Aspectran Actions: Concepts, Types, and Results"
+              url: /en/docs/mechanisms/aspectran-actions/
+        - title: Request/Response & Async
+          items:
+            - title: Request and Response Handling Mechanism
+              url: /en/docs/mechanisms/aspectran-request-response/
+            - title: Deep Dive into Asynchronous Request Processing and Execution Timeout Mechanisms
+              url: /en/docs/mechanisms/aspectran-async-timeout-mechanism/
+        - title: Beans, AOP, Environment & Logging
+          items:
+            - title: "Environment: Controlling Environments with Profiles and Properties"
+              url: /en/docs/mechanisms/activity-environment/
+            - title: In-Depth Analysis of Bean Scopes in Aspectran
+              url: /en/docs/mechanisms/aspectran-bean-scopes/
+            - title: "AOP Proxy Mechanism: <code>AbstractBeanProxy</code> and <code>ProxyActivity</code>"
+              url: /en/docs/mechanisms/new-aop-proxy-mechanism/
+            - title: In-Depth Analysis of Execution Environments
+              url: /en/docs/mechanisms/aspectran-execution-environments/
+            - title: In-Depth Analysis of the Logging Mechanism
+              url: /en/docs/mechanisms/aspectran-logging-mechanism/
+
+    - title: Package Specifications
+      id: package-specifications
+      icon: bi bi-box
+      description: Detailed component and configuration specifications for key Aspectran modules including Core, Daemon, Shell, Embed, Undertow, Web, and Netty services.
+      categories:
+        - title: Core & Scheduler
+          items:
+            - title: Aspectran Core Service
+              url: /en/docs/mechanisms/packages/aspectran-core-service/
+            - title: Aspectran Core Activity
+              url: /en/docs/mechanisms/packages/aspectran-core-activity/
+            - title: Aspectran Scheduler Service
+              url: /en/docs/mechanisms/packages/aspectran-scheduler-service/
+            - title: Aspectran Config Parameters
+              url: /en/docs/mechanisms/packages/aspectran-config-parameters/
+            - title: Aspectran Process Package
+              url: /en/docs/mechanisms/packages/aspectran-process-package/
+        - title: Web, Undertow & Netty
+          items:
+            - title: Aspectran Web Service
+              url: /en/docs/mechanisms/packages/aspectran-web-service/
+            - title: Aspectran Web Activity
+              url: /en/docs/mechanisms/packages/aspectran-web-activity/
+            - title: Aspectran Undertow Service
+              url: /en/docs/mechanisms/packages/aspectran-undertow-service/
+            - title: Aspectran Undertow Activity
+              url: /en/docs/mechanisms/packages/aspectran-undertow-activity/
+            - title: Aspectran Netty Service
+              url: /en/docs/mechanisms/packages/aspectran-netty-service/
+            - title: Aspectran Netty Activity
+              url: /en/docs/mechanisms/packages/aspectran-netty-activity/
+        - title: Shell, Daemon & Embed
+          items:
+            - title: Aspectran Shell Service
+              url: /en/docs/mechanisms/packages/aspectran-shell-service/
+            - title: Aspectran Shell Activity
+              url: /en/docs/mechanisms/packages/aspectran-shell-activity/
+            - title: Aspectran Daemon Service
+              url: /en/docs/mechanisms/packages/aspectran-daemon-service/
+            - title: Aspectran Daemon Activity
+              url: /en/docs/mechanisms/packages/aspectran-daemon-activity/
+            - title: Aspectran Embed Service
+              url: /en/docs/mechanisms/packages/aspectran-embed-service/
+            - title: Aspectran Embed Activity
+              url: /en/docs/mechanisms/packages/aspectran-embed-activity/

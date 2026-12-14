@@ -48,6 +48,8 @@ aspectran:
           url: /en/docs/guides/aspectran-view-technologies/
         - title: SSE Guide
           url: /en/docs/guides/aspectran-sse-guide/
+        - title: Servlet Config
+          url: /en/docs/guides/aspectran-servlet-configuration/
         - title: Profiles
           url: /en/docs/guides/aspectran-profiles/
         - title: Properties
@@ -56,6 +58,8 @@ aspectran:
           url: /en/docs/guides/introduce-asel/
         - title: APON
           url: /en/docs/guides/introduce-apon/
+        - title: JSON Utilities
+          url: /en/docs/guides/aspectran-json-guide/
         - title: Hints
           url: /en/docs/guides/aspectran-hint-mechanism/
         - title: Wildcard Matching
@@ -79,6 +83,8 @@ aspectran:
       tags:
         - title: Standard REST Response
           url: /en/docs/guides/practical-guide-to-rest-response/
+        - title: File Uploads
+          url: /en/docs/guides/practical-guide-to-file-upload/
         - title: Beans IoC/DI
           url: /en/docs/guides/practical-guide-to-beans/
         - title: PBE Token Auth
