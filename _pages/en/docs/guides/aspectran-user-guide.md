@@ -1471,6 +1471,7 @@ Aspectran provides versatile response handling mechanisms to return Translet res
 3.  **`forward`**: Forwards processing to another Translet internally on the server while preserving request context and attributes.
 4.  **`redirect`**: Instructs client web browsers to issue a new request to a different URL.
 5.  **`RestResponse`**: Programmatically assembles HTTP status codes, headers, and response payloads directly in Java code.
+6.  **`StreamingResponse` (`stream`)**: Keeps the connection open after request handling returns and streams data asynchronously from background threads.
 
 #### 4.4.1. Dispatch: View Template Rendering
 
@@ -1651,6 +1652,59 @@ Typically, instantiate `DefaultRestResponse` or the standard payload wrappers `S
     }
     ```
 With `RestResponse`, you can implement more complex and dynamic REST API responses more effectively than with the declarative `<transform>` rule.
+
+#### 4.4.6. StreamingResponse: Long-Lived Asynchronous Streaming Responses
+
+Conventional response types (`dispatch`, `transform`, `forward`, `redirect`, and `RestResponse`) follow a one-shot request-response model where the connection is closed once the response is committed. In contrast, when an application needs to **keep a connection open after the request-handling thread returns and push data continuously from background threads**—such as for Server-Sent Events (SSE) or real-time event streams—Aspectran uses `StreamingResponse` (`ResponseType.STREAM`, `com.aspectran.core.activity.response.stream.StreamingResponse`).
+
+Aspectran's streaming architecture is built on a protocol-neutral core SPI independent of any Servlet-specific API, allowing the exact same application code to run across **Servlet**, **Undertow (Aspectow Enterprise)**, and **Netty (Aspectow Edge)** runtimes.
+
+*   **Core Streaming SPI (`com.aspectran.core.activity.response.stream`)**:
+    *   **`StreamingResponder`**: The contract interface for objects returned by action methods to produce a long-lived streaming response. It defines `getTimeout()`, `prepare(ResponseAdapter)`, `initialize(ResponseStream)`, and `onInitError(Throwable)`.
+    *   **`StreamingResponse` & `ResponseStream`**: When an action method returns a subtype of `StreamingResponder`, `AnnotatedConfigParser` automatically registers a `StreamingResponse` rule without requiring an extra response annotation such as `@Transform`. At response time, it opens a thread-safe `ResponseStream` provided by the runtime adapter and binds it to the responder. You can also trigger streaming programmatically via `translet.response(new StreamingResponse(responder))`.
+*   **Built-in Implementation `SseEmitter` (`com.aspectran.web.sse.SseEmitter`)**:
+    *   **Effortless SSE Endpoints**: Returning an `SseEmitter` from an action method automatically configures `Content-Type: text/event-stream` with UTF-8 encoding, `Cache-Control: no-cache`, and `X-Accel-Buffering: no`, then opens the stream.
+    *   **Early Buffering & Thread-Safe Delivery**: Events sent before the stream opens are buffered internally and flushed in order during `initialize(ResponseStream)`. Afterward, background threads can safely call `send()`, `complete()`, or `completeWithError()`.
+    *   **Hierarchical Timeouts & Lifecycle Callbacks**: Stream timeouts resolve in order of precedence: `new SseEmitter(timeout)` > `web.sse.defaultTimeout` > `Activity.getTimeout()` (`@Request(timeout = ...)`) > server default. Register `onTimeout`, `onError`, and `onCompletion` callbacks for resource cleanup. Internally, `WebService`'s `SseEmitterRegistry` manages global capacity limits, shared heartbeats, and graceful shutdown automatically, while `SseEmitterGroup<K>` provides key-based multi-target broadcasting.
+
+*   **Usage Example (`SseEmitter`)**:
+    ```java
+    @Component
+    @Bean
+    public class NotificationActivity {
+
+        @RequestToGet("/sse/notifications")
+        public SseEmitter streamNotifications() throws IOException {
+            // 1. Specify stream timeout (ms; <= 0 for no timeout, null to fall back to defaults)
+            SseEmitter emitter = new SseEmitter(30_000L);
+
+            // 2. Send an initial event before returning (buffered and flushed when the stream opens)
+            emitter.send(SseEmitter.event()
+                    .name("connected")
+                    .data("stream opened"));
+
+            // 3. Push events asynchronously from a background thread
+            Thread.ofVirtual().start(() -> {
+                try {
+                    for (int i = 1; i <= 5; i++) {
+                        Thread.sleep(1000L);
+                        emitter.send(SseEmitter.event()
+                                .id(String.valueOf(i))
+                                .name("message")
+                                .data(Map.of("seq", i, "text", "Hello SSE")));
+                    }
+                    emitter.complete();
+                } catch (Exception e) {
+                    emitter.completeWithError(e);
+                }
+            });
+
+            return emitter;
+        }
+    }
+    ```
+
+For full details on `SseEventBuilder` serialization rules, `SseEmitterGroup`, `web.sse` configuration, and runtime-specific behavior, refer to the [Aspectran SSE (Server-Sent Events) Guide](https://aspectran.com/en/docs/guides/aspectran-sse-guide/).
 
 ### 4.5. Hint Mechanism (`@Hint`)
 
@@ -1863,6 +1917,7 @@ We hope this guide helps you in using Aspectran. For more detailed information o
 *   [Understanding Translet: The Face of Aspectran](https://aspectran.com/en/docs/guides/aspectran-translet/)
 *   [Practical Guide to Aspectran Translets](https://aspectran.com/en/docs/guides/practical-guide-to-translets/)
 *   [Standard REST Response Handling Guide](https://aspectran.com/en/docs/guides/practical-guide-to-rest-response/)
+*   [Aspectran SSE (Server-Sent Events) Guide](https://aspectran.com/en/docs/guides/aspectran-sse-guide/)
 *   [Aspectran Hint Mechanism Guide](https://aspectran.com/en/docs/guides/aspectran-hint-mechanism/)
 *   [Aspectran Session Manager: State Management & Session Clustering Guide](https://aspectran.com/en/docs/guides/aspectran-session-manager/)
 *   [Aspectran Scheduler: Task Automation with Translets](https://aspectran.com/en/docs/guides/aspectran-scheduler/)

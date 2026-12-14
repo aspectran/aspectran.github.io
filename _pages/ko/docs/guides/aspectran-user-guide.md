@@ -1471,6 +1471,7 @@ Aspectran은 Translet 처리 결과를 클라이언트에 반환하거나 다음
 3.  **`forward`**: 현재 요청 컨텍스트와 속성을 유지한 채 서버 내부에서 다른 Translet으로 처리를 전달합니다.
 4.  **`redirect`**: 클라이언트 브라우저에 새로운 URL로 이동하도록 리다이렉트 지시를 내립니다.
 5.  **`RestResponse`**: Java 코드 내에서 HTTP 상태 코드, 헤더, 응답 본문을 동적으로 조합하여 반환합니다.
+6.  **`StreamingResponse` (`stream`)**: 요청 처리가 끝난 뒤에도 연결을 유지하며 백그라운드 스레드에서 데이터를 비동기로 스트리밍합니다.
 
 #### 4.4.1. Dispatch: 뷰 템플릿 렌더링
 
@@ -1651,6 +1652,59 @@ public User showProfile(long userId) {
     }
     ```
 `RestResponse`를 사용하면, 선언적 방식인 `<transform>` 규칙보다 더 복잡하고 동적인 REST API 응답을 효과적으로 구현할 수 있습니다.
+
+#### 4.4.6. StreamingResponse: 장기 연결 비동기 스트리밍 응답
+
+기존 응답 방식(`dispatch`, `transform`, `forward`, `redirect`, `RestResponse`)은 한 번 응답을 커밋하면 연결을 종료하는 단발성 요청-응답 모델에 맞춰져 있습니다. 반면 Server-Sent Events(SSE)나 실시간 이벤트 푸시처럼 **요청 처리 스레드가 반환된 이후에도 연결을 열어 두고 백그라운드 스레드에서 지속적으로 데이터를 전송**해야 할 때는 `StreamingResponse`(`ResponseType.STREAM`, `com.aspectran.core.activity.response.stream.StreamingResponse`)가 사용됩니다.
+
+Aspectran의 스트리밍 아키텍처는 특정 서블릿 API에 종속되지 않는 프로토콜 중립 Core SPI로 설계되어, **Servlet**, **Undertow(Aspectow Enterprise)**, **Netty(Aspectow Edge)** 런타임 모두에서 동일한 애플리케이션 코드로 동작합니다.
+
+*   **Core 스트리밍 SPI (`com.aspectran.core.activity.response.stream`)**:
+    *   **`StreamingResponder`**: 액션 메서드가 장기 연결 스트리밍 응답을 반환하기 위한 계약 인터페이스입니다. 타임아웃(`getTimeout()`), 헤더 준비(`prepare(ResponseAdapter)`), 스트림 바인딩(`initialize(ResponseStream)`), 초기화 오류 처리(`onInitError(Throwable)`)를 정의합니다.
+    *   **`StreamingResponse` & `ResponseStream`**: `AnnotatedConfigParser`는 액션 메서드의 반환 타입이 `StreamingResponder`의 하위 타입이면 별도의 응답 어노테이션(`@Transform` 등) 없이도 자동으로 `StreamingResponse` 규칙을 등록합니다. 응답 시점에는 런타임 어댑터가 제공하는 스레드 안전(Thread-safe) 출력 채널인 `ResponseStream`을 열어 `StreamingResponder`에 바인딩하며, 필요할 경우 `translet.response(new StreamingResponse(responder))` 형태로 프로그래밍 방식 호출도 가능합니다.
+*   **대표 구현체 `SseEmitter` (`com.aspectran.web.sse.SseEmitter`)**:
+    *   **간편한 SSE 엔드포인트 구현**: 액션 메서드에서 `SseEmitter`를 생성해 반환하기만 하면 UTF-8 인코딩의 `Content-Type: text/event-stream`, `Cache-Control: no-cache`, `X-Accel-Buffering: no` 헤더가 자동 설정되고 스트림이 열립니다.
+    *   **조기 전송 버퍼링 및 스레드 안전 전송**: 스트림이 열리기 전에 호출한 `send(...)`는 내부 버퍼에 보관되었다가 `initialize(ResponseStream)` 시 일괄 전송되며, 이후에는 백그라운드 스레드에서 안전하게 `send()`, `complete()`, `completeWithError()`를 호출할 수 있습니다.
+    *   **계층적 타임아웃 및 수명 주기 콜백**: 타임아웃은 `new SseEmitter(timeout)` > `web.sse.defaultTimeout` > `Activity.getTimeout()`(`@Request(timeout = ...)`) > 서버 기본값 순으로 적용되며, `onTimeout`, `onError`, `onCompletion` 콜백으로 리소스 정리를 제어합니다. 또한 `WebService` 내부의 `SseEmitterRegistry`가 연결 수 제한, 공유 하트비트, Graceful Shutdown을 자동 관리하며, 다중 대상 브로드캐스트에는 `SseEmitterGroup<K>`를 활용할 수 있습니다.
+
+*   **사용 예제 (`SseEmitter`)**:
+    ```java
+    @Component
+    @Bean
+    public class NotificationActivity {
+
+        @RequestToGet("/sse/notifications")
+        public SseEmitter streamNotifications() throws IOException {
+            // 1. 스트림 타임아웃 지정 (ms, 0 이하는 무제한, null은 기본값 폴백)
+            SseEmitter emitter = new SseEmitter(30_000L);
+
+            // 2. 스트림 오픈 전 초기 이벤트 전송 가능 (내부 버퍼링 후 연결 시 자동 플러시)
+            emitter.send(SseEmitter.event()
+                    .name("connected")
+                    .data("stream opened"));
+
+            // 3. 백그라운드 스레드에서 비동기 이벤트 푸시
+            Thread.ofVirtual().start(() -> {
+                try {
+                    for (int i = 1; i <= 5; i++) {
+                        Thread.sleep(1000L);
+                        emitter.send(SseEmitter.event()
+                                .id(String.valueOf(i))
+                                .name("message")
+                                .data(Map.of("seq", i, "text", "Hello SSE")));
+                    }
+                    emitter.complete();
+                } catch (Exception e) {
+                    emitter.completeWithError(e);
+                }
+            });
+
+            return emitter;
+        }
+    }
+    ```
+
+`SseEventBuilder`의 직렬화 규칙, `SseEmitterGroup`, `web.sse` 전역 설정 및 런타임별 상세 동작에 대해서는 [Aspectran SSE (Server-Sent Events) 가이드](https://aspectran.com/ko/docs/guides/aspectran-sse-guide/)를 참고하십시오.
 
 ### 4.5. Hint 메커니즘 (`@Hint`)
 
@@ -1863,6 +1917,7 @@ Aspectran은 SLF4J와 Logback을 기반으로 유연하고 강력한 로깅 시�
 *   [Aspectran의 대표 얼굴: Translet 이해하기](https://aspectran.com/ko/docs/guides/aspectran-translet/)
 *   [Aspectran Translet 실용 가이드](https://aspectran.com/ko/docs/guides/practical-guide-to-translets/)
 *   [Aspectran의 표준 REST 응답 처리 가이드](https://aspectran.com/ko/docs/guides/practical-guide-to-rest-response/)
+*   [Aspectran SSE (Server-Sent Events) 가이드](https://aspectran.com/ko/docs/guides/aspectran-sse-guide/)
 *   [Aspectran Hint 메커니즘 가이드](https://aspectran.com/ko/docs/guides/aspectran-hint-mechanism/)
 *   [Aspectran Session Manager 가이드](https://aspectran.com/ko/docs/guides/aspectran-session-manager/)
 *   [Aspectran Scheduler: Translet을 이용한 작업 자동화](https://aspectran.com/ko/docs/guides/aspectran-scheduler/)
