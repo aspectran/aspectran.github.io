@@ -3,24 +3,43 @@ title: Aspectran 기본 구성 가이드
 subheadline: 핵심 가이드
 ---
 
-"기본 구성 설정"은 Aspectran 애플리케이션의 초기 구동에 필요한 핵심 설정 값을 제공하며, 이를 기반으로 어노테이션 기반의 컴포넌트 스캔 대상을 지정하거나, 추가적인 XML 또는 APON 형식의 규칙 파일을 로드하도록 지시할 수 있습니다.
+Aspectran을 처음 접할 때 "기본 구성 설정"이라는 용어가 다소 추상적으로 느껴질 수 있습니다. Aspectran의 설정 체계는 크게 **두 계층**으로 나뉩니다:
 
-애플리케이션 구동 시 `com.aspectran.core.context.config.AspectranConfig` 객체를 통해 설정 값을 직접 세팅할 수도 있지만, 일반적으로는 APON(Aspectran Parameter Object Notation) 형식의 `aspectran-config.apon` 파일을 작성하여 사용합니다.
+1. **부트스트랩/실행 환경 구성 (`aspectran-config.apon` / `AspectranConfig`)** — *이 문서에서 다루는 내용*\
+   애플리케이션이 **어떻게 기동되고 어떤 실행 환경으로 동작할지**를 정의하는 최상위 진입 구성입니다. XML/APON 규칙 파일을 읽기 전에 시스템 속성, `ActivityContext`의 기본 경로와 컴포넌트 스캔 범위, 프로필, 자동 리로드, 세션 정책, 그리고 실행 모드별(Web, Shell, Daemon, Embed, Scheduler) 런타임 옵션을 설정합니다.
+2. **비즈니스 및 처리 규칙 구성 (`context.rules`로 지정하는 `aspectran-rules.xml` 등)**\
+   부트스트랩이 완료된 `ActivityContext` 내부에 실제로 등록할 **Bean, Translet, AOP Aspect, Schedule** 규칙을 정의합니다.
 
-`aspectran-config.apon` 파일은 `AspectranConfig` 객체로 로딩되며, 다음과 같은 주요 섹션으로 구성됩니다:
+즉, "기본 구성 설정"이란 애플리케이션의 비즈니스 로직을 담는 규칙 파일(`aspectran-rules.xml`)과 구분되는 **애플리케이션 구동의 뼈대 설정(Bootstrap Configuration)**을 의미합니다.
 
-*   `system`: 시스템 관련 속성 정의 (예: 암호화 키, 스레드 풀 설정 등).
-*   `context`: 애플리케이션의 핵심 로직을 담고 있는 ActivityContext 관련 설정 (예: 규칙 파일 로드, 빈 스캔 경로, 프로필 등).
-*   `scheduler`: 스케줄러 관련 설정.
-*   `shell`: 셸(Shell) 기반 애플리케이션 환경 관련 설정.
-*   `daemon`: 데몬(Daemon) 프로세스 환경 관련 설정.
-*   `web`: 웹 애플리케이션 환경 관련 설정.
+애플리케이션 구동 시 `com.aspectran.core.context.config.AspectranConfig` 객체를 Java 코드로 직접 생성하여 설정 값을 세팅할 수도 있지만, 일반적으로는 APON(Aspectran Parameters Object Notation) 형식의 `aspectran-config.apon` 파일을 작성하여 사용합니다.
+
+```java
+// Java 코드로 AspectranConfig를 직접 구성하는 예시
+AspectranConfig config = new AspectranConfig();
+config.touchContextConfig()
+    .setName("root")
+    .addContextRule("classpath:config/aspectran-rules.xml")
+    .addBasePackage("com.example.app")
+    .touchAsyncConfig().setEnabled(true);
+```
+
+`aspectran-config.apon` 파일은 `AspectranConfig` 객체로 로딩되며, 다음과 같은 7개의 주요 섹션으로 구성됩니다:
+
+*   `system`: JVM 시스템 속성 및 암호화 설정 정의.
+*   `context`: 애플리케이션의 핵심 컨테이너인 `ActivityContext` 구동 설정 (규칙 파일 로드, 빈 스캔 경로, 프로필, 비동기 실행, 자동 리로드 등).
+*   `scheduler`: 내장 Quartz 스케줄러 동작 설정.
+*   `embed`: 다른 Java 애플리케이션 내부에 임베드(`aspectran-embed`)하여 실행할 때의 설정.
+*   `shell`: 대화형 CLI 셸(`aspectran-shell`) 애플리케이션 환경 설정.
+*   `daemon`: 백그라운드 데몬(`aspectran-daemon`) 프로세스 환경 설정.
+*   `web`: 웹 애플리케이션(`aspectran-web`) 환경 설정.
 
 ## 1. 시스템 설정 (`system`)
 
 시스템 레벨의 속성 값을 추가로 설정할 수 있습니다. 주로 외부 라이브러리나 JVM 시스템 속성에 영향을 주는 값을 정의하는 데 사용됩니다.
 
-**주의:** 데모 애플리케이션에서는 편의상 암호화 키를 직접 지정하고 있지만, **프로덕션 환경에서는 절대로 여기에 패스워드를 평문으로 저장해서는 안 됩니다.** 외부 설정 파일, 환경 변수 또는 Vault와 같은 안전한 방법을 사용해야 합니다.
+> ⚠️ **주의**\
+> 데모 애플리케이션에서는 편의상 암호화 키를 직접 지정하고 있지만, **프로덕션 환경에서는 절대로 여기에 패스워드를 평문으로 저장해서는 안 됩니다.** 외부 설정 파일, 환경 변수 또는 Vault와 같은 안전한 방법을 사용해야 합니다.
 
 ```apon
 system: {
@@ -33,7 +52,7 @@ system: {
 }
 ```
 
-- **`properties`**: 여기에 정의된 키-값 쌍은 시스템 속성(`System.setProperty()`)으로 등록됩니다.
+- **`properties`**: 여기에 정의된 키-값 쌍은 시스템 속성(`System.setProperty()`)으로 등록됩니다. PBE 암호화 관련 속성(`aspectran.encryption.password`, `aspectran.encryption.algorithm`, `aspectran.encryption.salt`)이나 애플리케이션 경로/로그 관련 예약 속성(`aspectran.basePath`, `aspectran.workPath`, `aspectran.tempPath`, `aspectran.commandsPath`, `aspectran.logsDir`, `aspectran.archivedLogsDir`, `aspectran.logCharset`)을 비롯하여 서드파티 라이브러리 제어 속성을 지정할 수 있습니다.
 
 #### 시스템 속성 설정 우선순위 및 암호화 설정 리로드
 
@@ -53,7 +72,11 @@ Aspectran은 시스템 속성을 설정할 때 다음과 같은 원칙을 따릅
 ```apon
 context: {
     name: root
-    rules: /config/aspectran-rules.xml
+    base: /app
+    rules: [
+        /config/aspectran-rules.xml
+    ]
+    encoding: UTF-8
     resources: [
         /lib/ext
     ]
@@ -65,7 +88,11 @@ context: {
             dev
         ]
     }
+    async: {
+        enabled: true
+    }
     autoReload: {
+        reloadMode: soft
         scanIntervalSeconds: 5
         enabled: false
     }
@@ -74,19 +101,25 @@ context: {
 ```
 
 - **`name`**: `ActivityContext`의 고유한 이름을 지정합니다.
-- **`rules`**: XML 또는 APON 형식으로 작성된 핵심 규칙 파일의 경로를 지정합니다. 배열 형태로 여러 파일을 지정할 수 있습니다. 이 파일들에는 **Bean, Translet, Aspect** 등의 주요 규칙이 정의됩니다.
-- **`resources`**: 애플리케이션 클래스로더가 라이브러리(JAR 파일)나 리소스를 찾을 수 있도록 여러 디렉토리 경로를 추가합니다. 예를 들어, `resources: [ /lib/ext ]`는 애플리케이션 실행 위치 하위의 `/lib/ext` 디렉토리를 클래스패스에 추가하라는 의미입니다.
+- **`base`**: 애플리케이션의 기준 경로(Base Path)를 지정합니다. 런처나 실행 환경이 미리 지정하지 않은 경우 `ActivityContext` 초기화 시 디렉토리 유효성 검증 및 경로 정규화가 수행되며, 생략하면 `aspectran.basePath` 시스템 속성 또는 임시 디렉토리를 따릅니다.
+- **`rules`**: XML 또는 APON 형식으로 작성된 핵심 규칙 파일의 경로를 지정합니다. 단일 문자열 또는 배열 형태로 여러 파일을 지정할 수 있으며, `classpath:` 접두사를 사용하면 클래스패스에서 탐색합니다. 이 파일들에는 **Bean, Translet, Aspect, Schedule** 등의 주요 규칙이 정의됩니다.
+- **`encoding`**: 컨텍스트에서 기본으로 사용할 문자 인코딩(예: `UTF-8`)을 지정합니다.
+- **`resources`**: 애플리케이션 클래스로더(`SiblingClassLoader`)가 라이브러리(JAR 파일)나 리소스를 찾을 수 있도록 여러 디렉토리 경로를 추가합니다. 예를 들어, `resources: [ /lib/ext ]`는 애플리케이션 실행 위치 하위의 `/lib/ext` 디렉토리를 클래스패스에 추가하라는 의미입니다.
   > 💡 **참고**\
   > IDE(통합 개발 환경)에서 애플리케이션을 실행할 때, Aspectran은 클래스로더 충돌로 인한 `ClassCastException`을 방지하기 위해 이 `resources` 설정을 자동으로 무시합니다. 이는 IDE의 클래스패스에 있는 클래스와 `resources`에 지정된 디렉토리의 JAR 파일에 포함된 클래스가 중복으로 로드되는 것을 막기 위함입니다.
 - **`scan`**: 컴포넌트 스캔을 수행할 기본 패키지를 지정합니다. Aspectran은 지정된 패키지 하위에서 `@Component`, `@Bean`, `@Aspect` 등의 어노테이션이 붙은 클래스를 찾아 자동으로 빈(Bean)으로 등록합니다.
-- **`profiles`**: 애플리케이션의 실행 환경을 구분하는 프로필을 설정합니다.
-    - **`base`**: 항상 활성화되어야 하는 기본 프로필을 지정합니다.
-    - **`active`**: 현재 활성화할 프로필을 지정합니다. 여러 프로필은 쉼표(`,`)로 구분합니다.
-    - **`default`**: `active` 프로필이 지정되지 않았을 때 기본으로 활성화할 프로필을 지정합니다.
-- **`autoReload`**: 개발 중에 서버를 재시작하지 않고도 변경된 설정 파일을 동적으로 다시 로드할 수 있도록 설정합니다.
-    - **`scanIntervalSeconds`**: 변경 사항을 감지하기 위해 파일을 스캔하는 주기를 초 단위로 지정합니다.
+- **`profiles`**: 애플리케이션의 실행 환경을 구분하는 프로필을 문자열 배열(`[ ... ]`) 형태로 설정합니다.
+    - **`base`**: 실행 환경과 무관하게 항상 활성화되어야 하는 기본 프로필 배열을 지정합니다.
+    - **`active`**: 현재 활성화할 프로필 배열을 지정합니다. (참고: JVM 커맨드라인 옵션 `-Daspectran.profiles.active=prod,metrics`에서는 쉼표로 구분하지만, APON 파일 내에서는 배열 형태로 작성합니다.)
+    - **`default`**: `active` 프로필이 지정되지 않았을 때 기본으로 활성화할 프로필 배열을 지정합니다.
+- **`async`**: `@Async` 어노테이션 및 비동기 작업 실행기(`AsyncTaskExecutor`) 사용 여부를 설정합니다.
+    - **`enabled`**: `true`로 설정하면 컨텍스트 초기화 시 비동기 작업 실행기가 활성화됩니다 (기본값: `false`).
+- **`autoReload`**: 개발 중에 서버를 재시작하지 않고도 변경된 설정 파일이나 클래스를 동적으로 다시 로드할 수 있도록 설정합니다.
+    - **`reloadMode`**: 리로드 방식을 지정합니다. `soft`(기본값, 기존 `SiblingClassLoader`를 재사용하여 리로드) 또는 `hard`(`SiblingClassLoader` 인스턴스를 새로 생성하여 클래스까지 완전히 다시 로드)를 선택할 수 있습니다.
+    - **`scanIntervalSeconds`**: 변경 사항을 감지하기 위해 파일을 스캔하는 주기를 초 단위로 지정합니다 (미지정 시 기본값: `10`초).
     - **`enabled`**: 자동 리로드 기능을 활성화합니다 (`true` 또는 `false`).
 - **`singleton`**: 애플리케이션이 이미 구동 중일 때, 중복으로 구동되는 것을 방지하기 위한 설정입니다. `true`로 설정하면 중복 실행을 막을 수 있습니다.
+- **`parameters`**: 외부 규칙 파일(`rules`)을 별도로 두지 않고, `aspectran-config.apon` 내부에 Aspectran 규칙(`AspectranParameters`)을 APON 형식으로 직접 인라인 정의할 때 사용합니다.
 
 ## 3. 스케줄러 설정 (`scheduler`)
 
@@ -108,7 +141,7 @@ scheduler: {
 
 Aspectran을 독립적인 셸(Command-Line Interface) 애플리케이션으로 실행할 때의 환경을 정의합니다.
 
-- **`style`**: 셸 프롬프트 및 출력 메시지의 색상 스타일을 정의합니다.
+- **`style`**: 셸 프롬프트 및 출력 메시지의 색상 스타일 프리셋(`primary`, `secondary`, `success`, `danger`, `warning`, `info`)을 정의합니다.
 - **`greetings`**: 셸 시작 시 표시될 환영 메시지를 정의합니다.
 - **`prompt`**: 셸 명령줄 프롬프트의 형식을 정의합니다.
 - **`commands`**: 셸 환경에서 사용할 명령어 클래스들의 전체 경로를 배열 형태로 등록합니다. 여기에 등록된 명령어만 해당 셸에서 사용할 수 있습니다.
@@ -120,12 +153,18 @@ Aspectran을 독립적인 셸(Command-Line Interface) 애플리케이션으로 �
     - **`scavengingIntervalSeconds`**: 만료된 세션을 정리하는 스캐빈저(scavenger) 스레드의 실행 간격(초)을 지정합니다.
     - **`evictionIdleSeconds`**: 일반 세션이 만료된 후, 이 유예 시간이 지나면 저장소에서 **영구 삭제**됩니다.
     - **`evictionIdleSecondsForNew`**: 신규 세션이 만료된 후, 이 유예 시간이 지나면 영구 삭제됩니다.
+    - **`saveOnCreate`**: 세션을 생성하는 즉시 영속 저장소에 저장할지 여부를 설정합니다.
+    - **`removeUnloadableSessions`**: 저장소에서 복원(역직렬화)할 수 없는 손상된 세션 데이터를 자동으로 제거할지 여부를 설정합니다.
+    - **`clusterEnabled`**: 분산 세션 클러스터링 모드 활성화 여부를 설정합니다.
     - **`fileStore`**: 세션 데이터를 파일 기반으로 저장할 때 사용합니다.
         - **`storeDir`**: 세션 파일이 저장될 디렉토리 경로를 지정합니다.
+        - **`gracePeriodSeconds`**: 오래된 세션 파일을 정리하기 전 유예 시간(초)을 지정합니다.
+        - **`deleteUnrestorableFiles`**: 복원할 수 없는 세션 파일을 삭제할지 여부를 설정합니다.
+        - **`nonPersistentAttributes`**: 파일로 영속화하지 않고 제외할 세션 속성 이름 목록을 배열로 지정합니다.
     - **`enabled`**: 세션 관리 기능의 활성화 여부를 설정합니다.
 - **`historyFile`**: 셸 명령어 기록을 저장할 파일 경로를 지정합니다.
 - **`verbose`**: 상세 정보 출력 모드(verbose mode) 활성화 여부를 설정합니다.
-- **`acceptable`**: 셸에서 허용되거나 거부될 Translet 요청 패턴을 정의합니다.
+- **`acceptable`**: 셸에서 허용(`+`)하거나 거부(`-`)할 Translet 요청 이름 패턴을 위에서 아래로 순차 평가하도록 정의합니다. (예: `-: /**`로 모든 요청을 거부하거나 특정 패턴만 허용)
 
 #### 셸 내장 명령어
 
@@ -148,6 +187,7 @@ Aspectran 프레임워크에서 기본으로 제공하는 명령어들이며, �
 | `evaluate` | `com.aspectran.shell.command.builtins.EvaluateCommand`<br/>AsEL(Aspectran Expression Language) 표현식을 평가합니다. |
 | `quit` | `com.aspectran.shell.command.builtins.QuitCommand`<br/>셸을 종료합니다. |
 | `jetty` | `com.aspectran.jetty.shell.command.JettyCommand`<br/>내장된 Jetty 서버를 제어합니다 (시작/중지/재시작/상태확인). |
+| `netty` | `com.aspectran.netty.shell.command.NettyCommand`<br/>내장된 Netty 서버를 제어합니다 (시작/중지/재시작/상태확인). |
 | `undertow` | `com.aspectran.undertow.shell.command.UndertowCommand`<br/>내장된 Undertow 서버를 제어합니다 (시작/중지/재시작/상태확인). |
 
 ## 5. 데몬 애플리케이션 설정 (`daemon`)
@@ -156,12 +196,14 @@ Aspectran을 백그라운드 데몬 프로세스로 실행할 때의 환경을 �
 
 - **`executor`**: 데몬 작업 실행을 위한 스레드 풀 설정을 정의합니다.
     - **`maxThreads`**: 최대 스레드 수를 지정합니다.
-- **`polling`**: 데몬의 폴링(polling) 동작을 정의합니다.
-    - **`pollingInterval`**: 폴링 간격(밀리초)을 지정합니다.
+- **`polling`**: 데몬의 파일 기반 명령 폴링(polling) 동작을 정의합니다.
+    - **`pollingInterval`**: 새 명령 파일이 있는지 확인하는 폴링 간격(밀리초)을 지정합니다.
+    - **`maxThreads`**: 폴링된 명령을 실행할 스레드 풀의 최대 스레드 수를 지정합니다.
     - **`requeuable`**: 작업 실패 시 재큐(re-queue) 가능 여부를 설정합니다.
+    - **`enabled`**: 파일 폴링 기능의 활성화 여부를 설정합니다 (`true` 또는 `false`).
 - **`commands`**: 데몬 환경에서 사용할 명령어 클래스들의 전체 경로를 배열 형태로 등록합니다. 여기에 등록된 명령어만 해당 데몬에서 사용할 수 있습니다.
 - **`session`**: 데몬 세션 관리 설정을 정의합니다. 이 설정은 `shell`의 `session` 설정과 동일한 하위 항목을 가집니다.
-- **`acceptable`**: 데몬에서 허용되거나 거부될 Translet 요청 패턴을 정의합니다.
+- **`acceptable`**: 데몬에서 허용(`+`)하거나 거부(`-`)할 Translet 요청 이름 패턴을 위에서 아래로 순차 평가하도록 정의합니다.
 
 #### 데몬 내장 명령어
 
@@ -177,6 +219,7 @@ Aspectran 프레임워크에서 기본으로 제공하는 명령어들이며, �
 | `restart` | `com.aspectran.daemon.command.builtins.RestartCommand`<br/>데몬 서비스를 재시작합니다. |
 | `quit` | `com.aspectran.daemon.command.builtins.QuitCommand`<br/>데몬을 종료합니다. |
 | `jetty` | `com.aspectran.jetty.daemon.command.JettyCommand`<br/>내장된 Jetty 서버를 제어합니다. |
+| `netty` | `com.aspectran.netty.daemon.command.NettyCommand`<br/>내장된 Netty 서버를 제어합니다. |
 | `undertow` | `com.aspectran.undertow.daemon.command.UndertowCommand`<br/>내장된 Undertow 서버를 제어합니다. |
 
 ## 6. 웹 애플리케이션 설정 (`web`)
@@ -189,11 +232,11 @@ Aspectran을 웹 애플리케이션으로 실행할 때의 환경을 정의합�
 - **`legacyHeadHandling`**: 레거시 시스템과의 호환성을 위해 HEAD 요청을 GET 요청처럼 처리할지 여부를 설정합니다.
 - **`proxyAddressForwarding`**: 리버스 프록시(Reverse Proxy) 환경에서 전달되는 `X-Forwarded-*` 헤더들(`X-Forwarded-For`, `X-Forwarded-Proto`, `X-Forwarded-Host`, `X-Forwarded-Port`, `X-Forwarded-Path`)을 인식하여 클라이언트의 원본 IP 주소, 프로토콜, 호스트, 포트 및 경로 정보를 사용할지 여부를 설정합니다.
   > ⚠️ **보안 주의사항 (Header Spoofing / IP Spoofing 위험)**
-  >
+  > 
   > `proxyAddressForwarding: true`로 설정하면 클라이언트가 전송한 `X-Forwarded-*` 헤더 값을 신뢰하게 됩니다.
-  >
+  > 
   > Nginx, HAProxy, AWS ALB 등 신뢰할 수 있는 리버스 프록시나 로드 밸런서가 전단에 배치되어 있지 않은 상태에서 이 옵션을 켜면, 외부 악의적 클라이언트가 `X-Forwarded-For` 헤더를 위조(Spoofing)하여 IP 기반 접근 제어(ACL) 및 차단 목록을 우회하거나, `X-Forwarded-Host`/`X-Forwarded-Proto` 헤더를 위조하여 Host 헤더 공격, 캐시 오염, 잘못된 리디렉션 등을 유발할 수 있습니다.
-  >
+  > 
   > 따라서 **신뢰할 수 있는 프록시 서버가 외부 클라이언트의 `X-Forwarded-*` 헤더를 재작성하거나 적절히 제거하도록 인프라 보안 조치가 완료된 환경에서만 이 옵션을 활성화해야 합니다.**
 - **`sse`**: `WebService` 컨텍스트 단위로 `SseEmitterRegistry`가 관리하는 Server-Sent Events(SSE) 동작 설정(`WebSseConfig`)을 정의합니다.
     - **`enabled`**: 자동 `SseEmitter` 추적 및 유휴 하트비트 전송 기능을 활성화할지 여부를 설정합니다(기본값: `true`). `false`로 설정하면 용량 검사 및 레지스트리 등록을 수행하지 않습니다.
@@ -203,9 +246,16 @@ Aspectran을 웹 애플리케이션으로 실행할 때의 환경을 정의합�
     - **`maxEmitters`**: 해당 `WebService` 컨텍스트에서 동시에 허용할 최대 활성 emitter 수를 지정합니다(`0` 이하는 무제한, 기본값: `0`).
     - **`overflowPolicy`**: `maxEmitters` 한도를 초과했을 때 적용할 정책을 지정합니다. `REJECT`(기본값, `IllegalStateException` 발생) 또는 `CLOSE_OLDEST`(가장 오래된 emitter를 완료시켜 축출)를 사용할 수 있습니다.
     - **`asyncHeartbeat`**: 하트비트 쓰기를 가상 스레드를 통해 비동기로 디스패치할지 여부를 설정합니다(기본값: `false`, 단 블로킹 `OutputStream`이 공유 하트비트 스케줄러를 멈추는 것을 방지하기 위해 Servlet 런타임에서는 기본값이 `true`로 동작).
-- **`acceptable`**: 웹 환경에서 허용(`+`)하거나 거부(`-`)할 Translet 요청 URL 패턴을 정의합니다. `/**`는 모든 요청을 의미합니다.
+- **`acceptable`**: 웹 환경에서 허용(`+`)하거나 거부(`-`)할 Translet 요청 URL 패턴을 위에서 아래로 순차 평가하도록 정의합니다. `+: /**`는 모든 요청을 허용함을 의미합니다.
 
-## 7. 전체 설정 예제
+## 7. 임베디드 애플리케이션 설정 (`embed`)
+
+Aspectran을 기존 Java 애플리케이션 내부에 라이브러리 형태로 임베드(`aspectran-embed`)하여 실행할 때의 환경을 정의합니다.
+
+- **`session`**: 임베디드 환경의 세션 관리 설정을 정의합니다. `shell` 및 `daemon`의 `session` 설정과 동일한 하위 항목(`SessionManagerConfig`)을 가집니다.
+- **`acceptable`**: 임베디드 환경에서 허용(`+`)하거나 거부(`-`)할 Translet 요청 이름 패턴을 정의합니다.
+
+## 8. 전체 설정 예제
 
 다음은 위에서 설명한 모든 섹션을 포함하는 `aspectran-config.apon` 파일의 전체 예제입니다.
 
@@ -221,6 +271,7 @@ Aspectran을 웹 애플리케이션으로 실행할 때의 환경을 정의합�
 context: {
     name: root
     rules: /config/aspectran-rules.xml
+    encoding: UTF-8
     resources: [
         /lib/ext
     ]
@@ -232,7 +283,11 @@ context: {
             dev
         ]
     }
+    async: {
+        enabled: true
+    }
     autoReload: {
+        reloadMode: soft
         scanIntervalSeconds: 5
         enabled: false
     }
@@ -242,6 +297,14 @@ scheduler: {
     startDelaySeconds: 3
     waitOnShutdown: true
     enabled: false
+}
+embed: {
+    session: {
+        enabled: true
+    }
+    acceptable: {
+        +: /**
+    }
 }
 shell: {
     style: {
@@ -255,11 +318,11 @@ shell: {
     greetings: (
         |
         |{{WHITE  }}     ___                         __
-        |{{CYAN   }}    /   |  _________  ___  _____/ /_____ _      __
-        |{{GREEN  }}   / /| | / ___/ __ \/ _ \/ ___/ __/ __ \ | /| / /
-        |{{YELLOW }}  / ___ |(__  ) /_/ /  __/ /__/ /_/ /_/ / |/ |/ /
-        |{{RED    }} /_/  |_/____/ .___/\___/\___/\__/\____/|__/|__/    {{WHITE}}Enterprise Edition
-        |{{gray   }}=========== /_/ ==========================================================
+        |{{CYAN   }}    /   |  ___  ____  ___  ___  / /____   ___  ____
+        |{{GREEN  }}   / /| | / __|/ __ |/ _ |/ __|/ __/ __|/ __ |/ __ |
+        |{{YELLOW }}  / ___ |(__  ) /_/ /  __/ /  / / / /  / /_/ / / / /
+        |{{RED    }} /_/  |_|____/ .___/|___/|___/|__/_/   |__(_(_/ /_/
+        |{{gray   }}=========== /_/ =============================================
         |{{MAGENTA}}:: Built with Aspectran :: {{RED}}#{class:com.aspectran.core.AboutMe^version}{{reset}}
         |
         |{{gray   }}To see a list of all built-in commands, type {{GREEN}}help{{reset}}.
@@ -267,7 +330,7 @@ shell: {
         |{{gray   }}To list all available translets, type {{CYAN}}translet -l{{reset}}.
         |{{gray   }}To run a translet, type {{CYAN}}translet <translet_name>{{gray}} or just {{CYAN}}translet_name{{reset}}.
     )
-    prompt: "{{green}}aspectow-demo>{{reset}} "
+    prompt: "{{green}}aspectran-demo>{{reset}} "
     commands: [
         com.aspectran.undertow.shell.command.UndertowCommand
         com.aspectran.shell.command.builtins.TransletCommand
