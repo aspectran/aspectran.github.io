@@ -3,27 +3,54 @@ title: Servlet-based Web Application Configuration
 subheadline: Core Guides
 ---
 
-This guide explains how to build a web application by registering Aspectran as a servlet in a traditional servlet container environment.
+This guide explains how to deploy Aspectran as a WAR archive and run it inside a traditional Jakarta Servlet container (such as Apache Tomcat, Jetty, or WildFly).
 
-## 1. Servlet Container Compatibility
+> 💡 **Note**\
+> Aspectran primarily focuses on running its own embedded servers powered by Netty, Undertow, or Jetty. This document serves as an integration guide for `aspectran-web-servlet` when compatibility with legacy servlet container infrastructure or existing servlet filter ecosystems is required. For the complete set of options in `aspectran-config.apon`, refer to the [Aspectran Basic Configuration Guide](/en/docs/guides/aspectran-configuration/).
 
-Starting with Aspectran 9.0, Java 21 or higher is required for compilation, but it is based on the Jakarta EE 10 specification. Therefore, it reliably supports the following servlet specifications.
+## 1. Servlet Container Compatibility and Dependencies
 
-| Servlet Spec | JSP Spec |
-|:------------:|:--------:|
-| 6.0          | 3.1      |
+### 1.1. Supported Specifications
 
-## 2. web.xml Configuration
+Starting with Aspectran 9.9.0, Java 21 or higher is required as the minimum runtime version, and the framework is built on **Jakarta EE 11**. (Aspectran 9.0 through 9.8 target Jakarta EE 10 / Servlet 6.0 and JSP 3.1.)
 
-You register the servlet and listener for running Aspectran in the `web.xml` deployment descriptor.
-The simplest and most modern configuration is as follows.
+| Specification | Supported Version (Aspectran 9.9.0+) |
+| :--- | :--- |
+| **Java** | Java 21 or higher |
+| **Jakarta Servlet** | 6.1 |
+| **Jakarta Server Pages (JSP)** | 4.0 |
+| **Jakarta WebSocket** | 2.2 |
+
+### 1.2. Adding Maven Dependencies
+
+Add `aspectran-web-servlet` to your servlet-based project's `pom.xml`. Since the servlet API is provided by the runtime application server, declare it with the `provided` scope.
+
+```xml
+<dependencies>
+    <dependency>
+        <groupId>com.aspectran</groupId>
+        <artifactId>aspectran-web-servlet</artifactId>
+        <version>${aspectran.version}</version>
+    </dependency>
+    <dependency>
+        <groupId>jakarta.servlet</groupId>
+        <artifactId>jakarta.servlet-api</artifactId>
+        <version>6.1.0</version>
+        <scope>provided</scope>
+    </dependency>
+</dependencies>
+```
+
+## 2. Basic `web.xml` Configuration
+
+Register Aspectran's lifecycle listener (`WebServiceListener`) and front controller servlet (`WebActivityServlet`) in the `web.xml` deployment descriptor.
 
 ```xml
 <?xml version="1.0" encoding="UTF-8"?>
 <web-app xmlns="https://jakarta.ee/xml/ns/jakartaee"
          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
-         xsi:schemaLocation="https://jakarta.ee/xml/ns/jakartaee https://jakarta.ee/xml/ns/jakartaee/web-app_6_0.xsd"
-         version="6.0">
+         xsi:schemaLocation="https://jakarta.ee/xml/ns/jakartaee https://jakarta.ee/xml/ns/jakartaee/web-app_6_1.xsd"
+         version="6.1">
 
     <display-name>my-web-app</display-name>
 
@@ -33,7 +60,7 @@ The simplest and most modern configuration is as follows.
         <param-value>classpath:config/aspectran-config.apon</param-value>
     </context-param>
 
-    <!-- (2) Listener to start and stop the Aspectran service -->
+    <!-- (2) Listener to start and shut down the root Aspectran WebService -->
     <listener>
         <listener-class>com.aspectran.web.servlet.listener.WebServiceListener</listener-class>
     </listener>
@@ -43,57 +70,72 @@ The simplest and most modern configuration is as follows.
         <servlet-name>web-activity-servlet</servlet-name>
         <servlet-class>com.aspectran.web.servlet.WebActivityServlet</servlet-class>
         <load-on-startup>1</load-on-startup>
+        <async-supported>true</async-supported>
     </servlet>
     <servlet-mapping>
         <servlet-name>web-activity-servlet</servlet-name>
         <url-pattern>/</url-pattern>
     </servlet-mapping>
+
 </web-app>
 ```
 
-### 2.1. `WebServiceListener`
+### 2.1. Combining `WebServiceListener` and `WebActivityServlet`
 
-When the servlet container starts, the `WebServiceListener` reads the configuration information specified in the `aspectran:config` parameter to initialize the Aspectran service. When the web application stops, it safely shuts down the Aspectran service.
+*   **`WebServiceListener` + `WebActivityServlet` (Standard Setup)**:
+    `WebServiceListener` reads the `aspectran:config` context parameter when the servlet context initializes, creates and starts the root `WebService`, and shuts it down cleanly on undeployment. `WebActivityServlet` locates the root `WebService` already bound to the context and delegates requests to it.
+*   **`WebActivityServlet` Standalone Setup**:
+    If you register `WebActivityServlet` without `WebServiceListener`, the servlet creates and starts its own `WebService` during servlet initialization when no root `WebService` exists.
+*   **Multiple Servlets and Hierarchical Isolation**:
+    If you specify `aspectran:config` in a `<servlet>`'s own `<init-param>`, an independent child `WebService` (with the root `WebService` as its parent) is created for that servlet. This is useful for isolating an administrative servlet or dedicated API servlet from general web requests.
 
-### 2.2. `WebActivityServlet`
+### 2.2. Asynchronous Processing Support (`<async-supported>true</async-supported>`)
 
-`WebActivityServlet` is the core servlet of Aspectran that receives and processes all client requests. If you set the `url-pattern` to `/`, all requests, including those for static resources, will be processed through this servlet.
+To use asynchronous Translet execution (`@Request(async = true)`), request execution timeouts (`timeout`), or Server-Sent Events (SSE) streaming, you must declare `<async-supported>true</async-supported>` on `<servlet>` (and on every `<filter>` in the request chain). Without it, servlet container async execution and request timeouts are ignored.
 
-## 3. Aspectran Configuration
+## 3. `aspectran:config` and Servlet-Specific Options
 
-The `aspectran:config` initialization parameter defined in the `context-param` of `web.xml` sets the detailed behavior of Aspectran.
+### 3.1. Ways to Specify `aspectran:config`
 
-### 3.1. Configuration File Path
+The `aspectran:config` parameter can be declared in `<context-param>` (for the root service) or in `<servlet>`'s `<init-param>` (for a servlet-specific service), and supports three formats written in [APON (Aspectran Parameters Object Notation)](/en/docs/guides/introduce-apon/):
 
-The `param-value` specifies the path to the Aspectran configuration file. The path can start with the following prefixes:
+1.  **Classpath Resource (`classpath:`) — Recommended**:
+    Loads the APON configuration file relative to the classpath root (such as `src/main/resources`).
+    ```xml
+    <context-param>
+        <param-name>aspectran:config</param-name>
+        <param-value>classpath:config/aspectran-config.apon</param-value>
+    </context-param>
+    ```
+2.  **Web Application Directory File (`file:`)**:
+    Resolves a file relative to the web application root via `ServletContext.getRealPath(...)`.
+    ```xml
+    <context-param>
+        <param-name>aspectran:config</param-name>
+        <param-value>file:/WEB-INF/config/aspectran-config.apon</param-value>
+    </context-param>
+    ```
+    > ⚠️ **Warning**\
+    > In servlet containers running directly from an unpacked-disabled `.war` archive, `ServletContext.getRealPath()` may return `null`, causing `file:` loading to fail. Using `classpath:` is recommended in such environments.
+3.  **Inline APON Text**:
+    You can embed APON configuration directly without a `classpath:` or `file:` prefix, which is convenient for minimal setups or quick testing without creating a separate file.
+    ```xml
+    <context-param>
+        <param-name>aspectran:config</param-name>
+        <param-value>
+            context: {
+                rules: classpath:config/app-rules.xml
+                scan: [
+                    com.example.app
+                ]
+            }
+        </param-value>
+    </context-param>
+    ```
 
-- `classpath:`: A resource path on the classpath (usually inside `src/main/resources`)
-- `file:`: An absolute or relative path in the file system
+### 3.2. Key `web` Section Options for Servlet Environments
 
-```xml
-<context-param>
-    <param-name>aspectran:config</param-name>
-    <!-- Case for using a configuration file on the classpath -->
-    <param-value>classpath:config/aspectran-config.apon</param-value>
-</context-param>
-```
-
-```xml
-<context-param>
-    <param-name>aspectran:config</param-name>
-    <!-- Case for using a file in the web application directory -->
-    <param-value>file:/WEB-INF/config/aspectran-config.apon</param-value>
-</context-param>
-```
-
-The content of the configuration file is written in [APON (Aspectran Parameters Object Notation)](/en/docs/guides/introduce-apon/) format.
-
-> 💡 **APON (Aspectran Parameters Object Notation)**\
-> A notation similar to JSON, developed for Aspectran to make it easy to write and read configuration values.
-
-### 3.2. Main Configuration Parameters
-
-The following are the main parameters that can be set in the `aspectran-config.apon` file.
+Common sections such as `system`, `context`, and `scheduler` in `aspectran-config.apon` work identically as documented in the [Aspectran Basic Configuration Guide](/en/docs/guides/aspectran-configuration/). The example below highlights the `web` settings most commonly tuned in servlet environments.
 
 ```apon
 context: {
@@ -102,15 +144,16 @@ context: {
         com.example.app
     ]
     autoReload: {
-        reloadMode: hard
+        reloadMode: soft
         scanIntervalSeconds: 5
-        enabled: true
+        enabled: false
     }
 }
-scheduler: {
-    enabled: false
-}
 web: {
+    uriDecoding: utf-8
+    trailingSlashRedirect: true
+    legacyHeadHandling: true
+    proxyAddressForwarding: false
     acceptable: {
         +: /**
         -: /assets/**
@@ -119,44 +162,86 @@ web: {
 }
 ```
 
-#### `context` Parameters
+*   **`web.acceptable`**: Sequentially evaluates include (`+:`) and exclude (`-:`) request URI patterns from top to bottom. In the example above, all requests (`/**`) are accepted except `/assets/**` and `/favicon.ico`, which bypass Aspectran and are handed directly to the container's default servlet.
+*   **`web.defaultServletName`**: Explicitly specifies the name of the container's default servlet. If omitted, Aspectran auto-detects it; setting it to `none` disables default servlet forwarding.
+*   **`web.sse.asyncHeartbeat`**: In Servlet runtimes, this defaults to `true` (dispatching heartbeat writes asynchronously via virtual threads) so that blocking `OutputStream` writes do not stall the shared SSE heartbeat scheduler thread.
 
-Configures the core execution environment of Aspectran.
+### 3.3. Static Resource Handling and Default Servlet Auto-Detection (`DefaultServletHttpRequestHandler`)
 
-| Parameter                      | Description                                                                 | Default |
-|--------------------------------|-----------------------------------------------------------------------------|---------|
-| `rules`                        | The path to the rule file (XML) that defines the transaction flow.          |         |
-| `encoding`                     | The encoding of the rule file.                                              | `utf-8` |
-| `scan`                         | The package to scan for beans with `@Component` annotations.                |         |
-| `autoReload.enabled`           | Whether to reload settings and classes without restarting the application.  | `false` |
-| `autoReload.reloadMode`        | `soft`: reloads settings only, `hard`: reloads settings and classes.        | `soft`  |
-| `autoReload.scanIntervalSeconds` | The scan interval in seconds for detecting changes.                         | `10`    |
+When `WebActivityServlet` is mapped to `/`, requests for static resources also enter Aspectran. In either of the following cases, Aspectran safely delegates the request to the container's default servlet via `DefaultServletHttpRequestHandler`:
 
-#### `scheduler` Parameters
+1.  The request URI is excluded by `web.acceptable` (such as `-: /assets/**`).
+2.  No matching Translet rule is found (`TransletNotFoundException`).
 
-Configures the behavior of the built-in scheduler.
+At startup, `DefaultServletHttpRequestHandler` automatically checks for the following container-specific default servlet names in order unless `defaultServletName` is explicitly configured:
 
-| Parameter              | Description                                                              | Default |
-|------------------------|--------------------------------------------------------------------------|---------|
-| `enabled`              | Whether to enable the scheduler service.                                 | `false` |
-| `startDelaySeconds`    | The time to wait after the service starts before the scheduler begins tasks. | `5`     |
-| `waitOnShutdown`       | Whether to wait for all running jobs to complete on shutdown.            | `false` |
+*   `default`: Apache Tomcat, Jetty, Undertow, JBoss/WildFly, GlassFish
+*   `resin-file`: Resin
+*   `FileServlet`: Oracle WebLogic
+*   `SimpleFileServlet`: IBM WebSphere
+*   `_ah_default`: Google App Engine
+*   `WorkerServlet`: JEUS
+*   `Piranha Default Servlet`: Piranha
 
-#### `web` Parameters
+If you want Aspectran to serve all static resources directly through Translets or immediately return 404 without falling back to the container's default servlet, set `web.defaultServletName: none`.
 
-Configures behavior related to the web environment.
+## 4. Built-in Security Servlet and Servlet Filters
 
-| Parameter            | Description                                                                                             | Default        |
-|----------------------|---------------------------------------------------------------------------------------------------------|----------------|
-| `uriDecoding`        | The encoding for the request URI.                                                                       | `utf-8`        |
-| `acceptable`         | Specifies the request URI patterns to be handled by `WebActivityServlet`. `+` includes, `-` excludes. |                |
-| `defaultServletName` | The name of the default servlet to which unhandled requests are passed (e.g., `default`).             | (auto-detected)|
+The `aspectran-web-servlet` module provides specialized servlets and filters tailored for servlet container deployments.
 
-`web.acceptable` is the most important and efficient way to determine which requests `WebActivityServlet` handles and which it ignores. For example, the snippet above processes all requests (`/**`) but excludes paths starting with `/assets/` and `/favicon.ico`, passing them to the default servlet (which usually handles static resources).
+### 4.1. IP-Restricted Servlet (`SpecificIPAllowedWebActivityServlet`)
 
-## 4. Legacy Configuration: Using `WebActivityFilter`
+Extends `WebActivityServlet` to allow access only from clients within configured IP addresses or ranges—ideal for isolating administrative consoles or internal API servlets.
 
-In the past, `WebActivityFilter` was used to exclude certain requests before they reached `WebActivityServlet`. While using the `web.acceptable` setting is now simpler and recommended, you can still learn this method for compatibility with existing projects.
+*   `allowedAddresses`: Comma-separated list of allowed IPs. Supports individual IP addresses, octet-level wildcards (`192.168.1.*`), and CIDR ranges (`192.168.0.0/24`).
+*   `trustedProxies`: When `web.proxyAddressForwarding: true` is enabled, specifies trusted reverse proxy IPs. The `X-Forwarded-For` header is honored only when the actual socket connection originates from a trusted proxy; direct connections from untrusted addresses ignore the header to prevent IP spoofing.
+
+```xml
+<servlet>
+    <servlet-name>admin-activity-servlet</servlet-name>
+    <servlet-class>com.aspectran.web.servlet.SpecificIPAllowedWebActivityServlet</servlet-class>
+    <init-param>
+        <param-name>aspectran:config</param-name>
+        <param-value>classpath:config/admin-config.apon</param-value>
+    </init-param>
+    <init-param>
+        <param-name>allowedAddresses</param-name>
+        <param-value>127.0.0.1, ::1, 10.0.0.0/8, 192.168.1.*</param-value>
+    </init-param>
+    <init-param>
+        <param-name>trustedProxies</param-name>
+        <param-value>10.0.0.1, 172.16.0.0/12</param-value>
+    </init-param>
+    <load-on-startup>2</load-on-startup>
+    <async-supported>true</async-supported>
+</servlet>
+<servlet-mapping>
+    <servlet-name>admin-activity-servlet</servlet-name>
+    <url-pattern>/admin/*</url-pattern>
+</servlet-mapping>
+```
+
+### 4.2. URL Session Tracking Removal Filter (`URLSessionTrackingFilter`)
+
+When a servlet container falls back to URL-based session tracking (appending `;jsessionid=...` to request URIs for clients without cookies), it can expose session IDs in server logs, browser histories, or `Referer` headers, dilute SEO indexing with duplicate URLs, and interfere with proxy caching.
+
+`URLSessionTrackingFilter` dynamically reads the session cookie name (default `JSESSIONID`) from `ServletContext.getSessionCookieConfig().getName()` and strips `;jsessionid=...` from incoming request URIs.
+
+```xml
+<filter>
+    <filter-name>url-session-tracking-filter</filter-name>
+    <filter-class>com.aspectran.web.servlet.filter.URLSessionTrackingFilter</filter-class>
+    <async-supported>true</async-supported>
+</filter>
+<filter-mapping>
+    <filter-name>url-session-tracking-filter</filter-name>
+    <url-pattern>/*</url-pattern>
+</filter-mapping>
+```
+
+### 4.3. Legacy Bypass Filter (`WebActivityFilter`)
+
+For backward compatibility with older projects, `WebActivityFilter` remains supported to bypass matching request paths before they reach `WebActivityServlet` and forward them via `DefaultServletHttpRequestHandler`. The `bypasses` init-param accepts wildcard patterns delimited by commas, semicolons, whitespace, or line breaks. (For new setups, configuring `web.acceptable` is simpler and recommended.)
 
 ```xml
 <filter>
@@ -170,12 +255,35 @@ In the past, `WebActivityFilter` was used to exclude certain requests before the
             /images/**
         </param-value>
     </init-param>
+    <async-supported>true</async-supported>
 </filter>
 <filter-mapping>
     <filter-name>web-activity-filter</filter-name>
-    <url-pattern>/</url-pattern>
     <servlet-name>web-activity-servlet</servlet-name>
 </filter-mapping>
 ```
 
-This filter passes requests for the paths specified in the `bypasses` parameter to the next filter in the chain without forwarding them to `WebActivityServlet`.
+## 5. Additional Servlet Features (Multipart Upload & WebSocket)
+
+### 5.1. Multipart File Uploads (`ServletMultipartFormDataParserFactoryBean`)
+
+`WebActivityServlet` is already annotated with `@MultipartConfig`, so you can register a `ServletMultipartFormDataParserFactoryBean` bean directly (optionally overriding container-level limits via `<multipart-config>` in `web.xml`) to handle file uploads securely:
+
+```xml
+<bean id="multipartFormDataParser"
+      class="com.aspectran.web.servlet.support.multipart.ServletMultipartFormDataParserFactoryBean">
+    <properties>
+        <item name="maxRequestSize" value="20M"/>
+        <item name="maxFileSize" value="10M"/>
+        <item name="maxInMemorySize" value="512K"/>
+        <item name="allowedFileExtensions" value="jpg,jpeg,png,gif,pdf,zip"/>
+        <item name="deniedFileExtensions" value="jsp,sh,bat,exe"/>
+    </properties>
+</bean>
+```
+
+For full usage details, see the [Practical Guide to Aspectran File Uploads](/en/docs/guides/practical-guide-to-file-upload/).
+
+### 5.2. Automatic Jakarta WebSocket (JSR-356) Registration (`ServerEndpointExporter`)
+
+When the servlet container provides a Jakarta WebSocket `ServerContainer`, `DefaultServletWebServiceBuilder` automatically invokes `ServerEndpointExporter` at `WebService` startup. Any beans annotated with `@ServerEndpoint` or implementing `ServerEndpointConfig` registered in Aspectran are automatically exported to the container's `ServerContainer`, and specifying `configurator = AspectranConfigurator.class` enables Aspectran dependency injection inside your endpoints.

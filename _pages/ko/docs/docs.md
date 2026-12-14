@@ -15,7 +15,6 @@ permalink: /ko/docs/
 *   [Aspectran 기본 구성 가이드](/ko/docs/guides/aspectran-configuration/)
 *   [Aspectran XML 구성 가이드](/ko/docs/guides/aspectran-xml-configuration/)
 *   [Aspectran 규칙 파일 명명 규칙](/ko/docs/guides/aspectran-rule-file-naming/)
-*   [서블릿 기반 웹 애플리케이션 구성](/ko/docs/guides/aspectran-servlet-configuration/)
 *   [Aspectran Beans: 공식 가이드](/ko/docs/guides/aspectran-beans/)
 *   [Aspectran AOP: 기능과 아키텍처](/ko/docs/guides/aspectran-aop/)
 *   [Aspectran의 대표 얼굴: Translet 이해하기](/ko/docs/guides/aspectran-translet/)
@@ -46,6 +45,7 @@ permalink: /ko/docs/
 *   [쉘 그리팅(Greetings) 설정 및 스타일링 가이드](/ko/docs/guides/practical-guide-to-shell-greetings/)
 *   [Aspectran의 표준 REST 응답 처리 가이드](/ko/docs/guides/practical-guide-to-rest-response/)
 *   [Aspectran JSP 태그 라이브러리 가이드](/ko/docs/guides/aspectran-jsp-tag-library/)
+*   [서블릿 기반 웹 애플리케이션 구성](/ko/docs/guides/aspectran-servlet-configuration/)
 *   [Aspectran에서의 MyBatis 트랜잭션 관리 가이드](/ko/docs/guides/aspectran-mybatis-transaction-management/)
 *   [Aspectran에서의 JPA 트랜잭션 관리 가이드](/ko/docs/guides/aspectran-jpa-transaction-management/)
 

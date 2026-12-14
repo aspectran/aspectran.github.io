@@ -15,7 +15,6 @@ permalink: /en/docs/
 *   [Aspectran Basic Configuration Guide](/en/docs/guides/aspectran-configuration/)
 *   [Aspectran XML Configuration Guide](/en/docs/guides/aspectran-xml-configuration/)
 *   [Aspectran Rule File Naming Convention](/en/docs/guides/aspectran-rule-file-naming/)
-*   [Servlet-based Web Application Configuration](/en/docs/guides/aspectran-servlet-configuration/)
 *   [Aspectran Beans: The Official Guide](/en/docs/guides/aspectran-beans/)
 *   [Aspectran AOP: Features & Architecture](/en/docs/guides/aspectran-aop/)
 *   [Understanding Translet: The Face of Aspectran](/en/docs/guides/aspectran-translet/)
@@ -46,6 +45,7 @@ permalink: /en/docs/
 *   [Guide to Setting and Styling Shell Greetings](/en/docs/guides/practical-guide-to-shell-greetings/)
 *   [Standard REST Response Handling Guide](/en/docs/guides/practical-guide-to-rest-response/)
 *   [Aspectran JSP Tag Library Guide](/en/docs/guides/aspectran-jsp-tag-library/)
+*   [Servlet-based Web Application Configuration](/en/docs/guides/aspectran-servlet-configuration/)
 *   [MyBatis Transaction Management in Aspectran](/en/docs/guides/aspectran-mybatis-transaction-management/)
 *   [JPA Transaction Management in Aspectran](/en/docs/guides/aspectran-jpa-transaction-management/)
 
