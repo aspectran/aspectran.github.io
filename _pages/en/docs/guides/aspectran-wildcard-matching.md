@@ -26,7 +26,7 @@ Aspectran supports four types of wildcard tokens.
 
 ### Token Usage Examples
 
-- `*`: `abc*` matches `abc`, `abcd`, `abcdef` but not `abc/def`.
+- `*`: When `/` is set as the separator, `abc*` matches `abc`, `abcd`, and `abcdef`, but not `abc/def`. (Without a separator, it also matches `abc/def`.)
 - `**`: `/static/**` matches `/static/a.jpg`, `/static/js/main.js`, `/static/css/theme/dark.css`.
 - `?`: `abc?` matches both `abc` and `abcd`.
 - `+`: `abc+` matches `abcd` but not `abc`.
@@ -67,9 +67,8 @@ Despite its flexibility, the engine strictly respects segment boundaries defined
 When multiple patterns match a single input, Aspectran calculates a **Weight** for each and selects the one with the highest value. This allows the system to find the most appropriate handler without requiring explicit priority settings.
 
 ### Weighting Principles
-1. **Literal Preference**: Patterns with more literal characters have higher weights.
-2. **Specificity Preference**: `+` or `?` is more specific than `*`, and `*` is more specific than `**`.
-3. **Length Preference**: For otherwise identical conditions, longer patterns have higher weights.
+1. **Specific Paths and Longer Patterns First**: Patterns with deeper path segments (more separators) and longer literal sequences receive higher weights (e.g., `/dashboard/12/34` > `/user/profile` > `/user/*` > `/**`).
+2. **Stricter Wildcards First**: At the same position and length, single-character wildcards with stricter matching constraints (`+`, `?`) receive higher weights than multi-character wildcards (`*`, `**`) (e.g., `/user/+` > `/user/?` > `/user/*`).
 
 ## Utility Classes (`com.aspectran.utils.wildcard`)
 
@@ -99,11 +98,11 @@ import com.aspectran.utils.wildcard.WildcardMatcher;
 
 WildcardPattern pattern = WildcardPattern.compile("/app/**/view.jsp", '/');
 
-boolean isMatched = WildcardMatcher.match(pattern, "/app/user/profile/view.jsp"); // true
+boolean isMatched = WildcardMatcher.matches(pattern, "/app/user/profile/view.jsp"); // true
 ```
 
 ### 3. WildcardMasker
-Extracts only the parts of an input string covered by wildcards (masking) or retains only the literal parts.
+Extracts only the portions of an input string matched by wildcard tokens (`*`, `**`, `?`, `+`), omitting literal characters. (If a separator exists between distinct wildcard tokens in the pattern, it is preserved in the extracted result.)
 
 ```java
 import com.aspectran.utils.wildcard.WildcardMasker;
@@ -141,20 +140,25 @@ filter.matches("/home"); // false (does not match include pattern)
 You can use `+:` (include) and `-:` (exclude) symbols to precisely define the scope of an Aspect.
 
 ```xml
-<aspect id="authCheckAspect" bean="authCheckAspect">
+<aspect id="authCheckAspect">
     <joinpoint>
         pointcut: {
             +: /**
             -: /auth-expired
         }
     </joinpoint>
+    <advice bean="authCheckAdvice">
+        <before>
+            <invoke method="checkAuth"/>
+        </before>
+    </advice>
 </aspect>
 ```
-This configuration applies the aspect to all requests (`/**`) but excludes the authentication expiry page (`/auth-expired`).
+This configuration applies the aspect to all requests (`/**`) but excludes the authentication expiry page (`/auth-expired`). Note that `/**` also matches `/` itself, keeping the configuration concise.
 
 ### 2. Package Scanning
 Set the separator to `.` to find classes within specific packages.
-- Pattern: `com.aspectran.core.**.Service*`
+- Pattern: `com.aspectran.core.**.*Service*`
 - Matches: `com.aspectran.core.service.MemberService`, `com.aspectran.core.component.ServiceBase`
 
 ### 3. File System Traversal

@@ -26,7 +26,7 @@ Aspectran은 총 4가지의 와일드카드 토큰을 지원합니다.
 
 ### 토큰 활용 예시
 
-- `*`: `abc*`는 `abc`, `abcd`, `abcdef`와 매칭되지만 `abc/def`와는 매칭되지 않습니다.
+- `*`: 구분자(`/`)가 설정된 경우 `abc*`는 `abc`, `abcd`, `abcdef`와 매칭되지만 `abc/def`와는 매칭되지 않습니다. (구분자를 지정하지 않으면 `abc/def`와도 매칭됩니다.)
 - `**`: `/static/**`는 `/static/a.jpg`, `/static/js/main.js`, `/static/css/theme/dark.css` 모두와 매칭됩니다.
 - `?`: `abc?`는 `abc`와 `abcd` 모두와 매칭됩니다.
 - `+`: `abc+`는 `abcd`와는 매칭되지만 `abc`와는 매칭되지 않습니다.
@@ -67,9 +67,8 @@ Aspectran의 와일드카드 엔진은 구조적 직관성과 설정의 편의�
 여러 패턴이 하나의 입력과 매칭될 경우, Aspectran은 각 패턴의 **가중치(Weight)**를 계산하여 가장 높은 값을 가진 패턴을 선택합니다. 이는 사용자가 별도의 우선순위를 지정하지 않아도 시스템이 가장 적절한 핸들러를 찾을 수 있게 해줍니다.
 
 ### 가중치 계산 원칙
-1. **리터럴 우선**: 와일드카드보다 실제 문자가 많이 포함된 패턴이 가중치가 높습니다.
-2. **구체성 우선**: `*` 보다는 `+`나 `?`가, `**` 보다는 `*`가 더 구체적인 것으로 간주되어 가중치가 높습니다.
-3. **길이 우선**: 동일한 조건이라면 패턴의 전체 길이가 긴 것이 더 높은 가중치를 가집니다.
+1. **구체적인 경로와 긴 패턴 우선**: 경로 깊이(구분자 수)가 깊고 구체적인 문자열이 길게 이어진 패턴일수록 더 높은 가중치를 가집니다. (예: `/dashboard/12/34` > `/user/profile` > `/user/*` > `/**`)
+2. **제약이 엄격한 와일드카드 우선**: 동일한 위치와 길이에서는 매칭 조건이 엄격한 단일 문자 와일드카드(`+`, `?`)가 다중 문자 와일드카드(`*`, `**`)보다 더 높은 가중치를 가집니다. (예: `/user/+` > `/user/?` > `/user/*`)
 
 ## 유틸리티 클래스 사용법 (`com.aspectran.utils.wildcard`)
 
@@ -99,11 +98,11 @@ import com.aspectran.utils.wildcard.WildcardMatcher;
 
 WildcardPattern pattern = WildcardPattern.compile("/app/**/view.jsp", '/');
 
-boolean isMatched = WildcardMatcher.match(pattern, "/app/user/profile/view.jsp"); // true
+boolean isMatched = WildcardMatcher.matches(pattern, "/app/user/profile/view.jsp"); // true
 ```
 
 ### 3. WildcardMasker
-매칭된 문자열에서 와일드카드 부분(와일드카드가 "덮어씌운" 부분)만 추출하거나, 리터럴 부분만 남기는 마스킹 기능을 수행합니다.
+매칭된 문자열에서 리터럴 문자는 제외하고, 와일드카드 토큰(`*`, `**`, `?`, `+`)이 매칭한 부분만 추출하는 마스킹 기능을 수행합니다. (서로 다른 와일드카드 토큰 사이에 구분자가 있으면 결과 문자열에도 구분자가 유지됩니다.)
 
 ```java
 import com.aspectran.utils.wildcard.WildcardMasker;
@@ -141,20 +140,25 @@ filter.matches("/home"); // false (포함 패턴에 해당하지 않음)
 특정 범위의 트랜슬릿에 공통 로직(예: 권한 체크)을 적용할 때 `+:`(포함)와 `-:`(제외) 기호를 사용하여 정교한 범위를 지정할 수 있습니다.
 
 ```xml
-<aspect id="authCheckAspect" bean="authCheckAspect">
+<aspect id="authCheckAspect">
     <joinpoint>
         pointcut: {
             +: /**
             -: /auth-expired
         }
     </joinpoint>
+    <advice bean="authCheckAdvice">
+        <before>
+            <invoke method="checkAuth"/>
+        </before>
+    </advice>
 </aspect>
 ```
 위 설정은 모든 요청(`/**`)에 대해 어스펙트를 적용하되, 인증 만료 안내 페이지(`/auth-expired`)는 보안 검사에서 제외하도록 지정합니다. 이때 `/**` 패턴은 `/` 경로 자체도 포함하므로 매우 간결한 설정이 가능합니다.
 
 ### 2. 패키지 스캐닝
 구분자를 `.`으로 설정하여 특정 패키지 하위의 클래스들을 찾는 데 사용합니다.
-- 패턴: `com.aspectran.core.**.Service*`
+- 패턴: `com.aspectran.core.**.*Service*`
 - 매칭: `com.aspectran.core.service.MemberService`, `com.aspectran.core.component.ServiceBase`
 
 ### 3. 파일 시스템 탐색
