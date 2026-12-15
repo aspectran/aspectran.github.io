@@ -242,25 +242,44 @@ Advice는 대상 Joinpoint 시점에 실행할 구체적인 로직을 정의합�
 > 💡 **4대 표준 Advice 기반의 명확한 생명주기 제어**\
 > Aspectran은 선언적이고 명확한 4단계 생명주기(Before / After / Thrown / Finally)를 제공함으로써, 복잡한 프록시 체이닝 오버헤드 없이도 트랜잭션 경계, 성능 프로파일링, 보안 검증, 리소스 정리를 완벽하고 명료하게 해결합니다.
 
-`<advice>` 내부에서는 Bean 메서드 호출(`<invoke>`), Action 실행(`<action>`), 그리고 **선언적 응답 헤더 주입(`<headers>`)**을 자유롭게 구성할 수 있습니다:
+`<advice>`의 각 단계(`<before>`, `<after>`, `<finally>`) 내부에는 Bean 메서드 호출(`<invoke>`), Action 실행(`<action>`), **선언적 응답 헤더 주입(`<headers>`)**, 또는 메시지 출력(`<echo>`) 중 **하나의 실행 요소**를 지정할 수 있습니다. (여러 작업을 동시에 적용해야 할 경우 각각의 `<aspect>`로 분리하여 구성합니다.)
 
 ```xml
-<advice bean="securityAdvice">
-    <before>
-        <!-- 응답 헤더 선언적 주입 -->
-        <headers>
-            <item name="X-Frame-Options">SAMEORIGIN</item>
-            <item name="X-Content-Type-Options">nosniff</item>
-            <item name="X-XSS-Protection">1; mode=block</item>
-        </headers>
-        <!-- Advice Bean 메서드 실행 -->
-        <invoke method="checkAuthentication"/>
-    </before>
-</advice>
+<!-- 보안 응답 헤더를 선언적으로 주입하는 Aspect -->
+<aspect id="securityHeadersAspect" order="1">
+    <joinpoint>
+        pointcut: {
+            +: /**
+        }
+    </joinpoint>
+    <advice>
+        <before>
+            <headers>
+                <item name="X-Frame-Options">SAMEORIGIN</item>
+                <item name="X-Content-Type-Options">nosniff</item>
+                <item name="X-XSS-Protection">1; mode=block</item>
+            </headers>
+        </before>
+    </advice>
+</aspect>
+
+<!-- 인증 검증 Advice Bean 메서드를 실행하는 Aspect -->
+<aspect id="securityAuthAspect" order="2">
+    <joinpoint>
+        pointcut: {
+            +: /**
+        }
+    </joinpoint>
+    <advice bean="securityAdvice">
+        <before>
+            <invoke method="checkAuthentication"/>
+        </before>
+    </advice>
+</aspect>
 ```
 
 #### `<thrown>`의 정밀한 예외 매칭
-`<advice>`의 `<thrown>` 및 `<exception>`의 `<thrown>`은 `type` 속성에 특정 예외 클래스를 지정할 수 있습니다 (`type="com.mycompany.MyException"`). Aspectran의 내부 매칭 엔진은 지정된 예외 클래스뿐만 아니라 **상속 계층(`isAssignableFrom`) 및 원인 예외(`getCause()`)**까지 깊이 탐색하여 해당 예외를 정확하게 포착합니다.
+`<advice>`의 `<finally>` 내부에 선언하는 `<thrown>` 및 `<exception>`의 `<thrown>`은 `type` 속성에 특정 예외 클래스를 지정할 수 있습니다 (`type="com.mycompany.MyException"`, 쉼표로 여러 클래스 지정 가능). Aspectran의 내부 매칭 엔진은 지정된 예외 클래스뿐만 아니라 **클래스 상속 계층(`getSuperclass()`) 및 원인 예외 체인(`getCause()`)**까지 깊이 탐색하여 해당 예외를 정확하게 포착합니다.
 
 ### 2.5. 글로벌 예외 처리 (`<exception>`)
 
@@ -295,7 +314,7 @@ Aspectran에서는 예외 발생 시 동작을 정의할 때 `<advice>` 내부�
 | :--- | :--- | :--- |
 | **주요 목적** | 예외 발생 시 로깅, 트랜잭션 롤백, 관리자 알림 등 부가 로직 실행 | 발생한 예외를 가로채 전용 에러 화면 디스패치 또는 JSON 에러 응답 반환 |
 | **예외 전파** | Advice 로직을 실행한 후 **예외를 삼키지 않고 상위로 계속 전파(Rethrow)** | 예외를 완전히 처리(Catch)하여 **클라이언트에게 정상적인 에러 응답 전송** |
-| **사용 가능한 액션** | Bean 메서드 호출(`<invoke>`), Action 실행(`<action>`), 헤더 주입(`<headers>`) | 화면 디스패치(`<dispatch>`), 데이터 변환(`<transform>`), Action 실행(`<action>`) |
+| **사용 가능한 액션** | Bean 메서드 호출(`<invoke>`), Action 실행(`<action>`), 헤더 주입(`<headers>`), `<echo>`, 응답 규칙(`<transform>`, `<dispatch>`, `<redirect>`) | 화면 디스패치(`<dispatch>`), 데이터 변환(`<transform>`), 리다이렉트(`<redirect>`), 선택적 1개 액션(`<action>`, `<invoke>`, `<headers>`, `<echo>`) |
 | **어노테이션 대응** | `@ExceptionThrown` 어노테이션이 선언된 Advice 메서드 | Translet/Aspect 예외 처리 규칙 매핑 |
 
 #### b. 다중 예외 처리 규칙의 우선순위 평가 원칙
@@ -325,7 +344,7 @@ Aspectran은 XML 설정 없이 순수 Java 클래스와 어노테이션만으로
 | **`@After`** | 대상 정상 실행 후 호출될 Advice 메서드 지정 | - |
 | **`@Finally`** | 항상 마지막에 실행될 Advice 메서드 지정 | - |
 | **`@ExceptionThrown`** | 예외 발생 시 실행될 Advice 메서드 지정 | `value` (대상 예외 클래스 타입) |
-| **`@Settings`** | Activity 컨텍스트에 주입할 설정을 지정 | `name`, `value` |
+| **`@Settings`** | 매칭된 Activity 컨텍스트에 APON 형식으로 환경 설정을 주입 | `value` (APON 형식의 설정 문자열 배열) |
 | **`@Advisable`** | Bean 프록시 AOP의 적용 대상 메서드임을 명시 | - |
 
 ### 3.2. 어노테이션 기반 Aspect 구현 예제
@@ -333,7 +352,6 @@ Aspectran은 XML 설정 없이 순수 Java 클래스와 어노테이션만으로
 ```java
 package com.aspectran.demo.aspect;
 
-import com.aspectran.core.activity.Activity;
 import com.aspectran.core.activity.Translet;
 import com.aspectran.core.component.bean.annotation.After;
 import com.aspectran.core.component.bean.annotation.Aspect;
@@ -376,6 +394,45 @@ public class LoggingAspect {
     @Finally
     public void onFinally(Translet translet) {
         // 리소스 정리 로직 수행
+    }
+}
+```
+
+### 3.3. `@Settings` 어노테이션을 통한 설정 주입
+
+XML 설정의 `<settings>` 요소와 마찬가지로, 어노테이션 기반 Aspect에서도 클래스 레벨에 `@Settings`를 선언하여 매칭된 `Activity`(`Translet`) 컨텍스트에 환경 설정을 주입할 수 있습니다.
+
+* **APON 형식의 문자열 배열**: `@Settings`의 `value` 속성은 `String[]` 타입이며, 파싱 시 배열의 각 문자열이 줄바꿈으로 연결된 뒤 **APON(Aspectran Parameters Object Notation)** 형식으로 해석됩니다. 따라서 여러 설정 항목을 작성할 때는 각 항목을 배열 요소로 분리하여 개행이 유지되도록 작성해야 합니다.
+* **우선순위 및 동적 평가**: Translet 자체에 직접 설정된 값이 없을 때 `@Joinpoint`가 일치하는 Aspect의 `@Settings` 값이 조회되며, 문자열 값에 토큰 표현식이 포함된 경우 `translet.getSetting(...)` 호출 시점의 `Activity` 컨텍스트를 기준으로 동적 평가됩니다. Bean 프록시 AOP(`JoinpointTargetType.METHOD`)에서도 프록시 메서드 실행 동안 활성 `Activity`에 동일한 방식으로 설정 규칙이 적용됩니다.
+
+```java
+package com.aspectran.demo.aspect;
+
+import com.aspectran.core.activity.Translet;
+import com.aspectran.core.component.bean.annotation.Aspect;
+import com.aspectran.core.component.bean.annotation.Before;
+import com.aspectran.core.component.bean.annotation.Component;
+import com.aspectran.core.component.bean.annotation.Joinpoint;
+import com.aspectran.core.component.bean.annotation.Settings;
+
+@Component
+@Aspect(id = "webSettingsAspect", order = 0)
+@Joinpoint(
+    pointcut = {
+        "+: /web/**"
+    }
+)
+@Settings({
+    "characterEncoding: utf-8",
+    "viewDispatcher: thymeleafViewDispatcher",
+    "customMode: production"
+})
+public class WebSettingsAspect {
+
+    @Before
+    public void inspectSettings(Translet translet) {
+        String mode = translet.getSetting("customMode");
+        // 주입된 설정 값 활용
     }
 }
 ```
@@ -588,18 +645,15 @@ public class ProfilingAspect {
             }
         </joinpoint>
         <exception>
-            <!-- 비즈니스 유효성 검증 실패 시 400 Bad Request JSON 반환 -->
+            <!-- 비즈니스 유효성 검증 실패 시 400 상태 코드 설정 후 Action 결과를 JSON으로 직렬화 -->
             <thrown type="com.mycompany.common.exception.ValidationException">
-                <transform type="json" contentType="application/json; charset=UTF-8">
-                    <template>
-                        {"code": "INVALID_INPUT", "message": "@{exception.message}"}
-                    </template>
-                </transform>
+                <action id="error" bean="apiExceptionHandler" method="handleValidationError"/>
+                <transform format="json" contentType="application/json" encoding="UTF-8"/>
             </thrown>
-            <!-- 서버 내부 오류 시 500 JSON 반환 -->
+            <!-- 서버 내부 오류 시 알림 및 500 상태 코드 설정 후 JSON 텍스트 응답 반환 -->
             <thrown type="java.lang.Throwable">
                 <action bean="errorAlertService" method="sendAlert"/>
-                <transform type="json" contentType="application/json; charset=UTF-8">
+                <transform format="text" contentType="application/json" encoding="UTF-8">
                     <template>
                         {"code": "SERVER_ERROR", "message": "An unexpected error occurred."}
                     </template>

@@ -112,12 +112,14 @@ The `<joinpoint>` element precisely specifies where and when advice should be tr
 #### a. Pointcut Expression Structure
 Pointcuts are defined in APON format and follow this pattern:
 
-<div style="display: inline-flex; align-items: center; gap: 6px; font-family: monospace; font-size: 0.95em; margin-bottom: 1rem;">
-  <span style="background: rgba(59, 130, 246, 0.12); border: 1px solid rgba(59, 130, 246, 0.35); padding: 3px 8px; border-radius: 4px;">transletPattern</span>
-  <span style="color: #f87171; font-weight: bold; font-size: 1.15em;">@</span>
-  <span style="background: rgba(245, 158, 11, 0.12); border: 1px solid rgba(245, 158, 11, 0.35); padding: 3px 8px; border-radius: 4px;">beanOrClassPattern</span>
-  <span style="color: #f87171; font-weight: bold; font-size: 1.15em;">^</span>
-  <span style="background: rgba(16, 185, 129, 0.12); border: 1px solid rgba(16, 185, 129, 0.35); padding: 3px 8px; border-radius: 4px;">methodNamePattern</span>
+<div style="overflow-x: auto; overflow-y: hidden; scrollbar-width: none;">
+  <div style="display: inline-flex; align-items: center; gap: 6px; font-family: monospace; font-size: 0.95em; margin-bottom: 1rem;">
+    <span style="background: rgba(59, 130, 246, 0.12); border: 1px solid rgba(59, 130, 246, 0.35); padding: 3px 8px; border-radius: 4px;">transletPattern</span>
+    <span style="color: #f87171; font-weight: bold; font-size: 1.15em;">@</span>
+    <span style="background: rgba(245, 158, 11, 0.12); border: 1px solid rgba(245, 158, 11, 0.35); padding: 3px 8px; border-radius: 4px;">beanOrClassPattern</span>
+    <span style="color: #f87171; font-weight: bold; font-size: 1.15em;">^</span>
+    <span style="background: rgba(16, 185, 129, 0.12); border: 1px solid rgba(16, 185, 129, 0.35); padding: 3px 8px; border-radius: 4px;">methodNamePattern</span>
+  </div>
 </div>
 
 A pointcut expression consists of three distinct segments delimited by `@` and `^`, allowing precise targeting combinations. Each segment is optional and can be omitted as needed.
@@ -240,25 +242,44 @@ Advice defines the concrete logic executed at a join point. Aspectran supports *
 > 💡 **Clear Lifecycle Control with 4 Standard Advice Stages**\
 > Aspectran provides 4 declarative and well-defined lifecycle stages (Before, After, Thrown, Finally). This design cleanly separates transactional boundaries, performance telemetry, security checks, and resource cleanup without proxy chaining overhead or deep call stacks.
 
-Inside `<advice>`, you can configure bean method invocations (`<invoke>`), action routines (`<action>`), and **declarative response header injection (`<headers>`)**:
+Each stage inside `<advice>` (`<before>`, `<after>`, `<finally>`) accepts **a single execution element** among bean method invocation (`<invoke>`), action execution (`<action>`), **declarative response header injection (`<headers>`)**, or text output (`<echo>`). (If multiple actions are needed, configure them as separate `<aspect>` definitions.)
 
 ```xml
-<advice bean="securityAdvice">
-    <before>
-        <!-- Declarative response header injection -->
-        <headers>
-            <item name="X-Frame-Options">SAMEORIGIN</item>
-            <item name="X-Content-Type-Options">nosniff</item>
-            <item name="X-XSS-Protection">1; mode=block</item>
-        </headers>
-        <!-- Advice bean method execution -->
-        <invoke method="checkAuthentication"/>
-    </before>
-</advice>
+<!-- Aspect that declaratively injects security response headers -->
+<aspect id="securityHeadersAspect" order="1">
+    <joinpoint>
+        pointcut: {
+            +: /**
+        }
+    </joinpoint>
+    <advice>
+        <before>
+            <headers>
+                <item name="X-Frame-Options">SAMEORIGIN</item>
+                <item name="X-Content-Type-Options">nosniff</item>
+                <item name="X-XSS-Protection">1; mode=block</item>
+            </headers>
+        </before>
+    </advice>
+</aspect>
+
+<!-- Aspect that executes an authentication check advice bean method -->
+<aspect id="securityAuthAspect" order="2">
+    <joinpoint>
+        pointcut: {
+            +: /**
+        }
+    </joinpoint>
+    <advice bean="securityAdvice">
+        <before>
+            <invoke method="checkAuthentication"/>
+        </before>
+    </advice>
+</aspect>
 ```
 
 #### Precise Exception Matching in `<thrown>`
-Both `<advice><thrown>` and `<exception><thrown>` support specifying a target exception class via the `type` attribute (e.g., `type="com.mycompany.MyException"`). Aspectran's internal matching engine evaluates both the **type hierarchy (`isAssignableFrom`) and root causes (`getCause()`)** to accurately match the raised exception.
+Both `<thrown>` inside `<advice><finally>` and `<exception><thrown>` support specifying a target exception class via the `type` attribute (e.g., `type="com.mycompany.MyException"`, or multiple comma-separated classes). Aspectran's internal matching engine evaluates both the **class inheritance hierarchy (`getSuperclass()`) and cause exception chain (`getCause()`)** to accurately match the raised exception.
 
 ### 2.5. Global Exception Handling (`<exception>`)
 
@@ -293,7 +314,7 @@ When defining behavior for raised exceptions, Aspectran provides two distinct me
 | :--- | :--- | :--- |
 | **Primary Purpose** | Executes supplementary logic upon exceptions (e.g., error logging, transaction rollback, alerting) | Catches raised exceptions and maps them to dedicated error view pages or JSON error responses |
 | **Exception Propagation** | Executes advice logic and **continues to propagate (rethrow) the exception upward** | Completely catches and handles the exception, **returning a normal error response to the client** |
-| **Available Actions** | Bean method invocations (`<invoke>`), Action executions (`<action>`), Header injection (`<headers>`) | View dispatching (`<dispatch>`), Data transformations (`<transform>`), Action executions (`<action>`) |
+| **Available Actions** | Bean method invocations (`<invoke>`), Action executions (`<action>`), Header injection (`<headers>`), `<echo>`, Response rules (`<transform>`, `<dispatch>`, `<redirect>`) | View dispatching (`<dispatch>`), Data transformations (`<transform>`), Redirects (`<redirect>`), Optional single action (`<action>`, `<invoke>`, `<headers>`, `<echo>`) |
 | **Annotation Equivalent** | Advice methods annotated with `@ExceptionThrown` | Translet/Aspect exception handling rule mappings |
 
 #### b. Precedence Rules for Multiple Exception Rules
@@ -323,7 +344,7 @@ Aspectran allows full AOP configuration using pure Java classes and annotations 
 | **`@After`** | Designates an After advice method. | - |
 | **`@Finally`** | Designates a Finally advice method. | - |
 | **`@ExceptionThrown`** | Designates an Exception advice method. | `value` (Target exception class) |
-| **`@Settings`** | Injects settings into the Activity context. | `name`, `value` |
+| **`@Settings`** | Injects settings in APON format into the matched Activity context. | `value` (Array of APON-formatted setting strings) |
 | **`@Advisable`** | Marks a bean method as a target for Bean Proxy AOP. | - |
 
 ### 3.2. Annotation-Based Aspect Implementation Example
@@ -331,7 +352,6 @@ Aspectran allows full AOP configuration using pure Java classes and annotations 
 ```java
 package com.aspectran.demo.aspect;
 
-import com.aspectran.core.activity.Activity;
 import com.aspectran.core.activity.Translet;
 import com.aspectran.core.component.bean.annotation.After;
 import com.aspectran.core.component.bean.annotation.Aspect;
@@ -374,6 +394,45 @@ public class LoggingAspect {
     @Finally
     public void onFinally(Translet translet) {
         // Perform resource cleanup
+    }
+}
+```
+
+### 3.3. Injecting Settings with `@Settings`
+
+Just like `<settings>` in XML configuration, you can declare `@Settings` at the class level on an annotated aspect to inject configuration settings into the matched `Activity` (`Translet`) context.
+
+* **APON-Formatted String Array**: The `value` attribute of `@Settings` accepts a `String[]`. During parsing, its elements are joined with line breaks and parsed as **APON (Aspectran Parameters Object Notation)**. Always place each setting entry as a separate array element (or include explicit line breaks) so valid APON line structure is preserved.
+* **Precedence and Dynamic Evaluation**: When a setting is not explicitly defined on the Translet itself, `translet.getSetting(...)` resolves the value from matched aspects' `@Settings` rules. If a string value contains token expressions, it is dynamically evaluated against the active `Activity` context at lookup time. In Bean Proxy AOP (`JoinpointTargetType.METHOD`), these settings are likewise registered on the active `Activity` during proxy method execution.
+
+```java
+package com.aspectran.demo.aspect;
+
+import com.aspectran.core.activity.Translet;
+import com.aspectran.core.component.bean.annotation.Aspect;
+import com.aspectran.core.component.bean.annotation.Before;
+import com.aspectran.core.component.bean.annotation.Component;
+import com.aspectran.core.component.bean.annotation.Joinpoint;
+import com.aspectran.core.component.bean.annotation.Settings;
+
+@Component
+@Aspect(id = "webSettingsAspect", order = 0)
+@Joinpoint(
+    pointcut = {
+        "+: /web/**"
+    }
+)
+@Settings({
+    "characterEncoding: utf-8",
+    "viewDispatcher: thymeleafViewDispatcher",
+    "customMode: production"
+})
+public class WebSettingsAspect {
+
+    @Before
+    public void inspectSettings(Translet translet) {
+        String mode = translet.getSetting("customMode");
+        // Use the injected setting value
     }
 }
 ```
@@ -586,18 +645,15 @@ Configures AOP to return structured RESTful JSON responses upon business excepti
             }
         </joinpoint>
         <exception>
-            <!-- Return 400 Bad Request JSON on business validation errors -->
+            <!-- Set HTTP 400 status and serialize action result as JSON on business validation errors -->
             <thrown type="com.mycompany.common.exception.ValidationException">
-                <transform type="json" contentType="application/json; charset=UTF-8">
-                    <template>
-                        {"code": "INVALID_INPUT", "message": "@{exception.message}"}
-                    </template>
-                </transform>
+                <action id="error" bean="apiExceptionHandler" method="handleValidationError"/>
+                <transform format="json" contentType="application/json" encoding="UTF-8"/>
             </thrown>
-            <!-- Return 500 JSON on unhandled server errors -->
+            <!-- Send alert, set HTTP 500 status, and return JSON text response on unhandled server errors -->
             <thrown type="java.lang.Throwable">
                 <action bean="errorAlertService" method="sendAlert"/>
-                <transform type="json" contentType="application/json; charset=UTF-8">
+                <transform format="text" contentType="application/json" encoding="UTF-8">
                     <template>
                         {"code": "SERVER_ERROR", "message": "An unexpected error occurred."}
                     </template>
