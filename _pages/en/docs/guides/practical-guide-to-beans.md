@@ -48,6 +48,7 @@ You can explicitly declare a bean using `@Bean` on a class.
 package com.example.myapp.service;
 
 import com.aspectran.core.component.bean.annotation.Bean;
+import com.aspectran.core.component.bean.annotation.Component;
 
 @Component
 @Bean(id = "anotherService")
@@ -235,10 +236,11 @@ public class NotificationManager {
     private final Map<String, NotificationService> serviceMap;
 
     @Autowired
-    public NotificationManager(List<NotificationService> services) {
+    public NotificationManager(
+            List<NotificationService> services,
+            Map<String, NotificationService> serviceMap) {
         this.services = services; // [EmailNotificationService, SmsNotificationService]
-        this.serviceMap = services.stream()
-                .collect(Collectors.toMap(s -> s.getClass().getSimpleName(), s -> s));
+        this.serviceMap = serviceMap; // {"email": EmailNotificationService, "sms": SmsNotificationService}
     }
 
     public void sendToAll(String message) {
@@ -325,8 +327,8 @@ public class LifecycleBean {
 Alternatively, you can implement framework interfaces for the same purpose.
 
 ```java
-import com.aspectran.core.component.bean.ability.DisposableBean;
-import com.aspectran.core.component.bean.ability.InitializableBean;
+import com.aspectran.core.component.bean.ablility.DisposableBean;
+import com.aspectran.core.component.bean.ablility.InitializableBean;
 import com.aspectran.core.component.bean.annotation.Component;
 
 @Component
@@ -353,7 +355,8 @@ This is useful for encapsulating a complex creation process or for creating prox
 The instance of the bean returned by the `getObject()` method is exposed to the application, not the factory itself.
 
 ```java
-import com.aspectran.core.component.bean.ability.FactoryBean;
+import com.aspectran.core.component.bean.ablility.FactoryBean;
+import com.aspectran.core.component.bean.annotation.Bean;
 import com.aspectran.core.component.bean.annotation.Component;
 
 // Assume MyProduct is a complex class to instantiate
@@ -505,27 +508,27 @@ This is the true factory method pattern where the `<bean>` tag defines the final
 ```
 In this case, `initializeProduct` and `cleanupProduct` methods must exist on the `MyProduct` class (the product), not on `MyProductFactory`.
 
-For **static** factory methods, you can use the `class:` prefix without defining a separate factory bean:
+You can also reference a registered factory bean **by class type** instead of a specific bean ID by using the `class:` prefix (a bean of type `MyProductFactory` must still be registered in the container):
 ```xml
 <bean id="myProduct"
       factoryBean="class:com.example.MyProductFactory"
-      factoryMethod="createStaticInstance"
+      factoryMethod="createInstance"
       initMethod="initializeProduct"/>
 ```
 Here too, `initializeProduct` is called on the product object.
 
 **Style 2: Defining the Factory Bean (using `class` + `factoryMethod`)**
 
-This pattern is more analogous to implementing `FactoryBean`. The `<bean>` tag defines the **factory object itself**, and lifecycle methods apply to this factory instance.
+This pattern is more analogous to implementing `FactoryBean`. The `<bean>` tag defines the **factory object itself**, and lifecycle methods apply to this factory instance. You can also use this style when invoking a `static` factory method without defining a separate factory bean.
 
 ```xml
 <bean id="myProduct"
       class="com.example.MyProductFactory"
-      factoryMethod="createStaticInstance"
+      factoryMethod="createInstance"
       initMethod="initializeFactory"
       destroyMethod="cleanupFactory"/>
 ```
-In this style, `initializeFactory` and `cleanupFactory` methods must exist on the `MyProductFactory` class. The `createStaticInstance` method is then called on this initialized factory to produce the final object that gets exposed as the "myProduct" bean. The product itself does not receive these lifecycle calls.
+In this style, `initializeFactory` and `cleanupFactory` methods must exist on the `MyProductFactory` class. The container first instantiates and initializes `MyProductFactory` (`initializeFactory`), and then calls `createInstance` to produce the final object that gets exposed as the `"myProduct"` bean (`factoryMethod` may also point to a `static` method). The product itself does not receive these lifecycle calls.
 
 Understanding this distinction is crucial for correctly managing bean lifecycles in XML configurations.
 
@@ -552,21 +555,19 @@ You can specify classes more flexibly by using wildcard patterns in the `scan` a
 
 #### Bean ID Naming Convention and the `mask` Attribute
 
-You can also include a wildcard pattern in the `id` attribute of the `<bean>` element itself to dynamically generate bean IDs based on the scanned classes.
+By default, Aspectran registers beans discovered via `@Component` (without `@Bean("customId")`) or `<bean scan="..."/>` (without `id` or `mask`) **by type only** (`id = null`), rather than generating lower camel case IDs from simple class names.
 
-When beans are automatically detected through scanning, the bean ID is by default generated by converting the simple name of the class to lower camel case.
--   `MyService` class → `myService` ID
--   `OrderController` class → `orderController` ID
-
-You can override this default ID generation rule by using the `mask` attribute, which allows you to extract only a specific part of the class's fully qualified class name to be used as the bean's ID.
-The part of the class name that corresponds to the wildcard (`*`) in the `mask` pattern becomes the ID.
+When you specify `mask` or `id` on `<bean scan="..."/>`, Aspectran can assign bean IDs derived from the scanned classes' fully qualified class names:
+- Without `mask`, the default candidate name is the fully qualified class name (e.g., `com.example.myapp.services.member.MemberService`).
+- With `mask`, only the portion of the fully qualified class name matched by wildcards (`*`, `**`) is extracted as the bean ID. (Using `.` as the separator, `*` matches a single package segment while `**` matches across multiple package segments.)
+- Including a `*` wildcard in the `id` attribute (e.g., `id="service.*"`) wraps the scanned or masked name with a prefix/suffix to form the final bean ID (without `*`, `id` is prepended as a prefix).
 
 For example, let's assume the class `com.example.myapp.services.member.MemberService` was scanned.
 
 ```xml
 <!-- Use mask to use 'member.MemberService' as the ID -->
-<bean scan="com.example.myapp.services.**" mask="com.example.myapp.services.*"/>
+<bean scan="com.example.myapp.services.**" mask="com.example.myapp.services.**"/>
 ```
-In the configuration above, the `*` part of the `mask` pattern corresponds to `member.MemberService`, so the final bean ID will be `member.MemberService`.
+In the configuration above, the `**` part of the `mask` pattern corresponds to `member.MemberService`, so the final bean ID will be `member.MemberService`.
 
-If an ID is explicitly specified in an annotation (`@Bean("customId")`), it takes precedence over the `mask` setting.
+If a scanned `@Component` class explicitly specifies an ID via annotation (`@Bean("customId")`), the bean is registered under `customId`.

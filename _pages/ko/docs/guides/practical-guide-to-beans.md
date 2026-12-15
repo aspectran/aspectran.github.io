@@ -48,6 +48,7 @@ public class MyService {
 package com.example.myapp.service;
 
 import com.aspectran.core.component.bean.annotation.Bean;
+import com.aspectran.core.component.bean.annotation.Component;
 
 @Component
 @Bean(id = "anotherService")
@@ -235,10 +236,11 @@ public class NotificationManager {
     private final Map<String, NotificationService> serviceMap;
 
     @Autowired
-    public NotificationManager(List<NotificationService> services) {
+    public NotificationManager(
+            List<NotificationService> services,
+            Map<String, NotificationService> serviceMap) {
         this.services = services; // [EmailNotificationService, SmsNotificationService]
-        this.serviceMap = services.stream()
-                .collect(Collectors.toMap(s -> s.getClass().getSimpleName(), s -> s));
+        this.serviceMap = serviceMap; // {"email": EmailNotificationService, "sms": SmsNotificationService}
     }
 
     public void sendToAll(String message) {
@@ -325,8 +327,8 @@ public class LifecycleBean {
 또는, 동일한 목적을 위해 프레임워크 인터페이스를 구현할 수도 있습니다.
 
 ```java
-import com.aspectran.core.component.bean.ability.DisposableBean;
-import com.aspectran.core.component.bean.ability.InitializableBean;
+import com.aspectran.core.component.bean.ablility.DisposableBean;
+import com.aspectran.core.component.bean.ablility.InitializableBean;
 import com.aspectran.core.component.bean.annotation.Component;
 
 @Component
@@ -353,7 +355,8 @@ public class LifecycleBean implements InitializableBean, DisposableBean {
 `getObject()` 메소드가 반환하는 빈의 인스턴스가 애플리케이션에 노출되며, 팩토리 자체는 노출되지 않습니다.
 
 ```java
-import com.aspectran.core.component.bean.ability.FactoryBean;
+import com.aspectran.core.component.bean.ablility.FactoryBean;
+import com.aspectran.core.component.bean.annotation.Bean;
 import com.aspectran.core.component.bean.annotation.Component;
 
 // MyProduct가 인스턴스화하기 복잡한 클래스라고 가정
@@ -505,27 +508,27 @@ context: {
 ```
 이 경우, `initializeProduct`와 `cleanupProduct` 메소드는 `MyProductFactory`가 아닌 `MyProduct` 클래스(생산물)에 존재해야 합니다.
 
-**정적(static)** 팩토리 메소드의 경우, 별도의 팩토리 빈 정의 없이 `class:` 접두사를 사용할 수 있습니다.
+특정 ID 대신 `class:` 접두사를 사용하여 컨테이너에 등록된 팩토리 빈을 **클래스 타입으로 참조**할 수도 있습니다 (이 경우에도 `MyProductFactory` 타입의 빈이 사전에 정의되어 있어야 합니다).
 ```xml
 <bean id="myProduct"
       factoryBean="class:com.example.MyProductFactory"
-      factoryMethod="createStaticInstance"
+      factoryMethod="createInstance"
       initMethod="initializeProduct"/>
 ```
 여기서도 `initializeProduct`는 생산물 객체에 대해 호출됩니다.
 
 **스타일 2: 팩토리 빈 정의하기 (`class` + `factoryMethod` 사용)**
 
-이 패턴은 `FactoryBean`을 구현하는 것과 더 유사합니다. `<bean>` 태그는 **팩토리 객체 자체**를 정의하며, 생명주기 메소드들은 이 팩토리 인스턴스에 적용됩니다.
+이 패턴은 `FactoryBean`을 구현하는 것과 더 유사합니다. `<bean>` 태그는 **팩토리 객체 자체**를 정의하며, 생명주기 메소드들은 이 팩토리 인스턴스에 적용됩니다. 별도의 팩토리 빈 정의 없이 정적(static) 팩토리 메소드를 직접 호출하고자 할 때도 이 방식을 사용할 수 있습니다.
 
 ```xml
 <bean id="myProduct"
       class="com.example.MyProductFactory"
-      factoryMethod="createStaticInstance"
+      factoryMethod="createInstance"
       initMethod="initializeFactory"
       destroyMethod="cleanupFactory"/>
 ```
-이 스타일에서는 `initializeFactory`와 `cleanupFactory` 메소드가 `MyProductFactory` 클래스에 존재해야 합니다. 그런 다음 이 초기화된 팩토리에서 `createStaticInstance` 메소드가 호출되어 "myProduct" 빈으로 노출될 최종 객체를 생산합니다. 생산물 자체는 이러한 생명주기 호출을 받지 않습니다.
+이 스타일에서는 `initializeFactory`와 `cleanupFactory` 메소드가 `MyProductFactory` 클래스에 존재해야 합니다. 컨테이너는 먼저 `MyProductFactory` 인스턴스를 생성하고 초기화(`initializeFactory`)한 뒤, `createInstance` 메소드를 호출하여 `"myProduct"` 빈으로 노출될 최종 객체를 생산합니다(`factoryMethod`로 정적 메소드를 지정하는 것도 가능합니다). 생산물 자체는 이러한 생명주기 호출을 받지 않습니다.
 
 이 차이점을 이해하는 것은 XML 설정에서 빈의 생명주기를 올바르게 관리하는 데 매우 중요합니다.
 
@@ -552,21 +555,19 @@ XML 기반의 Aspectran 구성 설정 파일(예: `root-config.xml`)에서 `<bea
 
 #### 빈 ID 명명 규칙 및 `mask` 속성
 
-또한, `<bean>` 요소의 `id` 속성 자체에 와일드카드 패턴을 포함하여 스캔된 클래스에 따라 동적으로 빈 ID를 생성할 수 있습니다.
+기본적으로 Aspectran에서는 `@Component`(별도의 `@Bean("customId")` 미지정)나 `<bean scan="..."/>`(`id` 및 `mask` 미지정)로 스캔된 빈에 소문자 카멜 케이스(lower camel case) 등의 ID를 자동 부여하지 않고 **타입 기반**으로만 등록합니다.
 
-스캔을 통해 빈이 자동 탐지될 때, 빈 ID는 기본적으로 클래스의 단순 이름을 소문자 카멜 케이스(lower camel case)로 변환하여 생성됩니다.
--   `MyService` 클래스 → `myService` ID
--   `OrderController` 클래스 → `orderController` ID
-
-`mask` 속성을 사용하면 이 기본 ID 생성 규칙을 재정의하고, 클래스의 전체 패키지 경로(fully qualified class name)에서 특정 부분만 추출하여 빈의 ID로 사용할 수 있습니다.
-`mask` 패턴의 와일드카드(`*`) 부분에 해당하는 클래스 이름 부분이 ID가 됩니다.
+반면 `<bean scan="..."/>`에서 `mask`나 `id` 속성을 지정하면 스캔된 클래스의 전체 이름(fully qualified class name)을 기반으로 빈 ID를 부여할 수 있습니다.
+- `mask` 속성이 없으면 스캔된 클래스의 전체 이름(예: `com.example.myapp.services.member.MemberService`)이 기본 이름 후보가 됩니다.
+- `mask` 속성을 지정하면 클래스 전체 이름에서 와일드카드(`*`, `**`)가 매칭하는 부분만 추출하여 빈 ID로 사용합니다. (`.` 구분자 기준으로 `*`는 단일 패키지 계층만, `**`는 여러 패키지 계층을 포괄합니다.)
+- `id` 속성에 와일드카드(`*`)를 포함해 `id="service.*"`처럼 지정하면 추출된 이름 앞뒤에 접두사/접미사를 붙여 최종 빈 ID를 조합할 수 있습니다 (`id`에 `*`가 없으면 접두사로 결합됩니다).
 
 예를 들어, `com.example.myapp.services.member.MemberService` 클래스가 스캔되었다고 가정해 보겠습니다.
 
 ```xml
 <!-- mask를 사용하여 'member.MemberService'를 ID로 사용 -->
-<bean scan="com.example.myapp.services.**" mask="com.example.myapp.services.*"/>
+<bean scan="com.example.myapp.services.**" mask="com.example.myapp.services.**"/>
 ```
-위 설정에서 `mask` 패턴의 `*` 부분은 `member.MemberService`에 해당하므로, 최종 빈 ID는 `member.MemberService`가 됩니다.
+위 설정에서 `mask` 패턴의 `**` 부분은 `member.MemberService`에 해당하므로, 최종 빈 ID는 `member.MemberService`가 됩니다.
 
-만약 어노테이션에 ID가 명시적으로 지정되어 있다면 (`@Bean("customId")`), `mask` 설정보다 우선합니다.
+만약 스캔된 `@Component` 클래스에 `@Bean("customId")`처럼 ID가 명시적으로 지정되어 있다면 해당 빈은 `customId`로도 등록됩니다.
