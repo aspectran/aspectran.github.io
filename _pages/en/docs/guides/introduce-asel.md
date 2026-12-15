@@ -25,7 +25,7 @@ To access a specific property (Getter) of an object referenced by a token expres
 
 *   **Syntax**: `#{beanId^propertyName}`
 *   **Java Equivalent**: `getBean("beanId").getPropertyName()`
-*   **Explanation**: Using `^` explicitly tells Aspectran to "get the data first, then access its property".
+*   **Explanation**: Using `^` explicitly tells Aspectran to "get the data first, then access its property". You can also traverse nested properties or map keys with dots (e.g., `@{user^address.city}`). For direct method calls with `()`, use OGNL syntax outside the token (e.g., `#{userService}.getUserCount()`).
 
 ### 1.2. Setting Default Values
 
@@ -35,7 +35,7 @@ You can use the `:` separator within a token to specify a default value if the t
 <attributes>
     <!-- If 'page' parameter is missing, default to "1" -->
     <item name="page">${page:1}</item>
-
+    
     <!-- If 'sort' parameter is missing, default to "desc" -->
     <item name="sort">${sort:desc}</item>
 </attributes>
@@ -49,7 +49,7 @@ Directives provide explicit instructions on how to resolve a token's value. This
 | :--- | :--- | :--- |
 | **`field`** | References the value of a static field. | `#{field:java.awt.Color^RED}` |
 | **`method`** | Calls a static method and uses its return value. | `#{method:java.lang.System^currentTimeMillis}` |
-| **`class`** | References a static property (getter) of a class. | `#{class:java.io.File^separator}` |
+| **`class`** | Looks up a bean by class type, accesses an Enum constant, or accesses a static property (getter). | `#{class:java.util.Locale^default}` |
 | **`classpath`** | Loads properties from a classpath resource. | `%{classpath:config/jdbc.properties^jdbc.url}` |
 | **`system`** | Accesses a Java System Property. | `%{system:user.home}` |
 
@@ -61,8 +61,8 @@ When multiple tokens are combined or used within the `@Value` annotation or Thym
 
 *   **Bean Property Reference**
     ```java
-    // References a property using the getter method
-    @Value("%{properties^serverPort}")
+    // References a Bean property using its getter method
+    @Value("#{serverConfig^serverPort}")
     public int port;
     ```
 
@@ -96,7 +96,7 @@ When an AsEL expression contains multiple tokens or a mix of literal text and to
     ```java
     @Value("'User: ' + @{user^name} + ' (ID: ' + ${userId} + ')'")
     ```
-    *   **Why it works**: After token substitution, the expression becomes something like `'User: ' + #__var1__ + ' (ID: ' + #__var2__ + ')'`. This is a perfectly valid OGNL expression that concatenates strings using the `+` operator.
+    *   **Why it works**: After token substitution, the expression becomes something like `'User: ' + #__var1__ + ' (ID: ' + #__var2__ + ')'`. This is a perfectly valid OGNL expression that concatenates strings using the `+` operator. (Alternatively, wrapping the entire string in single quotes like `'User: @{user^name} (ID: ${userId})'` also works, as AsEL substitutes resolved token values inside the resulting string.)
 
 *   **Incorrect Example**:
     ```java
@@ -123,15 +123,18 @@ A shorthand for the ternary operator to provide a default value when an expressi
 #### 2.4.3. Type Operator: `T()`
 Accesses static classes, constants, and methods.
 *   **Constants**: `T(java.lang.Math).PI`
-*   **Static Methods**: `T(java.lang.System).currentTimeMillis()`
-*   **Utility Methods**: `T(com.aspectran.utils.StringUtils).hasText(@{user^name})`
+*   **Static Methods**: `T(java.time.LocalDate).now()`
+*   **String Formatting**: `T(java.lang.String).format('Hello, %s', @{user^name})`
+
+> 💡 **Security Restrictions (`OgnlRestrictions`)**\
+> For security, AsEL blocks direct OGNL access to restricted JDK or internal framework classes such as `java.lang.System` or `java.lang.ClassLoader`. Allowed standard types (such as `Math`, `String`, and `java.time.*`) and your own application classes can be used freely with `T()`. For system properties or safe static no-arg methods, use **Token Directives** like `%{system:user.home}` or `#{method:java.lang.System^currentTimeMillis}`.
 
 #### 2.4.4. Collection Selection & Projection
 Enables powerful SpEL-style processing for collections (List, Map, Set).
 *   **Selection (Filter)**: `@{members}.?[age > 20]` (Returns a list of members older than 20)
 *   **Projection (Transform)**: `@{members}.![name]` (Returns a list of just the names)
-*   **Combined**: `@{members}.?[role == 'ADMIN'].![email]` (Names of all admins)
-*   **First/Last Match**:
+*   **Combined**: `@{members}.?[role == 'ADMIN'].![email]` (Emails of all admins)
+*   **First/Last Match**: 
     *   `@{members}.^[age > 18]` (First adult)
     *   `@{members}.$[age > 18]` (Last adult)
 
@@ -148,7 +151,7 @@ Templates generate dynamic content using AsEL. The `~{...}` token renders a temp
 
 ```xml
 <template id="welcomeMail" style="apon">
-    |Hello, @{user^name:Guest}!
+    |Hello, @{user^name:Guest}! 
     |Your score is @{score^total:0}.
 </template>
 ```
@@ -172,12 +175,14 @@ In the Aspectran Shell environment, you can use the `evaluate` command to immedi
 *   **Basic Usage**: `evaluate "<expression>"`
 *   **Example**:
     ```shell
-    default> evaluate "1 + 1"
+    console> evaluate "1 + 1"
     2
-    default> evaluate "#{userService^getUserCount()}"
+    console> evaluate "#{userService^userCount}"
     150
-    default> evaluate "T(java.lang.System)^getProperty('user.home')"
-    /Users/Aspectran
+    console> evaluate "%{system:user.home}"
+    /home/aspectran
+    console> evaluate "T(java.time.LocalDate).now()"
+    2026-12-15
     ```
 
 Experience and verify the powerful features of AsEL directly in your development and operation process through the `evaluate` command.

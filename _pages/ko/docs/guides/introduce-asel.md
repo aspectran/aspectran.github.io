@@ -25,7 +25,7 @@ Aspectran에서는 기본적으로 토큰 표현식이 주로 사용됩니다. �
 
 *   **구문**: `#{beanId^propertyName}`
 *   **Java 대응**: `getBean("beanId").getPropertyName()`
-*   **설명**: `^`를 사용함으로써 "데이터를 먼저 찾고, 그 다음 프로퍼티에 접근하라"고 명시적으로 지시하는 것입니다.
+*   **설명**: `^`를 사용함으로써 "데이터를 먼저 찾고, 그 다음 프로퍼티에 접근하라"고 명시적으로 지시하는 것입니다. 중첩 프로퍼티나 Map 키도 `@{user^address.city}`처럼 `.`으로 이어서 조회할 수 있으며, 메서드 직접 호출(`()` 포함)은 토큰 바깥의 OGNL 구문(`#{userService}.getUserCount()`)을 사용합니다.
 
 ### 1.2. 기본값 설정
 
@@ -35,7 +35,7 @@ Aspectran에서는 기본적으로 토큰 표현식이 주로 사용됩니다. �
 <attributes>
     <!-- 'page' 파라미터가 없으면 "1"을 기본값으로 사용 -->
     <item name="page">${page:1}</item>
-
+    
     <!-- 'sort' 파라미터가 없으면 "desc"를 기본값으로 사용 -->
     <item name="sort">${sort:desc}</item>
 </attributes>
@@ -49,7 +49,7 @@ Aspectran에서는 기본적으로 토큰 표현식이 주로 사용됩니다. �
 | :--- | :--- | :--- |
 | **`field`** | 정적(static) 필드의 값을 참조합니다. | `#{field:java.awt.Color^RED}` |
 | **`method`** | 정적(static) 메소드를 호출하고 반환 값을 사용합니다. | `#{method:java.lang.System^currentTimeMillis}` |
-| **`class`** | 클래스의 정적(static) 프로퍼티(getter)를 참조합니다. | `#{class:java.io.File^separator}` |
+| **`class`** | 클래스 타입으로 Bean을 조회하거나 Enum 상수 또는 정적(static) 프로퍼티(Getter)를 참조합니다. | `#{class:java.util.Locale^default}` |
 | **`classpath`** | 클래스패스에 있는 자원의 속성을 참조합니다. | `%{classpath:config/jdbc.properties^jdbc.url}` |
 | **`system`** | 자바 시스템 속성(System Property) 값을 참조합니다. | `%{system:user.home}` |
 
@@ -61,8 +61,8 @@ Aspectran에서는 기본적으로 토큰 표현식이 주로 사용됩니다. �
 
 *   **Bean 속성 참조**
     ```java
-    // Getter 메소드를 통한 속성 값 참조
-    @Value("%{properties^serverPort}")
+    // Getter 메소드를 통한 Bean 속성 값 참조
+    @Value("#{serverConfig^serverPort}")
     public int port;
     ```
 
@@ -96,7 +96,7 @@ AsEL 표현식에 여러 개의 토큰이 포함되거나 일반 텍스트와 �
     ```java
     @Value("'사용자: ' + @{user^name} + ' (ID: ' + ${userId} + ')'")
     ```
-    *   **이유**: 토큰이 치환되면 `'사용자: ' + #__var1__ + ' (ID: ' + #__var2__ + ')'`와 같은 형태가 됩니다. 이는 작은따옴표로 감싸진 문자열 리터럴과 변수들이 `+` 연산자로 연결된 올바른 OGNL/자바 문법입니다.
+    *   **이유**: 토큰이 치환되면 `'사용자: ' + #__var1__ + ' (ID: ' + #__var2__ + ')'`와 같은 형태가 됩니다. 이는 작은따옴표로 감싸진 문자열 리터럴과 변수들이 `+` 연산자로 연결된 올바른 OGNL/자바 문법입니다. (또는 `'사용자: @{user^name} (ID: ${userId})'`처럼 전체를 작은따옴표로 감싸면 평가 후 토큰 치환 결과를 문자열에 반영합니다.)
 
 *   **잘못된 예**:
     ```java
@@ -123,15 +123,18 @@ AsEL은 네이티브 OGNL을 넘어 Spring Expression Language(SpEL)와 유사�
 #### 2.4.3. 타입 연산자: `T()`
 정적 클래스, 상수 및 메서드에 깔끔하게 접근할 수 있게 해줍니다.
 *   **상수 접근**: `T(java.lang.Math).PI`
-*   **정적 메서드 호출**: `T(java.lang.System).currentTimeMillis()`
-*   **유틸리티 활용**: `T(com.aspectran.utils.StringUtils).hasText(@{user^name})`
+*   **정적 메서드 호출**: `T(java.time.LocalDate).now()`
+*   **문자열 유틸리티 활용**: `T(java.lang.String).format('%s님', @{user^name})`
+
+> 💡 **보안 제한 안내 (`OgnlRestrictions`)**\
+> AsEL은 OGNL 표현식에서 `java.lang.System`, `java.lang.ClassLoader`, 프레임워크 내부 패키지 등 위험하거나 제한된 클래스의 직접 호출을 차단합니다. 대신 `Math`, `String`, `java.time.*` 등 허용된 표준 클래스와 애플리케이션 도메인/유틸리티 클래스를 사용할 수 있으며, 시스템 속성이나 안전한 정적 멤버는 `%{system:user.home}`, `#{method:java.lang.System^currentTimeMillis}` 같은 **토큰 지시자**를 통해 참조할 수 있습니다.
 
 #### 2.4.4. 컬렉션 선택(Selection) 및 투영(Projection)
 컬렉션(List, Map, Set) 데이터를 SpEL 스타일로 강력하게 처리합니다.
 *   **선택 (Filter)**: `@{members}.?[age > 20]` (20세 초과 회원 목록)
 *   **투영 (Transform)**: `@{members}.![name]` (회원 이름 목록 추출)
 *   **복합 활용**: `@{members}.?[role == 'ADMIN'].![email]` (관리자들의 이메일 목록)
-*   **조건 일치 검색**:
+*   **조건 일치 검색**: 
     *   `@{members}.^[age > 18]` (조건에 맞는 첫 번째 요소)
     *   `@{members}.$[age > 18]` (조건에 맞는 마지막 요소)
 
@@ -148,7 +151,7 @@ AsEL은 네이티브 OGNL을 넘어 Spring Expression Language(SpEL)와 유사�
 
 ```xml
 <template id="welcomeMail" style="apon">
-    |안녕하세요, @{user^name:손님}!
+    |안녕하세요, @{user^name:손님}! 
     |현재 점수는 @{score^total:0} 점입니다.
 </template>
 ```
@@ -172,12 +175,14 @@ Aspectran Shell 환경에서는 `evaluate` 명령어를 사용하여 실행 중�
 *   **기본 사용법**: `evaluate "<expression>"`
 *   **예시**:
     ```shell
-    default> evaluate "1 + 1"
+    console> evaluate "1 + 1"
     2
-    default> evaluate "#{userService^getUserCount()}"
+    console> evaluate "#{userService^userCount}"
     150
-    default> evaluate "T(java.lang.System)^getProperty('user.home')"
-    /Users/Aspectran
+    console> evaluate "%{system:user.home}"
+    /home/aspectran
+    console> evaluate "T(java.time.LocalDate).now()"
+    2026-12-15
     ```
 
 `evaluate` 명령어를 통해 개발 및 운영 과정에서 AsEL의 강력한 기능을 직접 체험하고 검증해 보시기 바랍니다.
