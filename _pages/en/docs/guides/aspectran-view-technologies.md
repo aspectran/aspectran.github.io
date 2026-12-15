@@ -22,9 +22,13 @@ Aspectran's view rendering engine provides template engines with a unified data 
 | **1st** | **Action Results (`ActionResult`)** | Return objects produced by action methods (`action id` or property) | `@{status.hostName}`, `status.hostName` |
 | **2nd** | **Request Attributes (`Attribute`)** | Attributes set via `translet.setAttribute("key", value)` | `@{currentMenu}`, `currentMenu` |
 | **3rd** | **Request Parameters (`Parameter`)** | Query/form parameters and `${...}` path variables | `${requestedBy}`, `requestedBy` |
-| **4th** | **Session Attributes (`Session`)** | Data stored in the user's active session (`SessionAdapter`) | `session.userName` |
+| **4th** | **Session Attributes (`Session`)** | Attributes stored in the user's active session (`SessionAdapter`), resolved directly as top-level keys | `@{userName}`, `userName` |
 
 Thanks to this unified lazy model, developers do not need to manually copy model objects into intermediate view maps; template files can transparently access any relevant data across the request lifecycle.
+
+> 💡 **Differences in Model Delivery by View Technology**\
+> * **JSP (`AbstractJspViewDispatcher`)**: Before `RequestDispatcher.forward`, `DispatchResponse.saveAttributes(...)` copies action results (`ProcessResult`) into `RequestAdapter` (`HttpServletRequest`) attributes so they are directly accessible via JSP EL (`${user.name}`).
+> * **Thymeleaf / FreeMarker / Pebble**: Passes the lazy-resolving `ActivityData` map directly as the template engine's model context via `activity.getActivityData()`.
 
 ### 1.2. Supported View Technologies and Production Configuration
 
@@ -39,7 +43,7 @@ JSP is a classic view technology executed directly by the servlet container. Asp
 ```xml
 <dependency>
     <groupId>com.aspectran</groupId>
-    <artifactId>aspectran-web</artifactId>
+    <artifactId>aspectran-web-servlet</artifactId>
     <version>9.8.4</version>
 </dependency>
 ```
@@ -117,20 +121,24 @@ Thymeleaf is a modern server-side Java template engine for both web and standalo
 ```xml
 <!-- 1. Thymeleaf Template Engine & View Dispatcher Configuration -->
 <bean id="thymeleafEngine" class="com.aspectran.thymeleaf.ThymeleafTemplateEngine">
-    <property name="templateResolver">
-        <bean class="org.thymeleaf.templateresolver.ClassLoaderTemplateResolver">
-            <property name="prefix" value="templates/"/>
-            <property name="suffix" value=".html"/>
-            <property name="templateMode" value="HTML"/>
-            <property name="characterEncoding" value="UTF-8"/>
-            <property name="cacheable" value="false"/>
+    <argument>
+        <bean class="com.aspectran.thymeleaf.TemplateEngineFactoryBean">
+            <property name="templateResolvers" type="set">
+                <bean class="com.aspectran.thymeleaf.template.ClassLoaderTemplateResolver">
+                    <property name="prefix" value="templates/"/>
+                    <property name="suffix" value=".html"/>
+                    <property name="templateMode" value="HTML"/>
+                    <property name="characterEncoding" value="UTF-8"/>
+                    <property name="cacheable" valueType="boolean" value="false"/>
+                </bean>
+            </property>
         </bean>
-    </property>
+    </argument>
 </bean>
 
 <bean id="thymeleafViewDispatcher" class="com.aspectran.thymeleaf.view.ThymeleafViewDispatcher">
     <argument>#{thymeleafEngine}</argument>
-    <property name="contentType">text/html</property>
+    <property name="contentType" value="text/html"/>
 </bean>
 
 <!-- 2. Aspect to inject default viewDispatcher globally -->
@@ -155,6 +163,9 @@ Thymeleaf is a modern server-side Java template engine for both web and standalo
 </translet>
 ```
 
+> 💡 **Thymeleaf Integration Tips**\
+> `TemplateEngineFactoryBean` automatically wires the `ActivityContext`'s `MessageSource`, allowing Thymeleaf templates to use Aspectran internationalized messages (`#{...}`) out of the box. In addition to `ClassLoaderTemplateResolver`, the `com.aspectran.thymeleaf.template` package provides `DefaultTemplateResolver`, `FileTemplateResolver`, `UrlTemplateResolver`, and `StringTemplateResolver`, and `ThymeleafViewDispatcher` can also accept an `AspectranTemplateEngine` (`ITemplateEngine`) directly as its constructor argument.
+
 #### c. FreeMarker
 
 FreeMarker is a mature and powerful template engine for generating HTML web pages, complex data processing views, or automated email templates. (Official Website: [https://freemarker.apache.org/](https://freemarker.apache.org/))
@@ -172,10 +183,17 @@ FreeMarker is a mature and powerful template engine for generating HTML web page
 ```xml
 <!-- 1. FreeMarker Template Engine & View Dispatcher Configuration -->
 <bean id="freeMarkerEngine" class="com.aspectran.freemarker.FreeMarkerTemplateEngine">
-    <property name="templateLoaderPath" type="array">
-        <value>classpath:templates</value>
-    </property>
-    <property name="defaultEncoding" value="UTF-8"/>
+    <argument>
+        <bean class="com.aspectran.freemarker.ConfigurationFactoryBean">
+            <property name="freemarkerSettings" type="properties">
+                <entry name="default_encoding">UTF-8</entry>
+                <entry name="template_exception_handler">rethrow</entry>
+            </property>
+            <property name="templateLoaderPath" type="array">
+                <value>classpath:templates</value>
+            </property>
+        </bean>
+    </argument>
 </bean>
 
 <bean id="freeMarkerViewDispatcher" class="com.aspectran.freemarker.view.FreeMarkerViewDispatcher">
@@ -202,6 +220,9 @@ FreeMarker is a mature and powerful template engine for generating HTML web page
     <dispatch name="user/profile"/>
 </translet>
 ```
+
+> 💡 **FreeMarker Extensions**\
+> In addition to `freemarkerSettings` and `templateLoaderPath`, `ConfigurationFactoryBean` supports custom `trimDirectives` (`trim`, `where`, `set`) useful for dynamic SQL or text assembly, and `FreeMarkerViewDispatcher` can also accept a `freemarker.template.Configuration` bean directly in its constructor.
 
 #### d. Pebble
 
@@ -254,10 +275,12 @@ Pebble is a lightweight yet fast template engine inspired by Twig. It features i
 </translet>
 ```
 
+> 💡 **Pebble Options Note**\
+> Alongside `templateLoaderPath`, `PebbleEngineFactoryBean` supports engine options such as `newLineTrimming` and `disallowedTokenParserTags`, and `PebbleViewDispatcher` can also accept an `io.pebbletemplates.pebble.PebbleEngine` bean directly in its constructor.
 
-### 1.3. Annotation-Based View Dispatching (`@Dispatch`)
+### 1.3. Annotation-Based View Dispatching (`@Dispatch`) and Dynamic View Names
 
-In addition to XML `<dispatch>` rules, Aspectran allows declaring view dispatching metadata directly on Java `@Component` controller methods using the **`@Dispatch`** annotation.
+In addition to XML `<dispatch>` rules, Aspectran allows declaring view dispatching metadata directly on Java `@Component` controller methods using the **`@Dispatch`** annotation. Furthermore, view names themselves support `${...}` and `@{...}` tokens (such as `<dispatch name="user/${viewType}"/>`) for dynamic view path resolution at request time.
 
 ```java
 package com.aspectran.demo;
@@ -328,17 +351,24 @@ The `format` attribute of `<transform>` accepts valid identifier aliases defined
 public List<User> getUserList() {
     return userService.getAllUsers();
 }
+
+@RequestToGet("/reports/welcome")
+@Transform(format = FormatType.TEXT, template = "welcome-template")
+public Map<String, Object> welcome() {
+    return Map.of("service", "Aspectran");
+}
 ```
 
 ### 2.2. `<template>` Elements and Template Engines (`engine` attribute)
 
-Embedding a `<template>` element inside `<transform>` allows generating dynamic text responses. Template content can be embedded directly inline or referenced externally using `file`, `resource`, or `url` attributes.
+Embedding a `<template>` element inside `<transform>` or declaring a standalone `<template id="...">` rule enables dynamic text generation. Template content can be embedded inline or referenced externally via `file`, `resource`, or `url` attributes, or outsourced by specifying only `name` so the external template engine's resolver handles template lookup. Set `noCache="true"` to disable caching during development.
 
 | `engine` Value | Processing Engine | Description / Use Case |
 | :--- | :--- | :--- |
-| **(omitted)** or `token` | Aspectran Built-in Token Engine | Replaces native tokens such as `${...}` (params) and `@{...}` (attributes). **(Recommended Default)** |
+| **(omitted)** | Default Template Engine | Uses the bean configured in `<settings>` (`defaultTemplateEngineBean`) if present; otherwise defaults to Aspectran's built-in token engine (`token`). |
+| `token` | Aspectran Built-in Token Engine | Replaces native tokens such as `${...}` (params) and `@{...}` (attributes). (Specify explicitly to use the token engine when `defaultTemplateEngineBean` is configured.) |
 | `none` | None (Raw Text) | Outputs the template string verbatim without token evaluation (e.g., static JSON/XML). |
-| (Custom Bean ID) | External Template Engine Bean | Delegates rendering to a registered `TemplateEngine` bean (e.g., FreeMarker, Thymeleaf). |
+| (Custom Bean ID) | External Template Engine Bean | Delegates rendering to a registered `TemplateEngine` bean (e.g., FreeMarker, Thymeleaf, Pebble). |
 
 ### 2.3. Template Text Styles (`style` attribute)
 
@@ -381,6 +411,30 @@ You can control output formatting and whitespace handling using the `style` attr
     </transform>
 </translet>
 ```
+
+**Example 3: Standalone `<template>` Declaration, `~{templateId}` Reference, and Outsourcing (`name`)**
+```xml
+<!-- Define a reusable standalone template -->
+<template id="user-greeting" engine="thymeleafEngine" style="apon" contentType="text/plain">
+    |Hello, [[${name}]]!
+</template>
+
+<!-- Reuse via ~{templateId} syntax -->
+<translet name="/greetings/hello">
+    <transform format="text">
+        <template>~{user-greeting}</template>
+    </transform>
+</translet>
+
+<!-- Omitting file/resource/url and specifying only name delegates template lookup to the external engine's resolver -->
+<translet name="/reports/outsource">
+    <transform format="text">
+        <template engine="freeMarkerEngine" name="daily-summary.ftl"/>
+    </transform>
+</translet>
+```
+
+Standalone `<template id="...">` rules can also be invoked programmatically via `TemplateRenderer` (or `EmbeddedAspectran.render(templateId, ...)`) to render email bodies, notifications, or other text payloads outside web requests.
 
 ## 3. Implementing a Custom ViewDispatcher
 

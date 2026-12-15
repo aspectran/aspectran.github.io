@@ -22,9 +22,13 @@ Aspectran의 뷰 렌더링 엔진은 템플릿에서 참조하는 모델 데이�
 | **1순위** | **Action Results (`ActionResult`)** | 액션 메소드의 반환 객체 (`action id` 또는 프로퍼티명) | `@{status.hostName}`, `status.hostName` |
 | **2순위** | **Request Attributes (`Attribute`)** | `translet.setAttribute("key", value)`로 등록된 속성 | `@{currentMenu}`, `currentMenu` |
 | **3순위** | **Request Parameters (`Parameter`)** | 클라이언트 쿼리/폼 파라미터 및 `${...}` 경로 변수 | `${requestedBy}`, `requestedBy` |
-| **4순위** | **Session Attributes (`Session`)** | 사용자 세션(`SessionAdapter`)에 저장된 데이터 | `session.userName` |
+| **4순위** | **Session Attributes (`Session`)** | 사용자 세션(`SessionAdapter`)에 저장된 속성 (최상위 키로 직접 조회) | `@{userName}`, `userName` |
 
 이 통합 모델 덕분에 컨트롤러나 액션에서 명시적으로 모델 객체를 뷰 맵으로 복사하지 않아도, 템플릿에서는 필요한 데이터에 즉시 일관되게 접근할 수 있습니다.
+
+> 💡 **뷰 기술별 모델 전달 방식의 차이**\
+> * **JSP (`AbstractJspViewDispatcher`)**: 서블릿 컨테이너 포워딩(`RequestDispatcher.forward`) 전에 `DispatchResponse.saveAttributes(...)`를 호출하여 액션 결과(`ProcessResult`)를 `RequestAdapter` 속성(`HttpServletRequest` attribute)으로 복사하므로 JSP EL(`${user.name}`)로 바로 접근할 수 있습니다.
+> * **Thymeleaf / FreeMarker / Pebble**: `activity.getActivityData()`를 통해 위 우선순위에 따라 지연 조회(Lazy Resolution)되는 `ActivityData` 맵을 템플릿 엔진의 모델 컨텍스트로 직접 전달합니다.
 
 ### 1.2. 지원되는 뷰 기술 및 실전 설정
 
@@ -39,7 +43,7 @@ JSP는 서블릿 컨테이너에 의해 직접 실행되는 고전적인 뷰 기
 ```xml
 <dependency>
     <groupId>com.aspectran</groupId>
-    <artifactId>aspectran-web</artifactId>
+    <artifactId>aspectran-web-servlet</artifactId>
     <version>9.8.4</version>
 </dependency>
 ```
@@ -117,20 +121,24 @@ Thymeleaf는 웹 및 독립 실행형 환경 모두를 지원하는 최신 서�
 ```xml
 <!-- 1. Thymeleaf 템플릿 엔진 및 뷰 디스패처 설정 -->
 <bean id="thymeleafEngine" class="com.aspectran.thymeleaf.ThymeleafTemplateEngine">
-    <property name="templateResolver">
-        <bean class="org.thymeleaf.templateresolver.ClassLoaderTemplateResolver">
-            <property name="prefix" value="templates/"/>
-            <property name="suffix" value=".html"/>
-            <property name="templateMode" value="HTML"/>
-            <property name="characterEncoding" value="UTF-8"/>
-            <property name="cacheable" value="false"/>
+    <argument>
+        <bean class="com.aspectran.thymeleaf.TemplateEngineFactoryBean">
+            <property name="templateResolvers" type="set">
+                <bean class="com.aspectran.thymeleaf.template.ClassLoaderTemplateResolver">
+                    <property name="prefix" value="templates/"/>
+                    <property name="suffix" value=".html"/>
+                    <property name="templateMode" value="HTML"/>
+                    <property name="characterEncoding" value="UTF-8"/>
+                    <property name="cacheable" valueType="boolean" value="false"/>
+                </bean>
+            </property>
         </bean>
-    </property>
+    </argument>
 </bean>
 
 <bean id="thymeleafViewDispatcher" class="com.aspectran.thymeleaf.view.ThymeleafViewDispatcher">
     <argument>#{thymeleafEngine}</argument>
-    <property name="contentType">text/html</property>
+    <property name="contentType" value="text/html"/>
 </bean>
 
 <!-- 2. Aspect를 통한 기본 viewDispatcher 및 응답 헤더 주입 -->
@@ -155,6 +163,9 @@ Thymeleaf는 웹 및 독립 실행형 환경 모두를 지원하는 최신 서�
 </translet>
 ```
 
+> 💡 **Thymeleaf 통합 팁**\
+> `TemplateEngineFactoryBean`은 `ActivityContext`의 `MessageSource`를 자동으로 연결하므로 Thymeleaf 템플릿에서 Aspectran 다국어 메시지(`#{...}`)를 그대로 사용할 수 있습니다. 또한 `com.aspectran.thymeleaf.template` 패키지는 `ClassLoaderTemplateResolver` 외에도 `DefaultTemplateResolver`, `FileTemplateResolver`, `UrlTemplateResolver`, `StringTemplateResolver`를 제공하며, `ThymeleafViewDispatcher`는 `ThymeleafTemplateEngine` 대신 `AspectranTemplateEngine`(`ITemplateEngine`)을 직접 생성자 인자로 받을 수도 있습니다.
+
 #### 다. FreeMarker
 
 FreeMarker는 복잡한 매크로, 데이터 가공, 이메일 본문 생성 등 모든 종류의 텍스트 및 HTML 출력을 생성하기 위한 강력하고 성숙한 템플릿 엔진입니다. (공식 웹사이트: [https://freemarker.apache.org/](https://freemarker.apache.org/))
@@ -172,10 +183,17 @@ FreeMarker는 복잡한 매크로, 데이터 가공, 이메일 본문 생성 등
 ```xml
 <!-- 1. FreeMarker 템플릿 엔진 및 뷰 디스패처 설정 -->
 <bean id="freeMarkerEngine" class="com.aspectran.freemarker.FreeMarkerTemplateEngine">
-    <property name="templateLoaderPath" type="array">
-        <value>classpath:templates</value>
-    </property>
-    <property name="defaultEncoding" value="UTF-8"/>
+    <argument>
+        <bean class="com.aspectran.freemarker.ConfigurationFactoryBean">
+            <property name="freemarkerSettings" type="properties">
+                <entry name="default_encoding">UTF-8</entry>
+                <entry name="template_exception_handler">rethrow</entry>
+            </property>
+            <property name="templateLoaderPath" type="array">
+                <value>classpath:templates</value>
+            </property>
+        </bean>
+    </argument>
 </bean>
 
 <bean id="freeMarkerViewDispatcher" class="com.aspectran.freemarker.view.FreeMarkerViewDispatcher">
@@ -202,6 +220,9 @@ FreeMarker는 복잡한 매크로, 데이터 가공, 이메일 본문 생성 등
     <dispatch name="user/profile"/>
 </translet>
 ```
+
+> 💡 **FreeMarker 확장 기능**\
+> `ConfigurationFactoryBean`은 `freemarkerSettings` 및 `templateLoaderPath` 외에도 동적 SQL이나 텍스트 조립 시 유용한 커스텀 지시자(`trimDirectives`: `trim`, `where`, `set`) 설정을 지원하며, `FreeMarkerViewDispatcher`는 `FreeMarkerTemplateEngine`뿐만 아니라 `freemarker.template.Configuration` 빈을 직접 생성자 인자로 받을 수도 있습니다.
 
 #### 라. Pebble
 
@@ -254,10 +275,12 @@ Pebble은 Twig과 유사한 직관적인 문법을 가진 가볍고 빠른 고�
 </translet>
 ```
 
+> 💡 **Pebble 옵션 참고**\
+> `PebbleEngineFactoryBean`은 `templateLoaderPath` 외에도 줄바꿈 트리밍(`newLineTrimming`), 비허용 태그 제한(`disallowedTokenParserTags`) 등의 엔진 옵션을 지원하며, `PebbleViewDispatcher`는 `PebbleTemplateEngine` 또는 `io.pebbletemplates.pebble.PebbleEngine` 빈을 직접 생성자 인자로 받을 수 있습니다.
 
-### 1.3. Java 어노테이션 기반 뷰 디스패치 (`@Dispatch`)
+### 1.3. Java 어노테이션 기반 뷰 디스패치 (`@Dispatch`) 및 동적 뷰 이름
 
-XML의 `<dispatch>` 설정 외에도 자바 `@Component` 컨트롤러 메소드에 **`@Dispatch`** 어노테이션을 선언하여 뷰 렌더링 규칙을 직관적으로 지정할 수 있습니다.
+XML의 `<dispatch>` 설정 외에도 자바 `@Component` 컨트롤러 메소드에 **`@Dispatch`** 어노테이션을 선언하여 뷰 렌더링 규칙을 직관적으로 지정할 수 있습니다. 또한 `<dispatch name="user/${viewType}"/>`처럼 뷰 이름 자체에도 `${...}`·`@{...}` 토큰을 사용하여 요청 시점에 동적으로 뷰 경로를 결정할 수 있습니다.
 
 ```java
 package com.aspectran.demo;
@@ -328,15 +351,22 @@ public class UserController {
 public List<User> getUserList() {
     return userService.getAllUsers();
 }
+
+@RequestToGet("/reports/welcome")
+@Transform(format = FormatType.TEXT, template = "welcome-template")
+public Map<String, Object> welcome() {
+    return Map.of("service", "Aspectran");
+}
 ```
 
-### 2.2. Transform 내의 `<template>` 및 템플릿 엔진 (`engine` 속성)
+### 2.2. `<template>` 및 템플릿 엔진 (`engine` 속성)
 
-`<transform>` 내부에 `<template>` 요소를 배치하면 텍스트 응답을 동적으로 생성할 수 있습니다. 템플릿 내용은 XML에 직접 작성하거나 `file`, `resource`, `url` 속성으로 외부 파일을 참조할 수 있습니다.
+`<transform>` 내부에 `<template>` 요소를 배치하거나 별도의 독립 `<template id="...">` 규칙을 정의하면 텍스트 응답을 동적으로 생성할 수 있습니다. 템플릿 소스는 XML 본문에 직접 작성하거나 `file`, `resource`, `url` 속성으로 외부 파일을 참조할 수 있으며, `name` 속성만 지정하여 외부 템플릿 엔진의 리졸버에 템플릿 이름 해석을 위임(아웃소싱)할 수도 있습니다. 개발 중 템플릿 캐시를 끄려면 `noCache="true"`를 설정하세요.
 
 | `engine` 속성 값 | 처리 엔진 | 설명 및 용도 |
 | :--- | :--- | :--- |
-| **(생략)** 또는 `token` | Aspectran 내장 토큰 엔진 | `${...}`(파라미터), `@{...}`(속성) 등 Aspectran 고유 토큰을 치환합니다. **(기본 권장값)** |
+| **(생략)** | 기본 템플릿 엔진 | `<settings>`에 `defaultTemplateEngineBean`이 설정된 경우 해당 빈을 사용하며, 설정되지 않은 경우 Aspectran 내장 토큰 엔진(`token`)이 기본 적용됩니다. |
+| `token` | Aspectran 내장 토큰 엔진 | `${...}`(파라미터), `@{...}`(속성) 등 Aspectran 고유 토큰을 치환합니다. (`defaultTemplateEngineBean`이 지정된 환경에서 내장 토큰 엔진을 쓰려면 명시적으로 지정) |
 | `none` | 처리 안 함 (Raw Text) | 템플릿 내용을 파싱하지 않고 원본 문자열 그대로 출력합니다. (정적 텍스트/JSON 등) |
 | (사용자 정의 빈 ID) | 외부 템플릿 엔진 빈 | 지정된 ID의 `TemplateEngine` 빈(FreeMarker, Thymeleaf, Pebble 등)에 처리를 위임합니다. |
 
@@ -381,6 +411,30 @@ public List<User> getUserList() {
     </transform>
 </translet>
 ```
+
+**예제 3: 독립 `<template>` 선언, `~{templateId}` 참조 및 아웃소싱(`name`)**
+```xml
+<!-- 재사용 가능한 독립 템플릿 정의 -->
+<template id="user-greeting" engine="thymeleafEngine" style="apon" contentType="text/plain">
+    |Hello, [[${name}]]!
+</template>
+
+<!-- ~{templateId} 문법으로 재사용 -->
+<translet name="/greetings/hello">
+    <transform format="text">
+        <template>~{user-greeting}</template>
+    </transform>
+</translet>
+
+<!-- file/resource/url 없이 name만 지정하면 외부 템플릿 엔진의 리졸버에 템플릿 이름 해석을 위임 -->
+<translet name="/reports/outsource">
+    <transform format="text">
+        <template engine="freeMarkerEngine" name="daily-summary.ftl"/>
+    </transform>
+</translet>
+```
+
+또한 선언된 `<template id="...">`는 웹/콘솔 응답뿐만 아니라 코드 내에서 `TemplateRenderer`(또는 `EmbeddedAspectran.render(templateId, ...)`)를 통해 이메일 본문이나 알림 문자열을 렌더링하는 용도로도 재사용할 수 있습니다.
 
 ## 3. 커스텀 ViewDispatcher 확장 구현
 
