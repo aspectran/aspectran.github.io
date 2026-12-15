@@ -15,16 +15,18 @@ Token-based authentication in Aspectran is primarily achieved through the follow
 
 #### 2.1. `PBEncryptionUtils`
 
-- **Configuration**: The encryption algorithm, password, and salt are set via JVM system properties. This configuration is loaded only once at application startup.
-    - `aspectran.encryption.password`: The password to be used for encryption.
+- **Configuration**: The encryption algorithm, password, and salt are configured via JVM system properties. This configuration is loaded when `PBEncryptionUtils` is first initialized, and can be reloaded at runtime by calling `PBEncryptionUtils.reload()` if system properties change. (When encryption properties are defined under `system.properties` in `aspectran-config.apon`, `DefaultCoreService` automatically invokes `PBEncryptionUtils.reload()` during initialization.)
+    - `aspectran.encryption.password`: The password to be used for encryption. (Required when using the global default encryptor; attempting encryption or decryption without it throws `InsufficientEnvironmentException`.)
     - `aspectran.encryption.algorithm`: The encryption algorithm (default: `PBEWITHHMACSHA256ANDAES_128`).
-    - `aspectran.encryption.salt`: (Optional) A fixed salt to be used for encryption. (Note: AES-based algorithms require a salt of at least 16 characters, while legacy algorithms require at least 8 characters.)
-- **Features**: When using modern AES-based algorithms, it automatically manages the necessary initialization vector (IV) for enhanced security. Using a fixed salt allows for deterministic encryption results with legacy algorithms. (Note: For AES algorithms, the output remains non-deterministic even with a fixed salt due to the random IV.)
+    - `aspectran.encryption.salt`: (Optional) A fixed salt to be used for encryption. (Note: The salt must be at least 8 characters long, and AES-based algorithms require at least 16 characters. You can verify configuration validity in advance using `PBEncryptionUtils.validate(algorithm, password, salt)`.)
+- **Features**:
+    - **URL-Safe Base64 Encoding**: Encrypted strings are encoded using URL-safe Base64 without padding (`Base64.getUrlEncoder().withoutPadding()`). Because characters such as `+`, `/`, and `=` are omitted, tokens can be safely embedded in URL paths or query parameters without additional URL encoding.
+    - **Automatic IV Management**: When using modern AES-based algorithms, it automatically manages the necessary initialization vector (IV, `RandomIvGenerator`) for enhanced security. Using a fixed salt allows for deterministic encryption results with legacy algorithms. (Note: For AES algorithms, the output remains non-deterministic even with a fixed salt due to the random IV.)
 
 #### 2.2. `PBTokenIssuer`
 
-- **Role**: Issues a basic token without an expiration time. It's useful for scenarios where tokens do not need to expire automatically or are managed through other means (e.g., a revocation list).
-- **Functionality**: It encrypts a `Parameters` object to create a token. It provides methods to create, parse, and validate these tokens, either using the globally configured password or by supplying a password on a per-operation basis.
+- **Role**: Issues a basic token without an expiration time. It is useful for scenarios where tokens do not need to expire automatically or are managed through other means (e.g., a revocation list).
+- **Functionality**: It encrypts a `Parameters` object to create a token. It provides methods to create (`createToken`), parse (`parseToken`), and validate (`validate`) these tokens, either using the globally configured password or by supplying a password and salt on a per-operation basis.
 
 #### 2.3. `TimeLimitedPBTokenIssuer`
 
@@ -32,13 +34,16 @@ Token-based authentication in Aspectran is primarily achieved through the follow
 - **Token Structure**: The token is structured as `encrypt(expiration_timestamp + "_" + payload)`.
     - **Expiration Timestamp**: The expiration time (as a Unix timestamp in milliseconds) is converted to a base-36 string to make it shorter.
     - **Payload**: Additional data, such as user information, contained in a `Parameters` object.
-- **Default Expiration**: If no expiration time is specified, a default of 30 seconds is used.
+- **Default Expiration**: If no expiration time is specified, a default of 30 seconds (`DEFAULT_EXPIRATION_TIME`) is used.
+- **Empty Payload & Validation-Only APIs**: Overloads such as `createToken()` and `createToken(long expirationTime)` allow issuing tokens with an empty payload, and `getToken()` is provided as an alias for `createToken()` for static bean getter or ASEL access. When you only need to check validity and expiration without reading the payload, you can call `validate(...)`.
 
 #### 2.4. Exception Handling
 
-When parsing or validating a token, specific exceptions are thrown to indicate the nature of the failure:
-- `InvalidPBTokenException`: This is the base exception, thrown when a token is malformed, has been tampered with, or cannot be decrypted.
+When creating, parsing, or validating a token, specific exceptions are thrown to indicate the nature of the failure:
+- `InvalidPBTokenException`: This is the base checked exception, thrown when a token is malformed, has been tampered with, or cannot be decrypted.
 - `ExpiredPBTokenException`: A subclass of `InvalidPBTokenException`, this is thrown specifically when a time-limited token has passed its expiration time. This allows you to handle expired tokens differently from invalid ones, for example, by prompting the user to refresh their session.
+- `IllegalArgumentException`: Thrown if a `null` or empty token is passed to `parseToken(...)` or `validate(...)`, or if a `null` payload or empty password is passed to `createToken(...)`.
+- `InsufficientEnvironmentException`: Thrown when calling methods that rely on the global default configuration if the `aspectran.encryption.password` system property is not set.
 
 ## 3. Example of Authentication Token Generation and Usage
 
@@ -46,19 +51,19 @@ Let's look at how tokens are configured and used in a real Aspectran application
 
 #### 3.1. Setting the Encryption Password
 
-First, set the password to be used for encryption through system properties in the `aspectran-config.apon` file.
+First, set the password and (optionally) salt to be used for encryption through system properties in the `aspectran-config.apon` file. When specifying a fixed salt with the default `PBEWITHHMACSHA256ANDAES_128` algorithm, provide a string of at least 16 characters.
 
 ```apon
 system: {
     properties: {
         aspectran.encryption.password: demo!
-        aspectran.encryption.salt: demo-salt
+        aspectran.encryption.salt: demo-fixed-salt-16
         # ... other properties
     }
 }
 ```
 
-When the application starts, `PBEncryptionUtils` reads this password and salt and initializes the default encryptor.
+When the application starts, `DefaultCoreService` registers these properties as JVM system properties and calls `PBEncryptionUtils.reload()` to initialize the default encryptor. (Note that the actual `aspectow-appmon` demo configuration omits a fixed salt and sets `aspectran.encryption.algorithm: PBEWithMD5AndTripleDES` alongside `aspectran.encryption.password: demo!` to keep demo tokens shorter.)
 
 #### 3.2. Issuing a Token
 
@@ -72,10 +77,17 @@ import com.aspectran.utils.apon.VariableParameters;
 public class AuthService {
 
     /**
-     * Issues a token with the default expiration time (30 seconds).
+     * Issues an empty-payload token with the default expiration time (30 seconds).
      */
     public String issueSimpleToken() {
         return TimeLimitedPBTokenIssuer.createToken();
+    }
+
+    /**
+     * Issues an empty-payload token with a custom expiration time.
+     */
+    public String issueShortLivedToken(long expirationMillis) {
+        return TimeLimitedPBTokenIssuer.createToken(expirationMillis);
     }
 
     /**
@@ -93,11 +105,14 @@ public class AuthService {
 }
 ```
 
+If you need a perpetual token without an expiration time, you can similarly use `PBTokenIssuer.createToken(payload)`.
+
 #### 3.3. Validating a Token
 
-The client (e.g., a WebSocket client) sends the issued token included in its request. The server validates this token to check if the request is authorized. A robust implementation should handle different failure scenarios, such as expired tokens versus invalid ones.
+The client (e.g., a WebSocket client) sends the issued token included in its request. The server validates this token to check if the request is authorized. Because `parseToken(...)` and `validate(...)` throw `IllegalArgumentException` when given a `null` or empty string, verify that the token is present first, then handle expired tokens separately from other invalid token errors.
 
 ```java
+import com.aspectran.utils.StringUtils;
 import com.aspectran.utils.apon.Parameters;
 import com.aspectran.utils.security.ExpiredPBTokenException;
 import com.aspectran.utils.security.InvalidPBTokenException;
@@ -109,6 +124,9 @@ import com.aspectran.utils.security.TimeLimitedPBTokenIssuer;
 protected boolean checkAuthorized(@NonNull Session session) {
     // Extract the token from the URL path. (e.g., /backend/{token}/websocket)
     String token = session.getPathParameters().get("token");
+    if (!StringUtils.hasText(token)) {
+        return false;
+    }
     try {
         // Validate the token and parse the payload in one step.
         Parameters payload = TimeLimitedPBTokenIssuer.parseToken(token);
@@ -127,6 +145,17 @@ protected boolean checkAuthorized(@NonNull Session session) {
         logger.error("Invalid token received: {}", e.getToken(), e);
         return false;
     }
+}
+```
+
+If you only need to verify token validity and expiration without extracting a payload (for example, as `WebsocketMessageRelayer` in `aspectow-appmon` does via `AppMonTokenIssuer.validateToken(token)`), you can call `TimeLimitedPBTokenIssuer.validate(token)`:
+
+```java
+try {
+    TimeLimitedPBTokenIssuer.validate(token);
+    return true;
+} catch (InvalidPBTokenException e) {
+    return false;
 }
 ```
 
@@ -193,21 +222,26 @@ try {
 
 #### 4.4. Working with Custom Payload Types
 
-For better type safety and code organization, you can define a custom class that extends `com.aspectran.utils.apon.Defaultarameters` to represent your token payload. When parsing the token, you can specify this class to have the payload automatically mapped to your custom type.
+For better type safety and code organization, you can define a custom class that extends `com.aspectran.utils.apon.DefaultParameters` to represent your token payload. When parsing the token, you can specify this class to have the payload automatically mapped to your custom type.
 
 **1. Define a custom payload class:**
 ```java
-import com.aspectran.utils.apon.Defaultarameters;
+import com.aspectran.utils.apon.DefaultParameters;
 import com.aspectran.utils.apon.ParameterKey;
-import com.aspectran.utils.apon.ParameterValueType;
+import com.aspectran.utils.apon.ValueType;
 
-public class UserPayload extends Defaultarameters {
+public class UserPayload extends DefaultParameters {
 
-    private static final ParameterKey userId = new ParameterKey("userId", ParameterValueType.STRING);
-    private static final ParameterKey role = new ParameterKey("role", ParameterValueType.STRING);
+    private static final ParameterKey userId = new ParameterKey("userId", ValueType.STRING);
+    private static final ParameterKey role = new ParameterKey("role", ValueType.STRING);
+
+    private static final ParameterKey[] parameterKeys = {
+            userId,
+            role
+    };
 
     public UserPayload() {
-        super(userId, role);
+        super(parameterKeys);
     }
 
     public String getUserId() {
@@ -239,6 +273,14 @@ try {
     // Handle exception
 }
 ```
+
+#### 4.5. Other PBE Utilities and Related Features
+
+Beyond issuing authentication tokens, `PBEncryptionUtils` integrates with other encryption features across Aspectran:
+
+- **General String Encryption/Decryption and Validation**: For sensitive values that do not require a token envelope (such as database credentials or API keys), you can call `PBEncryptionUtils.encrypt(...)` and `PBEncryptionUtils.decrypt(...)` directly. To verify that externally provided encryption settings are valid for a chosen algorithm, use `PBEncryptionUtils.validate(algorithm, password, salt)`.
+- **Aspectran Shell Built-in Commands**: Aspectran Shell provides built-in `encrypt` and `decrypt` commands (supporting `-a` algorithm, `-p` password, and `-s` salt options) so you can generate or inspect encrypted strings directly from the terminal.
+- **Encrypted Properties Files**: When `PropertiesLoaderUtils` loads properties files whose names end with `encrypted.properties`, values wrapped in `ENC(...)` are automatically decrypted using the default encryptor from `PBEncryptionUtils`.
 
 ## 5. Conclusion
 
