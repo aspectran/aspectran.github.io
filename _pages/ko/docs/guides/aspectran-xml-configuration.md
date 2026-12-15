@@ -5,7 +5,7 @@ subheadline: 핵심 가이드
 
 Aspectran은 XML 설정을 통해 애플리케이션의 핵심 구성 요소인 빈(Bean), 트랜슬릿(Translet), 애스펙트(Aspect) 등을 정의합니다. XML을 사용하면 소스 코드 변경 없이 구성과 관계를 정의할 수 있어 유연성이 높습니다.
 
-이 설정 파일의 유효성 검증을 위해 Aspectran은 XML 스키마(XSD) 대신 DTD(문서 종류 정의)를 사용합니다. 이는 Aspectran의 실용주의적 설계 철학을 반영하는 선택입니다. DTD는 설정의 구조적 무결성을 검증하는 데 충분하며, 데이터 값의 유효성 같은 세부적인 검증은 프레임워크 내부에서 직접 처리하여 일관성을 유지합니다. 이를 통해 불필요한 복잡성을 배제하고 설정의 명확성을 높였습니다.
+이 설정 파일의 유효성 검증을 위해 Aspectran은 XML 스키마(XSD) 대신 DTD(Document Type Definition)를 사용합니다. 이는 Aspectran의 실용주의적 설계 철학을 반영하는 선택입니다. DTD는 설정의 구조적 무결성을 검증하는 데 충분하며, 데이터 값의 유효성 같은 세부적인 검증은 프레임워크 내부에서 직접 처리하여 일관성을 유지합니다. 이를 통해 불필요한 복잡성을 배제하고 설정의 명확성을 높였습니다.
 
 이 문서는 Aspectran XML 설정 파일(`aspectran-config.xml`)에 사용되는 모든 요소를 상세히 설명합니다.
 
@@ -52,7 +52,7 @@ Aspectran 프레임워크의 전역적인 동작을 제어하는 설정을 정�
     -   `transletNamePrefix`: 모든 트랜슬릿 이름에 공통적으로 추가될 접두사를 지정합니다.
     -   `transletNameSuffix`: 모든 트랜슬릿 이름에 공통적으로 추가될 접미사를 지정합니다.
     -   `pointcutPatternVerifiable`: `true`로 설정하면 애플리케이션 시작 시 AOP 포인트컷 표현식의 유효성을 검증합니다. `false`로 설정하면 검증을 생략하여 시작 시간을 단축할 수 있지만, 잘못된 표현식이 런타임 오류를 유발할 수 있습니다.
-    -   `defaultTemplateEngineBean`: `transform` 액션에서 특정 템플릿 엔진을 지정하지 않았을 때 기본으로 사용할 템플릿 엔진 빈의 ID를 지정합니다.
+    -   `defaultTemplateEngineBean`: `<template>`이나 `<transform>` 응답에서 특정 템플릿 엔진을 지정하지 않았을 때 기본으로 사용할 템플릿 엔진 빈의 ID를 지정합니다.
     -   `defaultSchedulerBean`: `schedule` 규칙에서 특정 스케줄러를 지정하지 않았을 때 기본으로 사용할 스케줄러 빈의 ID를 지정합니다.
 -   `value` (필수): 설정할 값을 지정합니다.
 
@@ -91,7 +91,7 @@ Aspectran 프레임워크의 전역적인 동작을 제어하는 설정을 정�
 
 #### `<environment>` 속성 상세
 
--   `profile` (필수): 설정을 적용할 프로파일의 이름을 지정합니다. 프로파일 이름 앞에 `!`를 붙이면 해당 프로파일이 활성화되지 않았을 때를 의미합니다. 여러 프로파일은 쉼표나 공백으로 구분하여 지정할 수 있습니다.
+-   `profile` (선택): 설정을 적용할 프로파일의 이름을 지정합니다. 프로파일 이름 앞에 `!`를 붙이면 해당 프로파일이 활성화되지 않았을 때를 의미합니다. 여러 프로파일은 쉼표나 공백으로 구분하여 지정할 수 있으며, 생략하면 프로파일과 무관하게 적용됩니다.
 
 ```xml
 <!-- 'dev' 프로파일이 활성화될 때 적용될 환경 설정 -->
@@ -109,7 +109,7 @@ Aspectran 프레임워크의 전역적인 동작을 제어하는 설정을 정�
 
 ### 1.6. `<append>`
 
-다른 XML 또는 APON 설정 파일을 현재 설정에 포함시킵니다. 이 요소는 설정을 모듈화하는 기본이며, 특히 XML에서 환경별 빈(Bean) 정의를 관리하고 외부 모듈 구성을 포함하는 핵심적인 메커니즘입니다.
+다른 XML 또는 APON 설정 파일을 현재 설정에 포함시킵니다. 이 요소는 설정을 모듈화하는 기본 수단이며, 특히 XML에서 환경별 빈(Bean) 정의를 관리하고 외부 모듈 구성을 포함하는 핵심적인 메커니즘입니다.
 
 XML 또는 APON 설정 문서에서 `<append>` 요소를 발견하면, 프레임워크는 해당 리소스를 그 지점에서 즉시 인라인으로 파싱하지 않고 **보류(Pending)** 상태 목록에 등록해 둡니다. 현재 문서 전체의 규칙 파싱이 끝난 후 비로소 대기 중이던 `<append>` 대상 문서들을 순차적으로 읽어 기존 구성 규칙에 **추가(Append)**하는 지연 파싱(Deferred Parsing) 방식으로 동작합니다. `<append>`라는 명칭은 이처럼 '현재 문서 파싱이 완결된 후 제일 나중에 추가로 파싱되어 결합된다'는 핵심 동작 특징에서 유래되었습니다.
 
@@ -121,7 +121,7 @@ XML 또는 APON 설정 문서에서 `<append>` 요소를 발견하면, 프레임
 -   `resource`: 클래스패스 경로를 기준으로 리소스를 포함합니다. 가장 일반적으로 사용됩니다.
 -   `url`: URL을 통해 원격 파일을 포함합니다.
 -   `format`: 포함할 파일의 형식 (`xml` 또는 `apon`)을 지정합니다. 생략 시 파일 확장자에 따라 자동 감지되며, 확장자가 없으면 `xml`이 기본값입니다.
--   `profile`: 특정 프로파일이 활성화되었을 때만 해당 파일을 포함하는 강력한 속성입니다.
+-   `profile`: 특정 프로파일이 활성화되었을 때만 해당 파일을 포함하도록 제어하는 강력한 속성입니다.
 
 #### `<append>` 자식 블록을 활용한 스코프 오버라이딩 (Scoped Overriding)
 
@@ -208,17 +208,17 @@ Aspectran은 무분별한 전역 오버라이딩으로 인한 유지보수의 �
 -   **`<parameter>`**: 요청 파라미터를 정의합니다.
 -   **`<attribute>`**: 트랜슬릿 컨텍스트 내에서 사용할 속성을 정의합니다.
 -   **`<argument>`**: 빈의 생성자에 전달할 인자를 정의합니다.
--   **`<property>`**: 빈의 속성(수정자)에 값을 주입합니다.
+-   **`<property>`**: 빈의 속성(프로퍼티/setter)에 값을 주입합니다.
 
 #### 항목 요소 속성 상세
 
 -   `name`: 항목의 이름(키)을 지정합니다. (예: 속성명, 파라미터명)
 -   `value`: 항목의 값을 리터럴로 지정합니다. AsEL(e.g., `#{...}`, `%{...}`)을 사용하여 다른 빈이나 속성을 참조할 수 있습니다.
--   `valueType`: 값의 타입을 명시적으로 지정합니다. (`string`, `int`, `long`, `float`, `double`, `boolean`, `file`, `bean` 등)
--   `type`: 컬렉션 타입을 지정합니다. (`array`, `list`, `set`, `map`, `properties`)
+-   `valueType`: 값의 타입을 명시적으로 지정합니다. (`string`, `int`, `long`, `float`, `double`, `boolean`, `parameters`, `file`, `multipart-file`, `bean`)
+-   `type`: 항목의 값 구조 타입을 지정합니다. (`single`(기본값), `array`, `list`, `set`, `map`, `properties`)
 -   `tokenize`: `value` 속성의 문자열에서 특별한 토큰(예: `#{...}`, `@{...}`)을 파싱할지 여부를 결정하는 불리언 속성입니다. `true`(기본값)이면 토큰 표현식을 파싱하고, `false`이면 전체 값을 단일 리터럴 문자열로 취급합니다.
--   `mandatory`: `true`로 설정하면, 해당 항목이 필수 값임을 나타냅니다. (주로 `<parameter>`에서 사용)
--   `secret`: `true`로 설정하면, 해당 항목의 값을 암호화된 상태로 관리합니다.
+-   `mandatory`: `true`로 설정하면, 해당 항목이 필수 값임을 나타냅니다. (`<item>`, `<parameter>`, `<attribute>`에서 사용 가능하며, 주로 `<parameter>`에서 사용)
+-   `secret`: `true`로 설정하면, 해당 항목이 비밀번호와 같은 민감한 입력 값임을 표시합니다. 예를 들어 대화형 쉘(Shell) 환경에서 프롬프트로 입력받을 때 입력 문자가 화면에 노출되지 않고 마스킹(`****`) 처리됩니다. (`<item>`, `<parameter>`, `<attribute>`에서 사용)
 
 ### 2.2. 프로파일 적용을 위한 래퍼 요소
 
@@ -260,14 +260,14 @@ Aspectran에서 애스펙트는 로깅, 트랜잭션, 보안과 같이 애플리
 -   **`^methodNamePattern`**: (선택 사항) 메소드 이름과 일치합니다.
 
 **예제 1: 와일드카드 포인트컷 (기본값)**
-가장 일반적인 유형입니다. 세그먼트 내의 모든 문자와 일치하는 `*`와 여러 세그먼트에 걸쳐 모든 문자와 일치하는 `**`를 사용합니다.
+가장 일반적인 유형입니다. 구분자(`/` 또는 `.`)를 넘지 않는 단일 세그먼트 내의 모든 문자와 일치하는 `*`와, 여러 세그먼트에 걸쳐 모든 문자와 일치하는 `**`를 사용합니다.
 
 ```xml
 <joinpoint>
     pointcut: {
-        type: wildcard        // 기본값이므로 생략 가능
-        +: /api/**            // /api/ 아래의 모든 트랜슬릿과 일치
-        -: /api/internal/*    // /api/internal/ 바로 아래의 트랜슬릿은 제외
+        type: wildcard        # 기본값이므로 생략 가능
+        +: /api/**            # /api/ 아래의 모든 트랜슬릿과 일치
+        -: /api/internal/*    # /api/internal/ 바로 아래의 트랜슬릿은 제외
     }
 </joinpoint>
 ```
@@ -279,7 +279,7 @@ Aspectran에서 애스펙트는 로깅, 트랜잭션, 보안과 같이 애플리
 <joinpoint>
     pointcut: {
         type: regexp
-        +: /users/\d+        // /users/1, /users/123 등과 일치
+        +: /users/\d+        # /users/1, /users/123 등과 일치
     }
 </joinpoint>
 ```
@@ -302,7 +302,7 @@ Aspectran에서 애스펙트는 로깅, 트랜잭션, 보안과 같이 애플리
 -   `<before>`: 조인포인트 실행 **전**에 액션을 실행합니다. 유효성 검증, 보안 인증 확인, 응답 헤더 주입 등에 사용됩니다.
 -   `<after>`: 조인포인트가 성공적으로 완료된 **후**에만 액션을 실행합니다. 예외가 발생하면 실행을 건너뜁니다.
 -   `<finally>`: 조인포인트의 성공 또는 실패 여부에 관계없이 항상 마지막에 액션을 실행합니다. 리소스 해제 및 세션 정리에 가장 이상적인 위치입니다.
-    -   **`<finally>` 내부의 `<thrown>`을 이용한 예외 시 명시적 롤백/처리**: `<finally>` 블록은 선택적으로 `<thrown>` 자식 요소를 포함할 수 있습니다 (`<!ELEMENT finally (thrown?, ...) >`). 이 중첩된 `<thrown>` 내부의 액션(예: `<invoke method="rollback"/>`)은 조인포인트에서 예외가 발생한 경우에만 실행되며, **`<finally>`의 일반 자원 정리 액션(예: `<invoke method="close"/>`)보다 항상 먼저 실행**되어 안전한 트랜잭션 롤백과 리소스 해제를 완벽하게 보장합니다.
+    -   **`<finally>` 내부의 `<thrown>`을 이용한 예외 시 명시적 롤백/처리**: `<finally>` 블록은 선택적으로 `<thrown>` 자식 요소를 포함할 수 있습니다(`<!ELEMENT finally (thrown?, (headers | echo | (action | invoke)))>`). 이 중첩된 `<thrown>` 내부의 액션(예: `<invoke method="rollback"/>`)은 조인포인트에서 예외가 발생한 경우에만 실행되며, **`<finally>`의 일반 자원 정리 액션(예: `<invoke method="close"/>`)보다 항상 먼저 실행**되어 안전한 트랜잭션 롤백과 리소스 해제를 완벽하게 보장합니다.
 
 다음의 선언적 트랜잭션 예제는 이를 완벽하게 보여줍니다:
 ```xml
@@ -361,10 +361,10 @@ public class MyService {
     </joinpoint>
     <advice bean="loggingAdviceBean"/> <!-- 다른 어드바이스를 가질 수 있음 -->
     <exception>
-        <description>모든 서비스 메소드에서 발생하는 DataAccessExceptions를 잡아 사용자 친화적인 오류로 변환합니다.</description>
+        <description>모든 서비스 메소드에서 발생하는 DataAccessLayerException을 잡아 사용자 친화적인 오류로 변환합니다.</description>
         <thrown type="com.example.app.exceptions.DataAccessLayerException">
-            <!-- 표준 오류 페이지나 JSON 응답을 렌더링하는 트랜슬릿으로 포워드합니다. -->
-            <forward translet="/error/databaseError"/>
+            <!-- 표준 오류 페이지나 JSON 응답을 렌더링하는 뷰로 디스패치합니다. -->
+            <dispatch name="error/databaseError"/>
         </thrown>
         <thrown> <!-- 다른 모든 예외를 잡습니다. -->
             <invoke bean="errorLoggingService" method="logGenericError"/>
@@ -373,7 +373,7 @@ public class MyService {
 </aspect>
 ```
 이 예제에서:
--   서비스 메소드가 `DataAccessLayerException`을 발생시키면, 요청은 `/error/databaseError` 트랜슬릿으로 포워드됩니다.
+-   서비스 메소드가 `DataAccessLayerException`을 발생시키면, 요청은 `error/databaseError` 뷰로 디스패치됩니다.
 -   다른 예외가 발생하면, `errorLoggingService` 빈의 `logGenericError` 메소드가 호출됩니다.
 
 ### 3.5. AOP 예제
@@ -386,20 +386,20 @@ public class MyService {
 ```java
 package com.example.app.aop;
 
-import com.aspectran.core.activity.Activity;
-import com.aspectran.core.util.logging.Logger;
-import com.aspectran.core.util.logging.LoggerFactory;
+import com.aspectran.core.activity.Translet;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 public class RequestLoggingAdvice {
 
     private static final Logger logger = LoggerFactory.getLogger(RequestLoggingAdvice.class);
 
-    public void startLog(Activity activity) {
-        logger.info(">> Request received for: " + activity.getTransletName());
+    public void startLog(Translet translet) {
+        logger.info(">> Request received for: " + translet.getTransletName());
     }
 
-    public void endLog(Activity activity) {
-        logger.info("<< Request finished for: " + activity.getTransletName());
+    public void endLog(Translet translet) {
+        logger.info("<< Request finished for: " + translet.getTransletName());
     }
 }
 ```
@@ -427,7 +427,7 @@ public class RequestLoggingAdvice {
 
 **예제 2: 빈 레벨 선언적 트랜잭션**
 
-이 애스펙트는 `orderService`의 메소드에 트랜잭션 로직을 적용합니다. `OrderService` 내의 대상 메소드들은 반드시 `@Advisable`로 어노테이션되어야 합니다.
+이 애스펙트는 `orderService`의 메소드에 트랜잭션 로직을 적용합니다. `OrderService` 내의 대상 메소드들은 반드시 `@Advisable` 어노테이션이 선언되어 있어야 합니다.
 
 *1단계: 서비스 메소드를 어드바이스 가능으로 표시*
 ```java
@@ -485,7 +485,7 @@ public class OrderService {
 -   `id`: 빈을 식별하는 고유한 이름입니다. 이 ID는 `#{beanId}`와 같은 표현식을 사용하여 설정의 다른 부분에서 빈을 참조하는 데 사용됩니다.
 -   `class`: 인스턴스화할 빈의 정규화된 클래스 이름(또는 정의된 `<typeAlias>`)입니다. `scan` 속성과 함께 사용할 수 없습니다.
 -   `scan`: 하나 이상의 기본 패키지를 스캔하여 클래스를 자동으로 빈으로 등록합니다. 모든 빈을 명시적으로 XML에 정의할 필요를 줄여주는 강력한 컴포넌트 스캔 기능입니다. Ant 스타일의 와일드카드(`*`, `**`)를 사용할 수 있습니다.
--   `mask`: `scan` 속성과 함께 사용됩니다. 스캔된 클래스의 정규화된 클래스 이름으로부터 빈 ID를 동적으로 생성하기 위한 패턴을 정의합니다. `mask`의 `*`는 `scan` 속성의 와일드카드와 일치하는 클래스 이름의 일부로 대체됩니다.
+-   `mask`: `scan` 속성과 함께 사용됩니다. 스캔된 클래스의 정규화된 전체 클래스 이름(FQCN)에 와일드카드 패턴을 적용하여, 리터럴 부분은 제거하고 와일드카드(`*`, `**` 등)와 일치하는 부분만 추출해 빈 ID를 생성합니다. (예: `mask="com.example.app.services.*"`를 지정하면 `com.example.app.services.UserService`에서 `UserService`만 추출됩니다.)
 -   `scope`: 빈의 생명주기 범위를 지정합니다. 기본값은 `singleton`입니다.
     -   `singleton`: 컨테이너당 빈의 인스턴스가 하나만 생성됩니다. 기본 스코프입니다.
     -   `prototype`: 빈이 요청될 때마다 새로운 인스턴스가 생성됩니다.
@@ -497,7 +497,8 @@ public class OrderService {
 -   `destroyMethod`: 빈이 컨테이너에서 제거될 때(예: 컨테이너가 종료될 때) 호출될 메소드를 지정합니다. 리소스를 해제하는 데 유용합니다.
 -   `dependsOn`: 현재 빈이 생성되기 전에 먼저 생성되어야 하는 빈들의 ID를 지정합니다. 쉼표로 구분하여 여러 개를 지정할 수 있습니다. 이를 통해 초기화 순서와 파괴 순서(역순)를 제어할 수 있습니다.
 -   `lazyInit`: `true`인 경우, 빈은 애플리케이션 시작 시점이 아니라 처음 요청될 때 생성됩니다. `singleton` 빈에만 적용됩니다. 기본값은 `false`입니다.
--   `important`: `true`인 경우, 동일한 타입의 여러 빈이 존재할 때 의존성 주입을 위한 기본 후보로 표시됩니다. 기본값은 `false`입니다.
+-   `lazyDestroy`: `true`로 설정하면, 스코프 종료 시 일반 빈들이 모두 파괴된 후 가장 마지막에 지연 파괴되도록 지정합니다. 기본값은 `false`입니다.
+-   `important`: `true`로 설정하면, 동일한 ID나 타입을 가진 다른 빈 정의에 의해 이 빈이 덮어쓰이는(Override) 것을 방지합니다. 나중에 동일한 ID나 타입의 빈을 중복 등록하려고 하면 `BeanRuleException`이 발생합니다. 기본값은 `false`입니다.
 
 ### 4.1. 간단한 빈 정의하기
 
@@ -553,18 +554,18 @@ Aspectran은 생성자 주입과 수정자 주입 두 가지 주요 의존성 �
 <!-- com.example.app.services와 그 하위 패키지 아래의 모든 클래스를 스캔합니다. -->
 <bean scan="com.example.app.services.**"/>
 ```
-위와 같이 설정하면, Aspectran은 주어진 패키지(`**` 덕분에 하위 패키지 포함)를 스캔하고 발견된 클래스들을 빈으로 등록합니다. 기본적으로 빈 ID는 정규화되지 않은 클래스 이름으로부터 생성됩니다(예: `UserService`는 `userService`가 됨).
+위와 같이 `id`와 `mask`를 지정하지 않고 스캔하면, 발견된 클래스들은 별도의 빈 ID 없이 **클래스 타입 기준**으로 컨테이너에 등록됩니다. (단, 클래스에 `@Component`와 `@Bean("customId")`가 선언되어 있다면 해당 어노테이션의 ID로도 등록됩니다.)
 
-스캔된 빈에 예측 가능한 ID를 부여하기 위해 `mask` 속성을 사용할 수 있습니다. 예를 들어, `com.example.app.services.UserService`를 스캔하고 빈 ID를 `userService`로 지정하고 싶을 때:
+스캔된 빈에 빈 ID를 부여하려면 `id` 속성이나 `mask` 속성을 함께 사용할 수 있습니다. `id="*"`만 지정하고 `mask`를 생략하면 정규화된 전체 클래스 이름(예: `com.example.app.services.UserService`)이 빈 ID가 됩니다. 특정 부분만 추출하여 간결한 빈 ID를 부여하고 싶다면 `mask` 속성을 사용합니다. 예를 들어, `com.example.app.services.UserService`를 스캔하고 빈 ID를 `UserService`로 지정하고 싶을 때 다음과 같이 작성합니다:
 
 ```xml
 <!--
   'com.example.app.services.UserService'와 같은 클래스를 스캔하고
-  'userService'라는 ID로 등록합니다.
+  mask 패턴의 '*'에 해당하는 'UserService'를 ID로 등록합니다.
 -->
-<bean scan="com.example.app.services.*Service" mask="*Service"/>
+<bean scan="com.example.app.services.*Service" mask="com.example.app.services.*"/>
 ```
-`mask`에서 `*`는 `scan` 패턴의 `*`와 일치하는 클래스 이름 부분을 위한 플레이스홀더 역할을 합니다. `*Service`는 카멜 케이스(camel-case) 빈 ID로 변환되므로, `UserService`는 `userService`가 됩니다.
+`mask` 속성은 전체 클래스 이름에서 리터럴 부분을 제거하고 와일드카드(`*`, `**` 등)와 일치하는 부분만 추출하여 빈 ID로 사용합니다(카멜 케이스로 자동 변환되지 않고 원래 대소문자를 유지합니다). 위 예시에서 `mask="com.example.app.services.*"`는 `com.example.app.services.UserService`에서 `UserService`를 추출하여 빈 ID로 등록합니다. 여기에 `id="service.*"`를 함께 지정하면 `service.UserService`처럼 접두사/접미사를 조합한 빈 ID를 만들 수도 있습니다.
 
 ### 4.4. 팩토리 메소드 사용하기
 
@@ -654,18 +655,7 @@ Aspectran은 생성자 주입과 수정자 주입 두 가지 주요 의존성 �
 ```
 
 #### 3) 커스텀 `BeanClassFilter` 클래스 연동 예시
-단순 이름 패턴 매칭 외에 어노테이션 검사나 특정 인터페이스 구현 여부, 또는 동적 Bean ID 변환 등 고급 로직이 필요한 경우 커스텀 필터 클래스를 지정할 수 있습니다:
-
-```xml
-<bean scan="com.example.app.**">
-    <!-- XML 속성으로 필터 클래스 지정 -->
-    <filter class="com.example.app.filter.CustomBeanClassFilter">
-        -: **.*Test
-    </filter>
-</bean>
-```
-
-또는 APON 본문 내에 `class:` 키로 직접 정의할 수도 있습니다:
+단순 이름 패턴 매칭 외에 어노테이션 검사나 특정 인터페이스 구현 여부, 또는 동적 Bean ID 변환 등 고급 로직이 필요한 경우, `<filter>` 본문의 APON 구문 내에 `class:` 키로 커스텀 필터 클래스를 지정할 수 있습니다:
 
 ```xml
 <bean scan="com.example.app.**">
@@ -685,7 +675,7 @@ Aspectran은 생성자 주입과 수정자 주입 두 가지 주요 의존성 �
 -   `name` (필수): 트랜슬릿을 식별하는 고유한 이름입니다. 웹 환경에서는 일반적으로 URL 경로가 사용됩니다. Ant 스타일의 와일드카드(`*`, `**`)를 사용하여 여러 URL을 단일 트랜슬릿에 매핑할 수 있습니다.
 -   `scan`: 지정된 디렉터리의 파일(예: JSP, HTML 파일)을 스캔하여 트랜슬릿을 자동으로 생성합니다. 명시적인 정의 없이 간단한 뷰 기반 트랜슬릿을 만드는 데 유용합니다.
 -   `mask`: `scan`과 함께 사용됩니다. 스캔된 파일 경로의 일부를 추출하여 트랜슬릿 이름으로 사용합니다.
--   `method`: 허용되는 요청 메소드를 지정합니다. 웹 컨텍스트에서는 `GET`, `POST`, `PUT`, `DELETE`와 같은 HTTP 메소드에 해당합니다. 쉼표로 구분하여 여러 메소드를 나열할 수 있습니다. 지원되지 않는 메소드로 요청이 들어오면 `405 Method Not Allowed` 오류가 반환됩니다.
+-   `method`: 허용되는 요청 메소드를 지정합니다. 웹 컨텍스트에서는 `GET`, `POST`, `PUT`, `DELETE`와 같은 HTTP 메소드에 해당합니다. 쉼표로 구분하여 여러 메소드를 나열할 수 있습니다. 일치하는 메소드의 트랜슬릿이 없으면 `TransletNotFoundException`이 발생합니다(웹 환경에서 다른 정적 리소스도 없으면 `404 Not Found` 응답).
 -   `async`: `true`이면 트랜슬릿이 비동기적으로 처리되고 요청 처리 스레드는 즉시 해제됩니다. 장기 실행 작업에 유용합니다. 기본값은 `false`입니다.
 -   `timeout`: 비동기 처리 시 타임아웃 시간을 밀리초(ms) 단위로 지정합니다.
 
@@ -695,10 +685,10 @@ Aspectran은 생성자 주입과 수정자 주입 두 가지 주요 의존성 �
 
 #### `<request>` 속성 상세
 
--   `method`: `<translet>`의 `method` 속성과 동일합니다. 여기에 정의하면 가독성이 향상될 수 있습니다.
+-   `method`: 이 트랜슬릿에서 허용할 단일 요청 메소드를 지정합니다. `<translet>`의 `method` 속성과 달리 단일 메소드만 지정할 수 있으며, 허용되지 않은 메소드로 요청이 들어오면 `RequestMethodNotAllowedException`이 발생합니다(웹 환경에서는 `405 Method Not Allowed` 응답).
 -   `encoding`: 요청 매개변수의 문자 인코딩을 지정합니다.
 
-트랜슬릿에 필요한 매개변수를 정의할 수도 있습니다. 필수 매개변수가 누락된 경우 Aspectran은 자동으로 `400 Bad Request` 오류를 반환합니다.
+트랜슬릿에 필요한 매개변수를 정의할 수도 있습니다. 필수 매개변수(`mandatory="true"`)가 누락된 경우 `MissingMandatoryParametersException`이 발생하므로, 필요에 따라 `<exception>` 규칙으로 잡아 `400 Bad Request` 등 적절한 오류 응답을 반환할 수 있습니다.
 
 ```xml
 <translet name="/users/view" method="GET">
@@ -712,13 +702,13 @@ Aspectran은 생성자 주입과 수정자 주입 두 가지 주요 의존성 �
 
 ### 5.2. 콘텐츠 섹션: 액션과 흐름 제어
 
-트랜슬릿의 "콘텐츠" 섹션(`<content>`로 표현되거나 자식 요소로 암시됨)은 수행할 작업을 정의합니다.
+트랜슬릿의 "콘텐츠" 섹션(`<contents>`, `<content>`로 표현되거나 자식 요소로 암시됨)은 수행할 작업을 정의합니다.
 
 -   **`<action>`**: 빈의 메소드를 실행하고 선택적으로 결과를 속성에 저장합니다.
     -   `id`: 액션 결과 속성의 이름입니다.
-    -   `bean`: 실행할 빈의 ID입니다.
-    -   `method`: 호출할 메소드의 이름입니다.
-    -   `singleton`: `false`이면 동일한 `id`를 가진 속성이 이미 존재하는 경우 액션이 실행되지 않습니다. 기본값은 `true`입니다.
+    -   `bean` (필수): 실행할 빈의 ID(또는 `class:` 접두사를 포함한 정규화된 클래스 이름)입니다.
+    -   `method` (필수): 호출할 메소드의 이름입니다.
+    -   `hidden`: `true`로 설정하면 액션의 실행 결과를 응답 출력(예: JSON/XML 변환)에서 숨깁니다. 기본값은 `false`입니다.
 
     ```xml
     <!-- 'userService' 빈에서 'getUser' 메소드 호출 -->
@@ -730,7 +720,10 @@ Aspectran은 생성자 주입과 수정자 주입 두 가지 주요 의존성 �
     ```
 
 -   **`<include>`**: 다른 트랜슬릿의 내용을 포함합니다. 공통 로직을 재사용하는 데 유용합니다.
+    -   `id`: 포함 액션 결과 속성의 이름입니다.
     -   `translet` (필수): 포함할 트랜슬릿의 이름입니다.
+    -   `method`: 포함할 트랜슬릿을 호출할 요청 메소드입니다.
+    -   `hidden`: `true`로 설정하면 실행 결과를 응답 출력에서 숨깁니다. 기본값은 `false`입니다.
 
     ```xml
     <translet name="/api/orders/detail">
@@ -746,7 +739,7 @@ Aspectran은 생성자 주입과 수정자 주입 두 가지 주요 의존성 �
 
     ```xml
     <choose>
-        <when test="!@{user.isAdmin}">
+        <when test="!@{user^isAdmin}">
             <!-- 사용자가 관리자가 아니면 오류 트랜슬릿으로 포워드 -->
             <forward translet="/error/unauthorized"/>
         </when>
@@ -781,12 +774,12 @@ Aspectran은 생성자 주입과 수정자 주입 두 가지 주요 의존성 �
 
 트랜슬릿의 "응답" 섹션(`<response>`으로 표현되거나 자식 요소로 암시됨)은 결과를 클라이언트에게 어떻게 제시할지 결정합니다.
 
--   **`<transform>`**: 액션의 결과(또는 다른 속성)를 JSON이나 XML과 같은 특정 형식으로 변환합니다. 이는 REST API를 구축하는 주요 방법입니다.
-    -   `id`: 변환에 사용할 템플릿의 ID입니다.
-    -   `format`: 출력 형식(예: `json`, `xml`, `text`).
-    -   `engine`: 사용할 템플릿 엔진 빈입니다.
+-   **`<transform>`**: 액션의 결과(또는 다른 속성)를 JSON, XML, 텍스트, APON 등의 특정 형식으로 변환합니다. 이는 REST API를 구축하는 주요 방법입니다. 템플릿을 사용하여 응답을 생성하려면 자식 요소로 `<template>`을 포함할 수 있습니다.
+    -   `format`: 출력 형식(예: `json`, `xml`, `text`, `apon`, `xsl`, `none`).
     -   `contentType`: 응답의 `Content-Type`입니다.
-    -   `pretty`: `true`이면 가독성을 위해 출력을 형식화합니다(예: 들여쓰기된 JSON).
+    -   `encoding`: 응답의 문자 인코딩을 지정합니다.
+    -   `default`: `true`로 설정하면 여러 `<response>`가 정의된 경우 기본 응답으로 지정됩니다. 기본값은 `false`입니다.
+    -   `pretty`: `true`이면 가독성을 위해 출력을 형식화합니다(예: 들여쓰기된 JSON/XML).
 
     ```xml
     <translet name="/api/users/${userId}" method="GET">
@@ -797,8 +790,11 @@ Aspectran은 생성자 주입과 수정자 주입 두 가지 주요 의존성 �
     ```
 
 -   **`<dispatch>`**: 렌더링을 위해 요청을 뷰 기술(JSP, Thymeleaf, Pebble 등)로 전달합니다. 그러면 뷰는 `<action>`에 의해 설정된 속성에 접근할 수 있습니다.
-    -   `name`: 렌더링할 뷰 템플릿의 이름입니다.
+    -   `name` (필수): 렌더링할 뷰 템플릿의 이름입니다.
+    -   `dispatcher`: 사용할 `ViewDispatcher` 빈의 ID입니다.
     -   `contentType`: 응답의 `Content-Type`입니다.
+    -   `encoding`: 응답의 문자 인코딩입니다.
+    -   `default`: 기본 응답 여부(`true` 또는 `false`)입니다.
 
     ```xml
     <translet name="/users/profile" method="GET">
@@ -810,6 +806,9 @@ Aspectran은 생성자 주입과 수정자 주입 두 가지 주요 의존성 �
 
 -   **`<forward>`**: 요청을 내부적으로 다른 트랜슬릿으로 전달합니다. 클라이언트의 URL은 변경되지 않습니다.
     -   `translet` (필수): 대상 트랜슬릿의 이름입니다.
+    -   `method`: 포워드할 요청 메소드입니다.
+    -   `contentType`: 응답의 `Content-Type`입니다.
+    -   `default`: 기본 응답 여부(`true` 또는 `false`)입니다.
 
     ```xml
     <translet name="/legacy/user/info">
@@ -819,7 +818,12 @@ Aspectran은 생성자 주입과 수정자 주입 두 가지 주요 의존성 �
     ```
 
 -   **`<redirect>`**: 클라이언트에게 새 경로로 재요청하도록 리다이렉트 응답을 보냅니다.
-    - `path` (필수): 리다이렉트할 경로입니다.
+    -   `path` (필수): 리다이렉트할 경로입니다.
+    -   `contentType`: 응답의 `Content-Type`입니다.
+    -   `encoding`: URL 파라미터 인코딩에 사용할 문자 인코딩입니다.
+    -   `excludeNullParameters`: `true`이면 `null` 값 파라미터를 제외합니다.
+    -   `excludeEmptyParameters`: `true`이면 빈 문자열 파라미터를 제외합니다.
+    -   `default`: 기본 응답 여부(`true` 또는 `false`)입니다.
 
     ```xml
     <translet name="/login/process" method="POST">
@@ -851,23 +855,23 @@ Aspectran은 생성자 주입과 수정자 주입 두 가지 주요 의존성 �
 ```xml
 <!--
   이 설정은 세 개의 트랜슬릿을 생성합니다:
-  - name="/user/profile" -> dispatches to /WEB-INF/views/user/profile.jsp
-  - name="/user/list"    -> dispatches to /WEB-INF/views/user/list.jsp
-  - name="/index"        -> dispatches to /WEB-INF/views/index.jsp
+  - name="/user/profile" -> /WEB-INF/views/user/profile.jsp 로 디스패치
+  - name="/user/list"    -> /WEB-INF/views/user/list.jsp 로 디스패치
+  - name="/index"        -> /WEB-INF/views/index.jsp 로 디스패치
 -->
 <translet name="/*" scan="/WEB-INF/views/**/*.jsp" mask="/WEB-INF/views/**/*.jsp">
     <description>
         /WEB-INF/views/ 디렉터리 아래의 모든 JSP 파일에 대한 트랜슬릿을 자동으로 생성합니다.
         트랜슬릿 이름은 파일 경로에서 파생되며, 디스패치 경로는 와일드카드 패턴을 사용하여 구성됩니다.
     </description>
-    <dispatch name="/"/>
+    <dispatch name="/WEB-INF/views/*.jsp"/>
 </translet>
 ```
 
 **동작 방식:**
 1.  `scan` 속성은 `/WEB-INF/views` 아래에서 `.jsp`로 끝나는 모든 파일을 찾습니다.
 2.  `/WEB-INF/views/user/profile.jsp`와 같은 파일에 대해 `mask` `/WEB-INF/views/**/*.jsp`가 적용됩니다. `mask` 패턴의 리터럴 부분(`"/WEB-INF/views/"`, `".jsp"`)을 제외하고 와일드카드 `**`에 해당하는 `"user/profile"`이 캡처됩니다.
-3.  이 캡처된 값(`"user/profile"`)은 트랜슬릿의 기본 `name`이 됩니다. (일반적으로 전역 설정인 `transletNamePrefix`에 따라 최종적으로 `"/user/profile"`과 같이 선행 슬래시가 추가될 수 있습니다.)
+3.  이 캡처된 값(`"user/profile"`)은 `name="/*"`의 `*` 위치에 결합되어 최종 트랜슬릿 이름이 `"/user/profile"`이 되며, `<dispatch name="/WEB-INF/views/*.jsp"/>`의 `*` 위치에도 동일하게 결합되어 `"/WEB-INF/views/user/profile.jsp"`로 디스패치됩니다. (만약 `ViewDispatcher`에 접두사/접미사가 이미 설정되어 있다면 `<dispatch name="/"/>`처럼 간결하게 지정할 수도 있습니다.)
 
 ## 6. 스케줄(`<schedule>`) 관련 요소
 
@@ -971,7 +975,7 @@ Aspectran은 생성자 주입과 수정자 주입 두 가지 주요 의존성 �
     <job translet="/batch/log-archiver"/>
 </schedule>
 ```
-위 설정에서 `daily-batch` 스케줄은 `mainScheduler`에 의해 관리되며, Cron 표현식에 따라 매일 자정이 되면 `/batch/daily-report-generator`와 `/batch/log-archiver` 두 개의 트랜슬릿을 순차적으로 실행합니다.
+위 설정에서 `daily-batch` 스케줄은 `mainScheduler`에 의해 관리되며, Cron 표현식에 따라 매일 자정이 되면 `/batch/daily-report-generator`와 `/batch/log-archiver` 두 개의 트랜슬릿을 실행합니다.
 
 ## 7. 템플릿(`<template>`) 관련 요소
 
@@ -988,10 +992,10 @@ Aspectran은 생성자 주입과 수정자 주입 두 가지 주요 의존성 �
 -   `file`: 파일 시스템 경로를 기준으로 템플릿 파일을 지정합니다.
 -   `resource`: 클래스패스 경로를 기준으로 템플릿 리소스를 지정합니다.
 -   `url`: URL을 통해 원격 템플릿을 지정합니다.
--   `style`: APON 형식의 템플릿을 사용할 경우 스타일을 지정합니다. (`apon`, `compact`, `compressed`)
+-   `style`: 텍스트 스타일을 지정합니다. (`apon`, `compact`, `compressed`)
     -   `apon`: 파이프(`|`) 문자를 사용하여 들여쓰기와 줄 바꿈을 보존합니다.
-    -   `compact`: JSON이나 XML에서 불필요한 공백을 제거합니다.
-    -   `compressed`: 크기를 최소화하기 위해 필수적이지 않은 모든 공백을 제거합니다.
+    -   `compact`: 각 줄의 앞뒤 공백과 빈 줄을 제거하여 간결하게 만듭니다.
+    -   `compressed`: 모든 줄 바꿈과 각 줄의 앞뒤 공백을 제거하여 한 줄로 압축합니다.
 -   `contentType`: 템플릿 결과물의 `Content-Type`을 지정합니다.
 -   `encoding`: 템플릿 파일의 문자 인코딩을 지정합니다.
 -   `noCache`: `true`로 설정하면, 템플릿을 캐시하지 않습니다. 기본값은 `false`입니다.
@@ -1015,7 +1019,7 @@ Aspectran은 생성자 주입과 수정자 주입 두 가지 주요 의존성 �
 
 ### 7.2. 예제: 트랜슬릿에서 템플릿 사용
 
-`~{templateId}` 토큰을 사용하여 `<transform>` 액션 내에서 정의된 템플릿을 렌더링할 수 있습니다.
+`~{templateId}` 토큰을 사용하여 `<transform>` 응답 내에서 정의된 템플릿을 렌더링할 수 있습니다.
 
 ```xml
 <translet name="/mail/welcome">
@@ -1041,7 +1045,7 @@ Aspectran은 오류가 발생할 수 있는 컨텍스트 내에서 핸들러를 
     -   `type` (선택 사항): 쉼표로 구분된 정규화된 예외 클래스 이름 목록입니다.
     -   `type`이 생략되면 `<thrown>` 블록은 동일한 `<exception>` 블록의 다른 특정 핸들러에 의해 포착되지 않은 모든 예외에 대한 기본 핸들러 역할을 합니다.
 
-`<thrown>` 블록 내부에서는 `<transform>`, `<dispatch>` 또는 `<forward>`와 같은 요소를 사용하여 응답을 정의할 수 있습니다.
+`<thrown>` 블록 내부에서는 `<transform>`, `<dispatch>` 또는 `<redirect>` 요소를 사용하여 응답을 정의할 수 있습니다. (예외 처리 중 다른 트랜슬릿으로 포워드하면 새로운 예외로 인한 무한 루프가 발생할 수 있으므로 `<forward>`는 사용할 수 없습니다.)
 
 **예제: 트랜슬릿에서의 API 예외 처리**
 
@@ -1053,8 +1057,8 @@ Aspectran은 오류가 발생할 수 있는 컨텍스트 내에서 핸들러를 
     <!-- 이 트랜슬릿에 특정한 예외 처리 -->
     <exception>
         <thrown type="com.example.app.exceptions.UserNotFoundException">
-            <!-- 일반적인 404 응답 트랜슬릿으로 포워드 -->
-            <forward translet="/error/404"/>
+            <!-- 일반적인 404 오류 페이지로 디스패치 -->
+            <dispatch name="error/404"/>
         </thrown>
         <thrown type="java.lang.IllegalArgumentException">
             <transform format="json">
@@ -1090,7 +1094,7 @@ Aspectran은 오류가 발생할 수 있는 컨텍스트 내에서 핸들러를 
 
 <bean id="exceptionLoggingAdvice" class="com.example.app.aop.ExceptionLoggingAdvice"/>
 ```
-이 예제에서 ID가 "Service"로 끝나는 빈의 메소드에서 발생하는 모든 예외는 포착됩니다. 그런 다음 애스펙트는 `exceptionLoggingAdvice` 빈의 `logException` 메소드를 호출하여 오류를 로깅하지만, 예외 전파를 중단시키지는 않습니다(어드바이스 자체가 다른 트랜슬릿으로 포워드하지 않는 한).
+이 예제에서 ID가 "Service"로 끝나는 빈의 메소드에서 발생하는 모든 예외는 포착됩니다. 그런 다음 애스펙트는 `exceptionLoggingAdvice` 빈의 `logException` 메소드를 호출하여 오류를 로깅하지만, 예외 전파를 중단시키지는 않습니다(예외 처리 규칙에서 별도의 응답이 예약되지 않는 한).
 
 ### 8.3. 예외 처리 우선순위 및 규칙 평가
 
@@ -1106,7 +1110,7 @@ Aspectran은 오류가 발생할 수 있는 컨텍스트 내에서 핸들러를 
     -   하나의 `<exception>` 블록 안에 여러 `<thrown>`이 정의되어 있는 경우, 프레임워크는 발생한 실제 예외 객체의 클래스 상속 계층을 분석하여 가장 가깝고 구체적인(most specific) `type`을 가진 `<thrown>` 블록을 찾아 실행합니다.
     -   `type` 속성이 생략된 `<thrown>` 블록은 지정된 구체적 타입들과 일치하지 않는 기타 모든 예외를 받아내는 기본(Fallback) 핸들러로 동작합니다.
 -   **응답 예약 (Response Reservation) 원칙**:
-    -   여러 예외 처리 규칙 중 클라이언트로 반환할 응답(`Response`: `<transform>`, `<dispatch>`, `<forward>`)을 정의한 경우, **가장 먼저 매칭된 규칙의 응답이 예약(`reserveResponse`)되어 최종 출력으로 사용**됩니다.
+    -   여러 예외 처리 규칙 중 클라이언트로 반환할 응답(`Response`: `<transform>`, `<dispatch>`, `<redirect>`)을 정의한 경우, **가장 먼저 매칭된 규칙의 응답이 예약(`reserveResponse`)되어 최종 출력으로 사용**됩니다.
     -   이미 응답이 예약된 이후에 실행되는 후속 예외 규칙의 응답 정의는 무시되며, 부가적인 액션(로깅, 감사 기록 등)만 정상 실행됩니다.
 -   **안전한 예외 격리 실행 (Fault-Tolerant Isolation)**:
     -   프레임워크 코어는 각 예외 규칙 및 액션을 실행할 때 내부적으로 개별 `try-catch` 격리를 적용합니다. 특정 예외 처리 액션 내에서 또 다른 오류가 발생하더라도 로그를 기록한 후 나머지 예외 규칙(자원 해제 및 롤백 등)을 끝까지 완주하여 시스템 안정성을 유지합니다.

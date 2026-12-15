@@ -139,14 +139,14 @@ public class AccountActivity {
 
 ### 3.3. 파라미터 세부 제어 어노테이션
 
-*   **`@Required`**: 인자 앞에 붙여주면, 해당 파라미터가 요청에 반드시 포함되어야 함을 의미합니다. 누락 시 예외가 발생합니다.
+*   **`@NonNull` (`org.jspecify.annotations.NonNull`)**: 인자 앞에 붙여주면, 해당 파라미터가 요청에 반드시 포함되어야 함(Non-null)을 의미합니다. 누락 시 `ParameterBindingException` 예외가 발생합니다. (기존 `@Required` 어노테이션은 `@Deprecated` 처리되었으며, JSpecify `@NonNull` 사용이 표준입니다.)
 *   **`@Qualifier("name")`**: 주입받을 파라미터나 Bean의 이름이 모호할 경우(같은 타입의 Bean이 여러 개 등), 명시적으로 이름을 지정합니다.
 *   **`@Format("pattern")`**: `Date`, `LocalDateTime` 등 날짜/시간 타입의 인자에 사용하여 문자열 값의 포맷을 지정합니다.
 
 ```java
 @Request("/orders")
 public void getOrders(
-        @Required String status, // status 파라미터는 필수
+        @NonNull String status, // status 파라미터는 필수
         @Format("yyyy-MM-dd") Date fromDate, // "2025-01-20" 형식의 파라미터
         @Qualifier("userBean") User user // ID가 "userBean"인 Bean 주입
 ) {
@@ -164,7 +164,7 @@ public void getOrders(
     ```java
     @RequestToGet("/api/users/${userId}")
     @Transform(format = FormatType.JSON)
-    public User getUser(@Required long userId) {
+    public User getUser(@NonNull Long userId) {
         return userService.getUser(userId);
     }
     ```
@@ -187,17 +187,18 @@ public void getOrders(
     public void forwardToNewPath() {
     }
     ```
-*   **`@Redirect("...")`**: 지정된 URL로 클라이언트를 리다이렉트시킵니다. `@ParamItem`으로 파라미터를 함께 전달할 수 있습니다.
+*   **`@Redirect("...")`**: 지정된 URL로 클라이언트를 리다이렉트시킵니다. `@ParamItem`으로 파라미터를 함께 전달할 수 있으며, `@Action`으로 액션 ID를 지정하면 메소드의 반환 값을 `@{actionId^property}` 토큰으로 참조할 수 있습니다.
     ```java
     @RequestToPost("/orders")
     @Redirect(
         path = "/order/view",
         parameters = {
-            @ParamItem(name = "orderId", value = "#{result.orderId}")
+            @ParamItem(name = "orderId", value = "@{order^orderId}")
         }
     )
+    @Action("order")
     public Order createOrder(Order order) {
-        return orderService.create(order); // 반환된 Order 객체는 'result'라는 이름으로 참조 가능
+        return orderService.create(order); // 반환된 Order 객체는 액션 ID 'order'로 참조 가능
     }
     ```
 
@@ -255,7 +256,7 @@ public void getOrders(
         if (isJsonNeeded(translet)) {
             TransformRule jsonRule = new TransformRule();
             jsonRule.setFormatType(FormatType.JSON);
-            jsonRule.setContentType(ContentType.APPLICATION_JSON);
+            jsonRule.setContentType(ContentType.APPLICATION_JSON.toString());
             translet.transform(jsonRule);
         }
     }
@@ -291,7 +292,7 @@ public Cart viewCart() {
     return cartService.getCart();
 }
 
-// XML이나 다른 규칙에서 #{cart} 형태로 위 Action의 결과를 참조할 수 있음
+// XML이나 다른 규칙에서 @{cart} 형태로 위 Action의 결과를 참조할 수 있음
 ```
 
 ## 6. 리다이렉트 시 1회성 데이터 전달: FlashMap
@@ -365,13 +366,21 @@ FlashMap은 `SessionFlashMapManager`에 의해 기본적으로 **사용자의 �
 
 ```java
 public void someMethod(Translet translet) {
-    // HttpServletRequest에 직접 접근해야 하는 경우
+    // 요청 헤더나 파라미터 등에 접근하는 경우 (환경 독립적 어댑터)
     RequestAdapter requestAdapter = translet.getRequestAdapter();
-    String remoteAddr = requestAdapter.getRemoteAddr();
+    String userAgent = requestAdapter.getHeader("User-Agent");
 
-    // HttpSession에 직접 접근해야 하는 경우
-    SessionAdapter sessionAdapter = translet.getSessionAdapter();
-    sessionAdapter.setAttribute("user", user);
+    // 세션 속성에 접근하는 경우
+    if (translet.hasSessionAdapter()) {
+        SessionAdapter sessionAdapter = translet.getSessionAdapter();
+        sessionAdapter.setAttribute("user", user);
+    }
+
+    // 웹 환경에서 네이티브 HttpServletRequest에 직접 접근해야 하는 경우
+    if (translet.getMode() == Activity.Mode.WEB) {
+        HttpServletRequest req = translet.getRequestAdaptee();
+        String remoteAddr = req.getRemoteAddr();
+    }
 }
 ```
 
@@ -401,7 +410,7 @@ public class FileUploadActivity {
             String fileName = attachment.getFileName();
             long fileSize = attachment.getFileSize();
             // 파일 저장 또는 비즈니스 로직 처리
-            // File savedFile = attachment.save(new File("/path/to/dest", fileName));
+            // File savedFile = attachment.saveAs(new File("/path/to/dest", fileName));
         }
     }
 

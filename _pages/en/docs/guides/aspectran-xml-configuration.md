@@ -52,7 +52,7 @@ Defines settings that control the global behavior of the Aspectran framework. `<
     -   `transletNamePrefix`: Specifies a prefix to be added to all translet names.
     -   `transletNameSuffix`: Specifies a suffix to be added to all translet names.
     -   `pointcutPatternVerifiable`: If set to `true`, it validates the AOP pointcut expressions at application startup. Setting it to `false` can reduce startup time by skipping validation, but an invalid expression could cause a runtime error.
-    -   `defaultTemplateEngineBean`: Specifies the ID of the default template engine bean to use when a specific template engine is not specified in a `transform` action.
+    -   `defaultTemplateEngineBean`: Specifies the ID of the default template engine bean to use when a specific template engine is not specified in a `<template>` or `<transform>` response.
     -   `defaultSchedulerBean`: Specifies the ID of the default scheduler bean to use when a specific scheduler is not specified in a `schedule` rule.
 -   `value` (required): Specifies the value to be set.
 
@@ -91,7 +91,7 @@ Defines properties that will only be applied when a specific profile is active. 
 
 #### `<environment>` Attribute Details
 
--   `profile` (required): Specifies the name of the profile to which the settings will be applied. If you prefix the profile name with `!`, it means the settings will be applied when that profile is not active. Multiple profiles can be specified, separated by commas or spaces.
+-   `profile` (optional): Specifies the name of the profile to which the settings will be applied. If you prefix the profile name with `!`, it means the settings will be applied when that profile is not active. Multiple profiles can be specified, separated by commas or spaces. If omitted, the properties apply regardless of active profiles.
 
 ```xml
 <!-- Environment settings to be applied when the 'dev' profile is active -->
@@ -214,11 +214,11 @@ The elements below are like aliases for `<item>` named for a specific purpose an
 
 -   `name`: Specifies the name (key) of the item (e.g., property name, parameter name).
 -   `value`: Specifies the value of the item as a literal. You can use AsEL (e.g., `#{...}`, `%{...}`) to reference other beans or properties.
--   `valueType`: Explicitly specifies the type of the value (`string`, `int`, `long`, `float`, `double`, `boolean`, `file`, `bean`, etc.).
--   `type`: Specifies the collection type (`array`, `list`, `set`, `map`, `properties`).
+-   `valueType`: Explicitly specifies the type of the value (`string`, `int`, `long`, `float`, `double`, `boolean`, `parameters`, `file`, `multipart-file`, `bean`).
+-   `type`: Specifies the value structure type (`single` (default), `array`, `list`, `set`, `map`, `properties`).
 -   `tokenize`: A boolean attribute that determines whether to parse the value for special tokens (like `#{...}`, `@{...}`). If `true` (the default), the value is parsed for token expressions. If `false`, the entire value is treated as a single literal string.
--   `mandatory`: If set to `true`, it indicates that the item is a required value (mainly used in `<parameter>`).
--   `secret`: If set to `true`, the value of the item is managed in an encrypted state.
+-   `mandatory`: If set to `true`, it indicates that the item is a required value (available on `<item>`, `<parameter>`, and `<attribute>`, mainly used in `<parameter>`).
+-   `secret`: If set to `true`, it marks the item as sensitive input (e.g., a password), so that in interactive shell environments user input is masked (`****`) instead of echoed to the screen (used on `<item>`, `<parameter>`, and `<attribute>`).
 
 ### 2.2. Wrapper Elements for Applying Profiles
 
@@ -260,14 +260,14 @@ The pattern string follows a specific structure: `transletNamePattern[@beanOrCla
 -   **`^methodNamePattern`**: (Optional) Matches the method name.
 
 **Example 1: Wildcard Pointcut (Default)**
-This is the most common type. It uses `*` to match any characters within a segment and `**` to match any characters across segments (e.g., multiple directories).
+This is the most common type. It uses `*` to match any characters within a single segment (without crossing `/` or `.` separators) and `**` to match any characters across multiple segments (e.g., multiple directories or packages).
 
 ```xml
 <joinpoint>
     pointcut: {
-        type: wildcard        // This is the default, so it can be omitted
-        +: /api/**            // Matches all translets under /api/
-        -: /api/internal/*    // Excludes translets directly under /api/internal/
+        type: wildcard        # This is the default, so it can be omitted
+        +: /api/**            # Matches all translets under /api/
+        -: /api/internal/*    # Excludes translets directly under /api/internal/
     }
 </joinpoint>
 ```
@@ -279,7 +279,7 @@ This pointcut uses a regular expression to target translets that have a numeric 
 <joinpoint>
     pointcut: {
         type: regexp
-        +: /users/\d+        // Matches /users/1, /users/123, etc.
+        +: /users/\d+        # Matches /users/1, /users/123, etc.
     }
 </joinpoint>
 ```
@@ -302,7 +302,7 @@ The `<advice>` element defines the logic to execute at the selected joinpoints. 
 -   `<before>`: Executes an action **before** the joinpoint is executed. Commonly used for validation, security authorization checks, response header injection, etc.
 -   `<after>`: Executes an action only **after** the joinpoint completes successfully. If an exception is thrown, execution is skipped.
 -   `<finally>`: Always executes an action at the very end, regardless of whether the joinpoint succeeded or failed. This is the ideal place for resource release and session cleanup.
-    -   **Explicit Rollback and Handling on Exception via `<thrown>` inside `<finally>`**: The `<finally>` block can optionally contain a `<thrown>` child element (`<!ELEMENT finally (thrown?, ...) >`). Actions inside this nested `<thrown>` (e.g., `<invoke method="rollback"/>`) are executed only when an exception occurs in the joinpoint, and are **always executed before the general resource cleanup actions in `<finally>` (e.g., `<invoke method="close"/>`)**, perfectly ensuring safe transaction rollback and resource release.
+    -   **Explicit Rollback and Handling on Exception via `<thrown>` inside `<finally>`**: The `<finally>` block can optionally contain a `<thrown>` child element (`<!ELEMENT finally (thrown?, (headers | echo | (action | invoke)))>`). Actions inside this nested `<thrown>` (e.g., `<invoke method="rollback"/>`) are executed only when an exception occurs in the joinpoint, and are **always executed before the general resource cleanup actions in `<finally>` (e.g., `<invoke method="close"/>`)**, perfectly ensuring safe transaction rollback and resource release.
 
 The following declarative transaction example illustrates this clearly:
 ```xml
@@ -361,10 +361,10 @@ The `<exception>` block contains one or more `<thrown>` elements, each configure
     </joinpoint>
     <advice bean="loggingAdviceBean"/> <!-- Can have other advice -->
     <exception>
-        <description>Catches DataAccessExceptions from any service method and transforms them into a user-friendly error.</description>
+        <description>Catches DataAccessLayerException from any service method and transforms it into a user-friendly error.</description>
         <thrown type="com.example.app.exceptions.DataAccessLayerException">
-            <!-- Forwards to a translet that renders a standard error page or JSON response -->
-            <forward translet="/error/databaseError"/>
+            <!-- Dispatches to a view that renders a standard error page -->
+            <dispatch name="error/databaseError"/>
         </thrown>
         <thrown> <!-- Catches any other exception -->
             <invoke bean="errorLoggingService" method="logGenericError"/>
@@ -373,7 +373,7 @@ The `<exception>` block contains one or more `<thrown>` elements, each configure
 </aspect>
 ```
 In this example:
--   If a service method throws a `DataAccessLayerException`, the request is forwarded to the `/error/databaseError` translet.
+-   If a service method throws a `DataAccessLayerException`, the request is dispatched to the `error/databaseError` view.
 -   If any other exception is thrown, the `logGenericError` method on the `errorLoggingService` bean is invoked.
 
 ### 3.5. AOP Examples
@@ -386,20 +386,20 @@ This aspect logs requests for all translets under `/api/`. No `@Advisable` annot
 ```java
 package com.example.app.aop;
 
-import com.aspectran.core.activity.Activity;
-import com.aspectran.core.util.logging.Logger;
-import com.aspectran.core.util.logging.LoggerFactory;
+import com.aspectran.core.activity.Translet;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 public class RequestLoggingAdvice {
 
     private static final Logger logger = LoggerFactory.getLogger(RequestLoggingAdvice.class);
 
-    public void startLog(Activity activity) {
-        logger.info(">> Request received for: " + activity.getTransletName());
+    public void startLog(Translet translet) {
+        logger.info(">> Request received for: " + translet.getTransletName());
     }
 
-    public void endLog(Activity activity) {
-        logger.info("<< Request finished for: " + activity.getTransletName());
+    public void endLog(Translet translet) {
+        logger.info("<< Request finished for: " + translet.getTransletName());
     }
 }
 ```
@@ -485,7 +485,7 @@ Defines a **bean**, which is a fundamental building block in Aspectran. A bean i
 -   `id`: A unique name to identify the bean. This ID is used to reference the bean from other parts of the configuration, typically using the expression `#{beanId}`.
 -   `class`: The fully qualified class name (or a defined `<typeAlias>`) of the bean to be instantiated. This cannot be used with the `scan` attribute.
 -   `scan`: Scans one or more base packages for classes to automatically register as beans. This is a powerful feature for component scanning, reducing the need for explicit XML definitions for every bean. You can use Ant-style wildcards (`*`, `**`).
--   `mask`: Used with the `scan` attribute. It defines a pattern to dynamically generate a bean ID from the fully qualified class name of a scanned class. The `*` in the mask is replaced by the part of the class name that matches the wildcard in the `scan` attribute.
+-   `mask`: Used with the `scan` attribute. It applies a wildcard pattern to the fully qualified class name (FQCN) of a scanned class, stripping literal parts and extracting only the portions matched by wildcards (`*`, `**`, etc.) to form the bean ID. (For example, specifying `mask="com.example.app.services.*"` extracts `UserService` from `com.example.app.services.UserService`.)
 -   `scope`: Specifies the lifecycle scope of the bean. The default is `singleton`.
     -   `singleton`: Only one instance of the bean is created per container. This is the default scope.
     -   `prototype`: A new instance is created every time the bean is requested.
@@ -497,7 +497,8 @@ Defines a **bean**, which is a fundamental building block in Aspectran. A bean i
 -   `destroyMethod`: Specifies a method to be called when the bean is being removed from the container (e.g., when the container is shutting down). Useful for releasing resources.
 -   `dependsOn`: Specifies the IDs of the beans that the current bean depends on. Multiple IDs can be specified, separated by commas. This ensures that the specified beans are initialized before the current bean and destroyed after it.
 -   `lazyInit`: If `true`, the bean will be created only when it is first requested, rather than at application startup. This applies only to `singleton` beans. The default is `false`.
--   `important`: If `true`, this bean is marked as a primary candidate for dependency injection when multiple beans of the same type exist. The default is `false`.
+-   `lazyDestroy`: If `true`, defers destruction of this bean until all non-lazy-destroy beans in the same scope have been destroyed. The default is `false`.
+-   `important`: If `true`, prevents this bean from being overridden by another bean definition with the same ID or type. Attempting to register a duplicate bean with the same ID or type later throws a `BeanRuleException`. The default is `false`.
 
 ### 4.1. Defining a Simple Bean
 
@@ -553,18 +554,18 @@ Instead of defining each bean individually in XML, you can instruct Aspectran to
 <!-- Scans all classes under com.example.app.services and its sub-packages -->
 <bean scan="com.example.app.services.**"/>
 ```
-Aspectran will scan the given package (and its sub-packages, thanks to `**`) and register the discovered classes as beans. By default, the bean ID is generated from the unqualified class name (e.g., `UserService` becomes `userService`).
+When scanning without specifying `id` or `mask` as shown above, discovered classes are registered in the container **by class type** without an assigned bean ID. (However, if a class is annotated with `@Component` and `@Bean("customId")`, it is also registered with the ID from that annotation.)
 
-To give scanned beans a predictable ID, you can use the `mask` attribute. For example, if you scan `com.example.app.services.UserService`, and you want the bean ID to be `userService`:
+To assign bean IDs to scanned beans, use the `id` or `mask` attribute. If you specify `id="*"` without `mask`, the fully qualified class name (e.g., `com.example.app.services.UserService`) becomes the bean ID. To extract a concise bean ID from the class name, use the `mask` attribute. For example, if you scan `com.example.app.services.UserService` and want the bean ID to be `UserService`:
 
 ```xml
-<!--
+<!-- 
   Scans classes like 'com.example.app.services.UserService'
-  and registers it with the ID 'userService'.
+  and registers it with the ID 'UserService' matched by '*' in the mask pattern.
 -->
-<bean scan="com.example.app.services.*Service" mask="*Service"/>
+<bean scan="com.example.app.services.*Service" mask="com.example.app.services.*"/>
 ```
-In `mask`, the `*` acts as a placeholder for the part of the class name matched by `*` in the `scan` pattern. `*Service` will be converted to a camel-case bean ID, so `UserService` becomes `userService`.
+The `mask` attribute strips the literal parts from the full class name and extracts only the portion matched by the wildcard (`*`, `**`, etc.) as the bean ID (preserving original casing rather than converting to camel-case). In the example above, `mask="com.example.app.services.*"` extracts `UserService` from `com.example.app.services.UserService`. You can also combine it with `id="service.*"` to produce a prefixed/suffixed bean ID such as `service.UserService`.
 
 ### 4.4. Using a Factory Method
 
@@ -654,18 +655,7 @@ You can configure scanning to include all service classes under the `service` pa
 ```
 
 #### 3) Example: Integrating a Custom `BeanClassFilter` Class
-When advanced filtering logic is required (e.g., checking annotations, verifying implemented interfaces, or dynamically transforming bean IDs), you can specify a custom filter class:
-
-```xml
-<bean scan="com.example.app.**">
-    <!-- Specify filter class via XML attribute -->
-    <filter class="com.example.app.filter.CustomBeanClassFilter">
-        -: **.*Test
-    </filter>
-</bean>
-```
-
-Alternatively, it can be defined directly using the `class:` key in the APON body:
+When advanced filtering logic is required (e.g., checking annotations, verifying implemented interfaces, or dynamically transforming bean IDs), you can specify a custom filter class using the `class:` key inside the APON body of `<filter>`:
 
 ```xml
 <bean scan="com.example.app.**">
@@ -685,7 +675,7 @@ A **translet** is the core unit of work in Aspectran that defines how to handle 
 -   `name` (required): A unique name to identify the translet. In a web environment, this is typically a URL path. You can use Ant-style wildcards (`*`, `**`) to map multiple URLs to a single translet.
 -   `scan`: Scans for files in a specified directory (e.g., JSP, HTML files) to automatically create translets. This is useful for creating simple view-based translets without explicit definitions.
 -   `mask`: Used with `scan`. It extracts a portion of the scanned file path to be used as the translet name.
--   `method`: Specifies the allowed request methods. In a web context, this corresponds to HTTP methods like `GET`, `POST`, `PUT`, `DELETE`. Multiple methods can be listed, separated by commas. If a request with an unsupported method arrives, a `405 Method Not Allowed` error is returned.
+-   `method`: Specifies the allowed request methods. In a web context, this corresponds to HTTP methods like `GET`, `POST`, `PUT`, `DELETE`. Multiple methods can be listed, separated by commas. If no translet matches the requested method, a `TransletNotFoundException` is thrown (resulting in a `404 Not Found` response in a web environment if no static resource matches).
 -   `async`: If `true`, the translet is processed asynchronously, and the request-handling thread is released immediately. This is useful for long-running tasks. The default is `false`.
 -   `timeout`: Specifies the timeout in milliseconds (ms) for asynchronous processing.
 
@@ -695,10 +685,10 @@ Defines rules and parameters for the incoming request.
 
 #### `<request>` Attribute Details
 
--   `method`: Same as the `method` attribute on `<translet>`. Defining it here can sometimes improve readability.
+-   `method`: Specifies a single allowed request method for this translet. Unlike the `method` attribute on `<translet>`, only a single method can be specified here; if a request arrives with a different method, a `RequestMethodNotAllowedException` is thrown (`405 Method Not Allowed` in a web environment).
 -   `encoding`: Specifies the character encoding for request parameters.
 
-You can also define required parameters for the translet. If a required parameter is missing, Aspectran will automatically return a `400 Bad Request` error.
+You can also define required parameters for the translet. If a mandatory parameter (`mandatory="true"`) is missing, a `MissingMandatoryParametersException` is thrown, which you can handle with an `<exception>` rule to return an appropriate error response such as `400 Bad Request`.
 
 ```xml
 <translet name="/users/view" method="GET">
@@ -712,13 +702,13 @@ You can also define required parameters for the translet. If a required paramete
 
 ### 5.2. Content Section: Actions and Flow Control
 
-The "content" section of a translet (represented by `<content>` or implicitly by its children) defines what work to perform.
+The "content" section of a translet (represented by `<contents>`, `<content>`, or implicitly by its children) defines what work to perform.
 
 -   **`<action>`**: Executes a method on a bean and optionally stores the result in an attribute.
     -   `id`: A name for the action's result attribute.
-    -   `bean`: The ID of the bean to execute.
-    -   `method`: The name of the method to call.
-    -   `singleton`: if `false`, the action is not executed if an attribute with the same `id` already exists. Default is `true`.
+    -   `bean` (required): The ID of the bean to execute (or a fully qualified class name prefixed with `class:`).
+    -   `method` (required): The name of the method to call.
+    -   `hidden`: If `true`, hides the action's execution result from response output (e.g., JSON/XML transformation). The default is `false`.
 
     ```xml
     <!-- Call the 'getUser' method on the 'userService' bean -->
@@ -730,7 +720,10 @@ The "content" section of a translet (represented by `<content>` or implicitly by
     ```
 
 -   **`<include>`**: Includes the content of another translet. This is useful for reusing common logic.
+    -   `id`: A name for the include action's result attribute.
     -   `translet` (required): The name of the translet to include.
+    -   `method`: The request method to use when invoking the included translet.
+    -   `hidden`: If `true`, hides the execution result from response output. The default is `false`.
 
     ```xml
     <translet name="/api/orders/detail">
@@ -746,7 +739,7 @@ The "content" section of a translet (represented by `<content>` or implicitly by
 
     ```xml
     <choose>
-        <when test="!@{user.isAdmin}">
+        <when test="!@{user^isAdmin}">
             <!-- If the user is not an admin, forward to an error translet -->
             <forward translet="/error/unauthorized"/>
         </when>
@@ -781,12 +774,12 @@ The "content" section of a translet (represented by `<content>` or implicitly by
 
 The "response" section of a translet (represented by `<response>` or implicitly by its children) determines how to present the result to the client.
 
--   **`<transform>`**: Transforms an action's result (or another attribute) into a specific format, such as JSON or XML. This is the primary way to build REST APIs.
-    -   `id`: The ID of the template to use for transformation.
-    -   `format`: The output format (e.g., `json`, `xml`, `text`).
-    -   `engine`: The template engine bean to use.
+-   **`<transform>`**: Transforms an action's result (or another attribute) into a specific format, such as JSON, XML, text, or APON. This is the primary way to build REST APIs. To render a template as the response, you can nest a `<template>` child element.
+    -   `format`: The output format (e.g., `json`, `xml`, `text`, `apon`, `xsl`, `none`).
     -   `contentType`: The `Content-Type` of the response.
-    -   `pretty`: If `true`, formats the output for readability (e.g., indented JSON).
+    -   `encoding`: Specifies the character encoding of the response.
+    -   `default`: If `true`, designates this as the default response when multiple `<response>` elements are defined. The default is `false`.
+    -   `pretty`: If `true`, formats the output for readability (e.g., indented JSON/XML).
 
     ```xml
     <translet name="/api/users/${userId}" method="GET">
@@ -797,8 +790,11 @@ The "response" section of a translet (represented by `<response>` or implicitly 
     ```
 
 -   **`<dispatch>`**: Forwards the request to a view technology (like JSP, Thymeleaf, or Pebble) for rendering. The view can then access attributes set by `<action>`s.
-    -   `name`: The name of the view template to render.
+    -   `name` (required): The name of the view template to render.
+    -   `dispatcher`: The ID of the `ViewDispatcher` bean to use.
     -   `contentType`: The `Content-Type` of the response.
+    -   `encoding`: The character encoding of the response.
+    -   `default`: Whether this is the default response (`true` or `false`).
 
     ```xml
     <translet name="/users/profile" method="GET">
@@ -810,6 +806,9 @@ The "response" section of a translet (represented by `<response>` or implicitly 
 
 -   **`<forward>`**: Forwards the request internally to another translet. The client's URL does not change.
     -   `translet` (required): The name of the target translet.
+    -   `method`: The request method for the forwarded request.
+    -   `contentType`: The `Content-Type` of the response.
+    -   `default`: Whether this is the default response (`true` or `false`).
 
     ```xml
     <translet name="/legacy/user/info">
@@ -819,7 +818,12 @@ The "response" section of a translet (represented by `<response>` or implicitly 
     ```
 
 -   **`<redirect>`**: Sends a redirect response to the client, telling it to request a new path.
-    - `path` (required): The path to redirect to.
+    -   `path` (required): The path to redirect to.
+    -   `contentType`: The `Content-Type` of the response.
+    -   `encoding`: The character encoding used for URL parameter encoding.
+    -   `excludeNullParameters`: If `true`, excludes parameters with `null` values.
+    -   `excludeEmptyParameters`: If `true`, excludes parameters with empty string values.
+    -   `default`: Whether this is the default response (`true` or `false`).
 
     ```xml
     <translet name="/login/process" method="POST">
@@ -855,19 +859,19 @@ You can create translets for all `.jsp` files with a single definition:
   - name="/user/list"    -> dispatches to /WEB-INF/views/user/list.jsp
   - name="/index"        -> dispatches to /WEB-INF/views/index.jsp
 -->
-<translet scan="/WEB-INF/views/**/*.jsp" mask="/WEB-INF/views/**/*.jsp">
+<translet name="/*" scan="/WEB-INF/views/**/*.jsp" mask="/WEB-INF/views/**/*.jsp">
     <description>
         Automatically creates translets for all JSP files under the /WEB-INF/views/ directory.
         The translet name is derived from the file path, and the dispatch path is constructed using a wildcard pattern.
     </description>
-    <dispatch name="/"/>
+    <dispatch name="/WEB-INF/views/*.jsp"/>
 </translet>
 ```
 
 **How it works:**
 1.  The `scan` attribute finds all files ending with `.jsp` under `/WEB-INF/views`.
 2.  For a file like `/WEB-INF/views/user/profile.jsp`, the `mask` `/WEB-INF/views/**/*.jsp` is applied. Excluding the literal parts of the `mask` pattern (`"/WEB-INF/views/"`, `".jsp"`), `"user/profile"` corresponding to the wildcard `**` is captured.
-3.  This captured value (`"user/profile"`) becomes the base `name` of the translet. (Generally, a leading slash can be added according to global settings like `transletNamePrefix`, resulting in `"/user/profile"`.)
+3.  This captured value (`"user/profile"`) is substituted for `*` in `name="/*"`, producing the translet name `"/user/profile"`, and likewise substituted for `*` in `<dispatch name="/WEB-INF/views/*.jsp"/>`, dispatching to `"/WEB-INF/views/user/profile.jsp"`. (If a `ViewDispatcher` is already configured with a prefix and suffix, you can also specify `<dispatch name="/"/>` concisely.)
 
 ## 6. Schedule-related Elements (`<schedule>`)
 
@@ -958,7 +962,7 @@ The following is a complete example that defines a scheduler bean and uses it to
 <!-- 2. Define a schedule rule -->
 <schedule id="daily-batch">
     <description>Performs daily report generation and log archiving at midnight every day.</description>
-
+    
     <!-- Execution cycle: every day at midnight -->
     <scheduler bean="mainScheduler">
         <trigger type="cron">
@@ -971,7 +975,7 @@ The following is a complete example that defines a scheduler bean and uses it to
     <job translet="/batch/log-archiver"/>
 </schedule>
 ```
-In the configuration above, the `daily-batch` schedule is managed by `mainScheduler`. According to the Cron expression, it sequentially executes the two translets, `/batch/daily-report-generator` and `/batch/log-archiver`, every day at midnight.
+In the configuration above, the `daily-batch` schedule is managed by `mainScheduler`. According to the Cron expression, it executes the two translets, `/batch/daily-report-generator` and `/batch/log-archiver`, every day at midnight.
 
 ## 7. Template-related Elements (`<template>`)
 
@@ -988,10 +992,10 @@ Defines reusable templates at the top level. The defined template can be referen
 -   `file`: Specifies the template file based on a file system path.
 -   `resource`: Specifies the template resource based on a classpath path.
 -   `url`: Specifies a remote template via a URL.
--   `style`: Specifies the style if using an APON-formatted template (`apon`, `compact`, `compressed`).
+-   `style`: Specifies the text style (`apon`, `compact`, `compressed`).
     -   `apon`: Preserves indentation and line breaks using the pipe (`|`) character.
-    -   `compact`: Removes unnecessary whitespace from JSON or XML.
-    -   `compressed`: Removes all non-essential whitespace to minimize size.
+    -   `compact`: Trims leading/trailing whitespace on each line and removes blank lines.
+    -   `compressed`: Removes all line breaks and leading/trailing whitespace on each line to compress the text onto a single line.
 -   `contentType`: Specifies the `Content-Type` of the template result.
 -   `encoding`: Specifies the character encoding of the template file.
 -   `noCache`: If set to `true`, the template is not cached. The default is `false`.
@@ -1015,7 +1019,7 @@ This example defines a simple text template using the `apon` style for readabili
 
 ### 7.2. Example: Using a Template in a Translet
 
-You can use the `~{templateId}` token to render the defined template within a `<transform>` action.
+You can use the `~{templateId}` token to render the defined template within a `<transform>` response.
 
 ```xml
 <translet name="/mail/welcome">
@@ -1041,7 +1045,7 @@ The `<exception>` block contains one or more `<thrown>` elements, each configure
     -   `type` (optional): A comma-separated list of fully qualified exception class names.
     -   If `type` is omitted, the `<thrown>` block acts as a default handler for any exceptions not caught by other, more specific handlers in the same `<exception>` block.
 
-Inside a `<thrown>` block, you can define a response using elements like `<transform>`, `<dispatch>`, or `<forward>`.
+Inside a `<thrown>` block, you can define a response using `<transform>`, `<dispatch>`, or `<redirect>`. (`<forward>` is not allowed because forwarding to another translet during exception handling could trigger a new exception and cause an infinite loop.)
 
 **Example: API Exception Handling in a Translet**
 
@@ -1053,8 +1057,8 @@ Inside a `<thrown>` block, you can define a response using elements like `<trans
     <!-- Exception handling specific to this translet -->
     <exception>
         <thrown type="com.example.app.exceptions.UserNotFoundException">
-            <!-- Forward to a generic 404-response translet -->
-            <forward translet="/error/404"/>
+            <!-- Dispatch to a generic 404 error page -->
+            <dispatch name="error/404"/>
         </thrown>
         <thrown type="java.lang.IllegalArgumentException">
             <transform format="json">
@@ -1090,7 +1094,7 @@ Exception handling can also be defined within an `<aspect>`. This allows you to 
 
 <bean id="exceptionLoggingAdvice" class="com.example.app.aop.ExceptionLoggingAdvice"/>
 ```
-In this example, any exception thrown from a method in a bean whose ID ends with "Service" will be caught. The aspect then invokes the `logException` method on the `exceptionLoggingAdvice` bean to log the error, without stopping the exception from propagating further (unless the advice itself forwards to another translet).
+In this example, any exception thrown from a method in a bean whose ID ends with "Service" will be caught. The aspect then invokes the `logException` method on the `exceptionLoggingAdvice` bean to log the error, without stopping the exception from propagating further (unless a response is reserved in the exception rule).
 
 ### 8.3. Exception Handling Priority and Evaluation Rules
 
@@ -1106,7 +1110,7 @@ When an exception occurs during application execution, the Aspectran framework h
     -   When multiple `<thrown>` elements are defined within a single `<exception>` block, the framework analyzes the class inheritance hierarchy of the thrown exception and selects the `<thrown>` block with the most specific matching `type`.
     -   A `<thrown>` element without a `type` attribute acts as a fallback default handler, catching all remaining exceptions that do not match more specific types.
 -   **Response Reservation Precedence**:
-    -   When multiple exception handling rules define a response (`<transform>`, `<dispatch>`, or `<forward>`), **the response from the first matched rule is reserved (`reserveResponse`) and used as the final response** returned to the client.
+    -   When multiple exception handling rules define a response (`<transform>`, `<dispatch>`, or `<redirect>`), **the response from the first matched rule is reserved (`reserveResponse`) and used as the final response** returned to the client.
     -   Response definitions in subsequent rules executed after a response has already been reserved are skipped, while non-response actions (such as logging or auditing actions) continue to execute normally.
 -   **Fault-Tolerant Isolation**:
     -   The framework core wraps the execution of each exception rule and action in its own isolated `try-catch` block. Even if an action within an exception handler fails and throws an error, the failure is logged and subsequent exception rules (such as resource cleanup and rollback) continue to execute to completion, safeguarding system stability.

@@ -57,7 +57,7 @@ One of Aspectran's most powerful features is its ability to automatically analyz
 *   **Path Variables**: You can use tokens in the Translet path to extract parts of the URL path as variables.
     *   `${...}`: Extracts as a **Parameter**. (e.g., `/users/${userId}`)
     *   `@{...}`: Extracts as an **Attribute**. (e.g., `/users/@{userId}`)
-The extracted value is mapped to the method argument name. In most cases, the `${...}` token is used.
+    The extracted value is mapped to the method argument name. In most cases, the `${...}` token is used.
 
 *   **Request Parameters**: URL query strings (`?name=value`) or POST form data are automatically mapped to method arguments by name.
 
@@ -139,14 +139,14 @@ public class AccountActivity {
 
 ### 3.3. Parameter Detail Control Annotations
 
-*   **`@Required`**: When placed before an argument, it means that the corresponding parameter must be included in the request. An exception is thrown if it is missing.
+*   **`@NonNull` (`org.jspecify.annotations.NonNull`)**: When placed before an argument, it indicates that the corresponding parameter must be included in the request (non-null). If it is missing, a `ParameterBindingException` is thrown. (The legacy `@Required` annotation is `@Deprecated` in favor of JSpecify `@NonNull`.)
 *   **`@Qualifier("name")`**: If the name of the parameter or Bean to be injected is ambiguous (e.g., multiple Beans of the same type), it explicitly specifies the name.
 *   **`@Format("pattern")`**: Used on date/time type arguments like `Date` or `LocalDateTime` to specify the format of the string value.
 
 ```java
 @Request("/orders")
 public void getOrders(
-        @Required String status, // status parameter is required
+        @NonNull String status, // status parameter is required
         @Format("yyyy-MM-dd") Date fromDate, // parameter in "2025-01-20" format
         @Qualifier("userBean") User user // Inject the Bean with ID "userBean"
 ) {
@@ -164,7 +164,7 @@ You can easily control the response through the return value of the action metho
     ```java
     @RequestToGet("/api/users/${userId}")
     @Transform(format = FormatType.JSON)
-    public User getUser(@Required long userId) {
+    public User getUser(@NonNull Long userId) {
         return userService.getUser(userId);
     }
     ```
@@ -187,17 +187,18 @@ You can easily control the response through the return value of the action metho
     public void forwardToNewPath() {
     }
     ```
-*   **`@Redirect("...")`**: Redirects the client to the specified URL. Parameters can be passed along with `@ParamItem`.
+*   **`@Redirect("...")`**: Redirects the client to the specified URL. Parameters can be passed along with `@ParamItem`, and if you specify an action ID with `@Action`, you can reference the method's return value using the `@{actionId^property}` token.
     ```java
     @RequestToPost("/orders")
     @Redirect(
         path = "/order/view",
         parameters = {
-            @ParamItem(name = "orderId", value = "#{result.orderId}")
+            @ParamItem(name = "orderId", value = "@{order^orderId}")
         }
     )
+    @Action("order")
     public Order createOrder(Order order) {
-        return orderService.create(order); // The returned Order object can be referenced as 'result'
+        return orderService.create(order); // The returned Order object can be referenced via action ID 'order'
     }
     ```
 
@@ -255,7 +256,7 @@ You can dynamically control the response based on conditions by directly calling
         if (isJsonNeeded(translet)) {
             TransformRule jsonRule = new TransformRule();
             jsonRule.setFormatType(FormatType.JSON);
-            jsonRule.setContentType(ContentType.APPLICATION_JSON);
+            jsonRule.setContentType(ContentType.APPLICATION_JSON.toString());
             translet.transform(jsonRule);
         }
     }
@@ -291,7 +292,7 @@ public Cart viewCart() {
     return cartService.getCart();
 }
 
-// The result of the above Action can be referenced in XML or other rules as #{cart}
+// The result of the above Action can be referenced in XML or other rules as @{cart}
 ```
 
 ## 6. Passing One-Time Data on Redirect: FlashMap
@@ -365,13 +366,21 @@ If you need to directly access the current request, session, or application scop
 
 ```java
 public void someMethod(Translet translet) {
-    // If you need to directly access HttpServletRequest
+    // Accessing request headers or parameters via the environment-agnostic adapter
     RequestAdapter requestAdapter = translet.getRequestAdapter();
-    String remoteAddr = requestAdapter.getRemoteAddr();
+    String userAgent = requestAdapter.getHeader("User-Agent");
 
-    // If you need to directly access HttpSession
-    SessionAdapter sessionAdapter = translet.getSessionAdapter();
-    sessionAdapter.setAttribute("user", user);
+    // Accessing session attributes
+    if (translet.hasSessionAdapter()) {
+        SessionAdapter sessionAdapter = translet.getSessionAdapter();
+        sessionAdapter.setAttribute("user", user);
+    }
+
+    // Accessing the native HttpServletRequest directly in a web environment
+    if (translet.getMode() == Activity.Mode.WEB) {
+        HttpServletRequest req = translet.getRequestAdaptee();
+        String remoteAddr = req.getRemoteAddr();
+    }
 }
 ```
 
@@ -401,7 +410,7 @@ public class FileUploadActivity {
             String fileName = attachment.getFileName();
             long fileSize = attachment.getFileSize();
             // File saving or business logic processing
-            // File savedFile = attachment.save(new File("/path/to/dest", fileName));
+            // File savedFile = attachment.saveAs(new File("/path/to/dest", fileName));
         }
     }
 
