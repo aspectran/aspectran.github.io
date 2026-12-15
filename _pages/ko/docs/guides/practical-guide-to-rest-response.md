@@ -59,7 +59,7 @@ com.aspectran.core.activity.response.transform.CustomTransformer (Interface)
 *   **AbstractRestResponse**: 상태 코드, 헤더 맵, 미디어 타입, 지능형 콘텐츠 협상 알고리즘(`determineAcceptContentType`)의 공통 기능을 구현한 추상 클래스입니다.
 *   **DefaultRestResponse**: JSON, APON, XML, Plain Text 형식으로의 직렬화 로직을 내장한 기본 구현체입니다. `ResponsePayload`를 전달받으면 `toEntity()`를 호출하여 표준 구조로 자동 변환합니다.
 *   **SuccessResponse**: 2xx 상태 코드와 함께 성공적인 결과를 반환할 때 사용합니다. 내부적으로 `ResponsePayload(true, data)`를 생성하며, 기본 상태 코드는 `200 OK`입니다.
-*   **FailureResponse**: 4xx 또는 5xx 상태 코드와 함께 실패 원인을 반환할 때 사용합니다. 내부적으로 `ResponsePayload(false)` 및 `ErrorPayload`를 생성하며, 체이닝 메서드로 에러 코드와 메시지를 설정할 수 있습니다.
+*   **FailureResponse**: 4xx 또는 5xx 상태 코드와 함께 실패 원인을 반환할 때 사용합니다. 내부적으로 `ResponsePayload(false)` 및 `ErrorPayload`를 생성하며, `new FailureResponse("ERROR_CODE", "메시지")` 형태의 생성자나 체이닝 메서드(`setError(...)`)로 에러 코드와 메시지를 설정할 수 있습니다.
 
 ## 2. 응답 적용 방식 (How to Apply)
 
@@ -165,26 +165,29 @@ Aspectran의 `DefaultRestResponse`는 별도의 서드파티 라이브러리 설
 
 | 미디어 타입 (Media Type) | 확장자 (Extension) | 설명 |
 | :--- | :--- | :--- |
-| `application/json` | `.json` | 가장 널리 쓰이는 표준 JSON 형식 (`JsonWriter`, JSONP callback 지원, 기본 미디어 타입) |
+| `application/json` | `.json` | 가장 널리 쓰이는 표준 JSON 형식 (`JsonWriter`, JSONP `callback` 지원, `*+json` 벤더 타입 포함, 기본 미디어 타입) |
 | `application/apon` | `.apon` | Aspectran 고유의 객체 표기법 (APON, 간결한 텍스트 기반 객체 포맷) |
-| `application/xml` | `.xml` | 표준 XML 형식 (`XmlTransformResponse`, `name` 지정 시 루트 태그 적용) |
+| `application/xml` | `.xml` | 표준 XML 형식 (`XmlTransformResponse`, `*+xml` 벤더 타입 포함, `name` 지정 시 루트 태그 적용) |
 | `text/plain` | `.txt` | 데이터의 문자열 표현(ToString) 출력 |
 
 > 💡 **참고**\
-> `DefaultRestResponse`는 RESTful API를 위한 구조화된 데이터(JSON, APON, XML) 및 순수 텍스트(`text/plain`) 직렬화에 집중합니다. HTML 화면 렌더링이 필요한 웹 애플리케이션의 경우에는 `RestResponse` 대신 Aspectran의 Template View Dispatcher(JSP, Pebble, FreeMarker, Thymeleaf 등)를 사용하십시오.
+> `DefaultRestResponse`는 RESTful API를 위한 구조화된 데이터(JSON, APON, XML) 및 순수 텍스트(`text/plain`) 직렬화에 집중합니다. `application/problem+json`이나 `application/problem+xml` 같은 확장 미디어 타입(`*+json`, `*+xml`)도 자동으로 지원합니다. HTML 화면 렌더링이 필요한 웹 애플리케이션의 경우에는 `RestResponse` 대신 Aspectran의 Template View Dispatcher(JSP, Pebble, FreeMarker, Thymeleaf 등)를 사용하십시오.
 
 ### 컨텐츠 결정 우선순위 (지능형 콘텐츠 협상 알고리즘)
 `AbstractRestResponse.determineAcceptContentType(Activity)`는 다음과 같은 4단계 우선순위로 최적의 미디어 타입을 결정합니다.
 
 1.  **URL 경로 확장자 (`favorPathExtension`)**:
-    *   요청 경로 끝에 `.json`, `.apon`, `.xml`, `.txt` 등이 명시되어 있으면 해당 미디어 타입을 최우선으로 선택합니다. (기본값: `true`)
-    *   알 수 없는 확장자가 요청되고 `ignoreUnknownPathExtensions`가 `false`인 경우 `406 Not Acceptable` 에러를 발생시킵니다.
+    *   요청 경로 끝에 `.json`, `.apon`, `.xml`, `.txt` 등이 명시되어 있으면 대소문자 구분 없이 소문자로 정규화하여 해당 미디어 타입을 최우선으로 선택합니다. (기본값: `true`)
+    *   `ignoreUnknownPathExtensions`의 기본값은 `true`이므로, 지원하지 않는 확장자가 오면 기본적으로 무시하고 다음 단계(`Accept` 헤더)로 넘어갑니다. `ignoreUnknownPathExtensions`를 `false`로 설정한 경우에만 알 수 없는 확장자 요청 시 `406 Not Acceptable` 에러를 발생시킵니다.
 2.  **HTTP Accept 헤더 (`ignoreAcceptHeader`)**:
-    *   확장자가 없거나 확장자로 타입을 결정하지 못한 경우, 클라이언트가 전송한 `Accept` 헤더의 우선순위(Quality Value 등)를 분석하여 서버가 지원하는 미디어 타입 목록(`supportedContentTypes`)과 매칭합니다. 서버 지원 우선순위는 `application/json` -> `application/apon` -> `application/xml` -> `text/plain` 순서입니다.
+    *   확장자가 없거나 확장자로 타입을 결정하지 못한 경우, 클라이언트가 전송한 `Accept` 헤더의 우선순위(Specificity 및 Quality Value)를 분석하여 서버가 지원하는 미디어 타입 목록(`supportedContentTypes`)과 매칭합니다. 서버 지원 우선순위는 `application/json` -> `application/apon` -> `application/xml` -> `text/plain` 순서입니다.
+    *   클라이언트가 `Accept` 헤더를 생략한 경우에도 내부적으로 `MediaType.ALL`(`*/*`)로 해석되므로, `defaultContentType`이 설정되어 있으면 해당 타입을, 없으면 1순위인 `application/json`을 선택합니다.
 3.  **기본 미디어 타입 (`defaultContentType`)**:
-    *   `Accept` 헤더가 `*/*`이거나 매칭되는 미디어 타입이 없을 때, 인스턴스에 설정된 `defaultContentType` 또는 Translet 설정 키 `response.defaultContentType` (`RestResponse.RESPONSE_DEFAULT_CONTENT_TYPE`)에 정의된 기본값을 사용합니다. 별도로 지정되지 않은 경우 지원 목록의 최우선 순위인 `application/json`이 기본으로 적용됩니다.
+    *   클라이언트가 `Accept` 헤더를 명시했으나 지원 목록과 일치하는 미디어 타입이 없을 때, 인스턴스에 설정된 `defaultContentType` 또는 Translet 설정 키 `response.defaultContentType` (`RestResponse.RESPONSE_DEFAULT_CONTENT_TYPE`)에 정의된 기본값이 지원 목록에 포함되면 폴백(Fallback)으로 적용됩니다.
 4.  **406 Not Acceptable**:
     *   위 모든 단계에서 적합한 미디어 타입을 찾지 못한 경우, HTTP 상태 코드 `406 Not Acceptable`을 반환합니다.
+
+또한 결정된 미디어 타입에 문자셋(`charset`)이 지정되어 있지 않으면 `determineResponseContentType()`이 `translet.getDefinitiveResponseEncoding()` 값을 조회해 `Content-Type` 헤더에 자동으로 부여하며, 미디어 타입에 `indent` 파라미터(예: `application/json;indent=2`)가 포함되어 있으면 `prettyPrint` 활성화 시 최대 8칸(`MAX_INDENT`) 범위에서 들여쓰기 크기로 반영됩니다.
 
 ## 4. HTTP 응답 상태 코드 제어 (Fluent API)
 
@@ -213,9 +216,12 @@ Aspectran의 `DefaultRestResponse`는 별도의 서드파티 라이브러리 설
 *   `conflict()`: **409 Conflict**. 서버의 현재 상태와 요청이 충돌했음을 나타냅니다.
 *   `preconditionFailed()`: **412 Precondition Failed**. 대상 리소스에 대한 접근 사전 조건이 실패했음을 나타냅니다.
 *   `unsupportedMediaType()`: **415 Unsupported Media Type**. 요청 페이로드의 미디어 타입이 지원되지 않음을 나타냅니다.
+*   `unprocessableEntity()`: **422 Unprocessable Entity**. 요청 형식은 올바르지만 의미상 유효성 검사 오류 등으로 처리할 수 없음을 나타냅니다.
+*   `tooManyRequests()`: **429 Too Many Requests**. 일정 시간 동안 너무 많은 요청이 전송되어 속도 제한(Rate Limiting)에 걸렸음을 나타냅니다.
 
 ### 4.4 서버 오류 (5xx Server Errors)
 *   `internalServerError()`: **500 Internal Server Error**. 서버 내부에서 예기치 못한 오류가 발생하여 요청을 수행할 수 없음을 나타냅니다.
+*   `serviceUnavailable()`: **503 Service Unavailable**. 서버가 일시적인 과부하 또는 유지보수로 인해 요청을 처리할 수 없음을 나타냅니다.
 
 ### 4.5 일반 상태 코드 설정 메서드
 *   `setStatus(int status)`: 정수형 HTTP 상태 코드를 직접 지정합니다.
@@ -226,8 +232,8 @@ Aspectran의 `DefaultRestResponse`는 별도의 서드파티 라이브러리 설
 
 상태 코드 외에도 응답의 세부적인 데이터와 직렬화 방식을 정밀하게 제어할 수 있는 메서드들이 제공됩니다.
 
-*   `setData(Object data)`: 응답 페이로드의 `data` 필드에 들어갈 객체를 명시적으로 설정합니다.
-*   `setData(String name, Object data)`: 데이터에 이름을 부여하여 루트 키로 사용합니다. 특히 XML로 변환할 때 최상위 엘리먼트 이름을 지정하거나, JSON 변환 시 루트 객체 감싸기에 유용합니다.
+*   `setData(Object data)`: 응답 페이로드의 `data` 필드에 들어갈 객체를 명시적으로 설정합니다. (`DefaultRestResponse`를 직접 사용하는 경우에는 원시 응답 데이터를 그대로 설정합니다.)
+*   `setData(String name, Object data)`: 데이터와 함께 직렬화 시 사용할 루트 키 이름(`name`)을 지정합니다. `DefaultRestResponse`에서는 XML 최상위 엘리먼트 이름이나 JSON 루트 래퍼 키로 사용되며, `SuccessResponse`/`FailureResponse`에서도 표준 `ResponsePayload` 구조를 유지한 채 루트 키 이름과 내부 `data`를 함께 지정할 수 있습니다. (단, `{"success": ..., "data": ...}` 래퍼 없이 원시 데이터 자체를 반환해야 하는 경우에는 `SuccessResponse` 대신 `new DefaultRestResponse(data)` 또는 `new DefaultRestResponse("rootName", data)`를 직접 반환합니다.)
 *   `setHeader(String name, String value)`: 특정 헤더 값을 설정합니다. 이미 존재하는 헤더라면 값을 덮어씁니다.
 *   `addHeader(String name, String value)`: 특정 헤더에 값을 추가합니다. 동일한 이름의 헤더에 복수 개의 값을 추가할 때 유용합니다.
 *   `prettyPrint(boolean prettyPrint)`: 응답 데이터(JSON, APON, XML)를 줄바꿈과 들여쓰기를 포함하여 읽기 좋은 형태로 포맷팅할지 여부를 설정합니다.
@@ -255,7 +261,7 @@ public RestResponse getUser(String userId) {
                 .notFound()
                 .setError("USER_NOT_FOUND", "사용자를 찾을 수 없습니다: " + userId);
     }
-
+    
     // 200 OK 상태 코드와 함께 데이터를 표준 ResponsePayload로 캡슐화하여 반환
     return new SuccessResponse(user);
 }
@@ -284,6 +290,9 @@ data: {
 ```
 
 **응답 데이터 샘플 (XML - /api/user/user-01.xml 요청 시):**
+
+`new SuccessResponse(user)`처럼 루트 이름을 지정하지 않으면 `<success>`와 `<data>` 엘리먼트가 래퍼 없이 직렬화됩니다. 단일 루트 엘리먼트(`<response>`)로 감싼 유효한 XML 응답이 필요하다면 `new SuccessResponse().setData("response", user)`와 같이 루트 이름을 지정하십시오.
+
 ```xml
 <?xml version="1.0" encoding="UTF-8"?>
 <response>
@@ -303,10 +312,10 @@ data: {
 @RequestToPost("/api/orders")
 public RestResponse createOrder(Order order) {
     orderService.placeOrder(order);
-
+    
     // 201 Created 상태 코드를 설정하고 Location 헤더를 자동으로 추가
     return new SuccessResponse(order)
-            .created("/api/orders/" + order.getId());
+            .created("/api/orders/" + order.getOrderId());
 }
 ```
 
@@ -337,7 +346,7 @@ public RestResponse register(User user) {
                 .badRequest() // HTTP 400 상태 코드 지정
                 .setError("REQUIRED_FIELD", "이메일은 필수 항목입니다.");
     }
-
+    
     userService.register(user);
     return new SuccessResponse("Registered successfully");
 }
@@ -372,7 +381,7 @@ public RestResponse getAdminSettings(UserInfo userInfo) {
                 .forbidden()
                 .setError("ACCESS_DENIED", "관리자 권한이 필요합니다.");
     }
-
+    
     return new SuccessResponse(configService.getAdminConfig());
 }
 ```
@@ -442,7 +451,7 @@ public RestResponse createTodo(Parameters parameters) {
 @Request("/api/system/stats")
 public RestResponse getSystemStats() {
     Map<String, Object> stats = statsService.getGlobalStats();
-
+    
     return new SuccessResponse(stats)
             .prettyPrint(true) // 줄바꿈과 들여쓰기를 포함한 가독성 높은 출력
             .nullWritable(false) // null 값 필드 생략
@@ -492,23 +501,24 @@ DEBUG ... Response {type=transform, format=custom, transformer=com.aspectran.web
 ```
 
 ### 예제 8: 백엔드 API Relay (RestRequest 활용)
-`RestRequest` 클래스를 사용하여 외부 마이크로서비스나 내부 클러스터 노드의 REST API를 호출하고, 그 결과를 가공 없이 현재 서버의 응답으로 바로 중계(Relay)하는 패턴입니다. `RestRequest.retrieve()`는 원격 응답 상태에 따라 이미 `SuccessResponse` 또는 `FailureResponse`를 구성하여 반환하므로 완벽한 대칭성을 가집니다.
+`RestRequest`(`@since 8.6.0`, Apache HttpComponents 5 기반)를 사용하여 외부 마이크로서비스나 내부 클러스터 노드의 REST API를 호출하고, 그 결과를 가공 없이 현재 서버의 응답으로 바로 중계(Relay)하는 패턴입니다. `RestRequest`는 `.json(object)`, `.parameter(name, value)`, `.bearerToken(token)`, `.basicAuth(username, password)`, `.accept(...)`, `.requestConfig(...)` 등 직관적인 빌더 메서드를 제공하며, `retrieve()`는 원격 응답이 2xx면 `SuccessResponse`, 그 외의 상태 코드면 `FailureResponse`를 생성하고(JSON 본문은 `JsonString`으로 래핑, hop-by-hop/전송 헤더를 제외한 응답 헤더 자동 전파) 반환하므로 완벽한 대칭성을 가집니다.
 
 ```java
 @Request("/relay/weather")
 public RestResponse relayWeatherRequest(CloseableHttpClient httpClient) {
     String targetUrl = "https://internal-api.example.com/weather/today";
-
+    
     try {
         RestRequest restRequest = new RestRequest(httpClient);
-
+        
         // RestRequest.retrieve() 호출 결과는 이미 SuccessResponse 또는 FailureResponse 형태임
         RestResponse response = restRequest.get()
                                            .url(targetUrl)
+                                           .accept(MediaType.APPLICATION_JSON)
                                            .retrieve();
-
+        
         // 반환받은 표준 응답 객체를 Translet의 응답으로 그대로 전달
-        return response;
+        return response; 
     } catch (IOException e) {
         return new FailureResponse()
                 .internalServerError()
@@ -518,34 +528,39 @@ public RestResponse relayWeatherRequest(CloseableHttpClient httpClient) {
 ```
 
 ### 예제 9: 전역 예외 처리(Exception Handling / Aspect)에서의 일관된 응답 변환
-애플리케이션 전역에서 발생하는 예외를 Aspect나 Exception Rule에서 가로채어 표준 `FailureResponse`로 변환하면, 클라이언트에게 항상 일관된 형식의 에러 응답을 보장할 수 있습니다.
+애플리케이션 전역에서 발생하는 예외를 Aspect의 `@ExceptionThrown` 어드바이스에서 가로채어 표준 `FailureResponse`로 변환하면, 클라이언트에게 항상 일관된 형식의 에러 응답을 보장할 수 있습니다.
+
+Aspectran의 `@ExceptionThrown` 메서드에는 예외 객체가 메서드 파라미터로 자동 주입되지 않으므로 `translet.getRaisedException()`(또는 근본 원인이 필요하면 `translet.getRootCauseOfRaisedException()`)을 통해 발생한 예외를 조회합니다. 또한 `@ExceptionThrown` 메서드는 `@Request` 액션 메서드와 달리 반환값만으로 `CustomTransformResponse`가 자동 등록되지 않으므로, 반드시 **`translet.transform(response)`**를 호출해 응답을 예약해야 예외 처리가 완료됩니다.
 
 ```java
 @Component
 @Aspect
+@Joinpoint(pointcut = "+: /**")
 public class GlobalRestExceptionAdvice {
 
     private static final Logger logger = LoggerFactory.getLogger(GlobalRestExceptionAdvice.class);
 
-    @AfterThrown(target = "activity", thrown = "java.lang.IllegalArgumentException")
-    public void handleIllegalArgument(Translet translet, Exception ex) {
+    @ExceptionThrown(IllegalArgumentException.class)
+    public void handleIllegalArgument(Translet translet) {
+        Throwable ex = translet.getRaisedException();
         logger.warn("Invalid client argument: {}", ex.getMessage());
-
+        
         RestResponse response = new FailureResponse()
                 .badRequest()
                 .setError("INVALID_PARAMETER", ex.getMessage());
-
+        
         translet.transform(response);
     }
 
-    @AfterThrown(target = "activity", thrown = "java.lang.Exception")
-    public void handleGeneralException(Translet translet, Exception ex) {
+    @ExceptionThrown(Exception.class)
+    public void handleGeneralException(Translet translet) {
+        Throwable ex = translet.getRaisedException();
         logger.error("Unhandled server exception occurred", ex);
-
+        
         RestResponse response = new FailureResponse()
                 .internalServerError()
                 .setError("INTERNAL_SERVER_ERROR", "서버 내부 오류가 발생했습니다.");
-
+        
         translet.transform(response);
     }
 

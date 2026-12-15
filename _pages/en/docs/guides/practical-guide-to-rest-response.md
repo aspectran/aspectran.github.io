@@ -59,7 +59,7 @@ com.aspectran.core.activity.response.transform.CustomTransformer (Interface)
 *   **AbstractRestResponse**: An abstract class providing common implementations for status codes, header maps, media types, and the intelligent content negotiation algorithm (`determineAcceptContentType`).
 *   **DefaultRestResponse**: The default implementation with built-in serialization logic for JSON, APON, XML, and Plain Text formats. When given a `ResponsePayload`, it calls `toEntity()` to automatically convert it into the standard payload structure.
 *   **SuccessResponse**: Used for returning successful results with 2xx status codes. It internally instantiates `ResponsePayload(true, data)`, defaulting to HTTP status `200 OK`.
-*   **FailureResponse**: Used for returning error causes with 4xx or 5xx status codes. It internally instantiates `ResponsePayload(false)` and an `ErrorPayload`, providing fluent chaining methods to set error codes and messages.
+*   **FailureResponse**: Used for returning error causes with 4xx or 5xx status codes. It internally instantiates `ResponsePayload(false)` and an `ErrorPayload`, allowing error codes and messages to be specified via constructor overloads (`new FailureResponse("ERROR_CODE", "message")`) or fluent chaining methods (`setError(...)`).
 
 ## 2. How to Apply
 
@@ -165,26 +165,29 @@ Aspectran's `DefaultRestResponse` automatically transforms data into various med
 
 | Media Type | Extension | Description |
 | :--- | :--- | :--- |
-| `application/json` | `.json` | Standard JSON format (`JsonWriter`, JSONP callback support, default media type) |
+| `application/json` | `.json` | Standard JSON format (`JsonWriter`, JSONP `callback` support, `*+json` vendor types, default media type) |
 | `application/apon` | `.apon` | Aspectran Parameters Object Notation (APON, concise text-based format) |
-| `application/xml` | `.xml` | Standard XML format (`XmlTransformResponse`, root tag via `name`) |
+| `application/xml` | `.xml` | Standard XML format (`XmlTransformResponse`, `*+xml` vendor types, root tag via `name`) |
 | `text/plain` | `.txt` | Plain text output of the data's string representation |
 
 > 💡 **Note**\
-> `DefaultRestResponse` focuses on serializing structured data (JSON, APON, XML) and plain text (`text/plain`) for RESTful APIs. When rendering HTML views or web pages, use Aspectran's Template View Dispatchers (JSP, Pebble, FreeMarker, Thymeleaf, etc.) instead of `RestResponse`.
+> `DefaultRestResponse` focuses on serializing structured data (JSON, APON, XML) and plain text (`text/plain`) for RESTful APIs, including extended vendor media types such as `application/problem+json` and `application/problem+xml` (`*+json`, `*+xml`). When rendering HTML views or web pages, use Aspectran's Template View Dispatchers (JSP, Pebble, FreeMarker, Thymeleaf, etc.) instead of `RestResponse`.
 
 ### Content Negotiation Priority Algorithm
 `AbstractRestResponse.determineAcceptContentType(Activity)` resolves the optimal media type using a 4-step precedence order:
 
 1.  **URL Path Extension (`favorPathExtension`)**:
-    *   If the request path ends with an extension like `.json`, `.apon`, `.xml`, or `.txt`, that media type is selected first. (Default: `true`)
-    *   If an unknown extension is requested and `ignoreUnknownPathExtensions` is `false`, a `406 Not Acceptable` error is thrown.
+    *   If the request path ends with an extension like `.json`, `.apon`, `.xml`, or `.txt`, it is normalized to lowercase (case-insensitive) and matched first. (Default: `true`)
+    *   Because `ignoreUnknownPathExtensions` defaults to `true`, unrecognized extensions are ignored by default and negotiation proceeds to the `Accept` header step. A `406 Not Acceptable` error is thrown only if `ignoreUnknownPathExtensions` is explicitly set to `false`.
 2.  **HTTP Accept Header (`ignoreAcceptHeader`)**:
-    *   If no extension is present or no type was resolved by extension, the client's `Accept` header quality values are analyzed and matched against the server's supported media types (`supportedContentTypes`). The server's evaluation precedence is `application/json` -> `application/apon` -> `application/xml` -> `text/plain`.
+    *   If no extension is present or no type was resolved by extension, the client's `Accept` header specificity and quality values are analyzed and matched against the server's supported media types (`supportedContentTypes`). The server's evaluation precedence is `application/json` -> `application/apon` -> `application/xml` -> `text/plain`.
+    *   When the client omits the `Accept` header, it is internally resolved as `MediaType.ALL` (`*/*`), so `defaultContentType` is selected if configured, or `application/json` (the first priority) otherwise.
 3.  **Default Media Type (`defaultContentType`)**:
-    *   If the `Accept` header is `*/*` or no matching media type is found, the instance's `defaultContentType` or the Translet setting key `response.defaultContentType` (`RestResponse.RESPONSE_DEFAULT_CONTENT_TYPE`) is applied. If not explicitly specified, `application/json` (the first priority in the supported types) is applied by default.
+    *   If the client specified an `Accept` header that matches none of the supported types, the instance's `defaultContentType` or the Translet setting `response.defaultContentType` (`RestResponse.RESPONSE_DEFAULT_CONTENT_TYPE`) is applied as a fallback, provided it is included in the supported types.
 4.  **406 Not Acceptable**:
     *   If no compatible media type can be resolved through any of the above steps, HTTP status code `406 Not Acceptable` is returned.
+
+In addition, if the resolved media type does not specify a `charset`, `determineResponseContentType()` checks `translet.getDefinitiveResponseEncoding()` and appends it to the `Content-Type` header automatically. If an `indent` parameter is present on the media type (e.g., `application/json;indent=2`), it sets the indentation width up to `MAX_INDENT` (8) when `prettyPrint` is enabled.
 
 ## 4. HTTP Status Code Control (Fluent API)
 
@@ -213,9 +216,12 @@ Aspectran's `DefaultRestResponse` automatically transforms data into various med
 *   `conflict()`: **409 Conflict**. Request conflicts with current state of the target resource.
 *   `preconditionFailed()`: **412 Precondition Failed**. Target resource precondition failed.
 *   `unsupportedMediaType()`: **415 Unsupported Media Type**. Payload media type is not supported.
+*   `unprocessableEntity()`: **422 Unprocessable Entity**. Request syntax is valid, but the server cannot process it due to semantic or validation errors.
+*   `tooManyRequests()`: **429 Too Many Requests**. Too many requests were sent in a given amount of time (rate limiting).
 
 ### 4.4 Server Errors (5xx Server Errors)
 *   `internalServerError()`: **500 Internal Server Error**. Unexpected server-side error encountered.
+*   `serviceUnavailable()`: **503 Service Unavailable**. The server is temporarily unable to handle the request due to overload or maintenance.
 
 ### 4.5 General Status Code Methods
 *   `setStatus(int status)`: Sets the integer HTTP status code directly.
@@ -226,8 +232,8 @@ Aspectran's `DefaultRestResponse` automatically transforms data into various med
 
 In addition to status codes, methods are provided to finely control the response data and serialization behavior:
 
-*   `setData(Object data)`: Explicitly sets the object for the `data` field in the payload.
-*   `setData(String name, Object data)`: Assigns a root key name to the data, which is useful for naming the root XML element or wrapping root JSON objects.
+*   `setData(Object data)`: Explicitly sets the object for the `data` field in the payload (or sets the raw response data directly when using `DefaultRestResponse`).
+*   `setData(String name, Object data)`: Assigns a root key `name` along with the response data. In `DefaultRestResponse`, it sets the root XML element or wraps the root JSON object; in `SuccessResponse` and `FailureResponse`, it preserves the standard `ResponsePayload` structure while setting both the root key name and the inner `data`. (When you need to return raw JSON/APON/XML without the `{"success": ..., "data": ...}` wrapper, return `new DefaultRestResponse(data)` or `new DefaultRestResponse("rootName", data)` directly instead of `SuccessResponse`.)
 *   `setHeader(String name, String value)`: Sets an HTTP response header (overwrites any existing value).
 *   `addHeader(String name, String value)`: Adds an HTTP response header value (supports multiple values for the same header name).
 *   `prettyPrint(boolean prettyPrint)`: Determines whether to format output data (JSON, APON, XML) with indentation and line breaks.
@@ -255,7 +261,7 @@ public RestResponse getUser(String userId) {
                 .notFound()
                 .setError("USER_NOT_FOUND", "User not found: " + userId);
     }
-
+    
     // Return data encapsulated in standard ResponsePayload with a 200 OK status code
     return new SuccessResponse(user);
 }
@@ -284,6 +290,9 @@ data: {
 ```
 
 **Response Data Sample (XML - Requested via /api/user/user-01.xml):**
+
+When no root name is specified on `new SuccessResponse(user)`, `<success>` and `<data>` elements are serialized directly without a wrapper. If you need a valid XML document wrapped in a single `<response>` root element, specify a root name such as `new SuccessResponse().setData("response", user)`.
+
 ```xml
 <?xml version="1.0" encoding="UTF-8"?>
 <response>
@@ -303,10 +312,10 @@ Informing the client of the location URI of a newly created resource.
 @RequestToPost("/api/orders")
 public RestResponse createOrder(Order order) {
     orderService.placeOrder(order);
-
+    
     // Set 201 Created status code and automatically add the Location header
     return new SuccessResponse(order)
-            .created("/api/orders/" + order.getId());
+            .created("/api/orders/" + order.getOrderId());
 }
 ```
 
@@ -337,7 +346,7 @@ public RestResponse register(User user) {
                 .badRequest() // Set HTTP 400 status code
                 .setError("REQUIRED_FIELD", "Email is a required field.");
     }
-
+    
     userService.register(user);
     return new SuccessResponse("Registered successfully");
 }
@@ -372,7 +381,7 @@ public RestResponse getAdminSettings(UserInfo userInfo) {
                 .forbidden()
                 .setError("ACCESS_DENIED", "Admin privileges are required.");
     }
-
+    
     return new SuccessResponse(configService.getAdminConfig());
 }
 ```
@@ -442,7 +451,7 @@ Formatting response data for readability and setting cache-control alongside cus
 @Request("/api/system/stats")
 public RestResponse getSystemStats() {
     Map<String, Object> stats = statsService.getGlobalStats();
-
+    
     return new SuccessResponse(stats)
             .prettyPrint(true) // Enable indentation and line breaks for readability
             .nullWritable(false) // Omit null fields
@@ -492,23 +501,24 @@ DEBUG ... Response {type=transform, format=custom, transformer=com.aspectran.web
 ```
 
 ### Example 8: Backend API Relay (Using RestRequest)
-Using `RestRequest` to invoke external microservices or internal cluster node APIs and relaying the result directly as the current server's response. `RestRequest.retrieve()` returns either a `SuccessResponse` or `FailureResponse` based on the remote status code, providing seamless client-server symmetry.
+Using `RestRequest` (`@since 8.6.0`, built on Apache HttpComponents 5) to invoke external microservices or internal cluster node APIs and relaying the result directly as the current server's response. `RestRequest` offers convenient builder methods such as `.json(object)`, `.parameter(name, value)`, `.bearerToken(token)`, `.basicAuth(username, password)`, `.accept(...)`, and `.requestConfig(...)`. Calling `retrieve()` returns a `SuccessResponse` for 2xx responses and a `FailureResponse` for other status codes (wrapping JSON bodies in `JsonString` and propagating safe response headers while filtering out hop-by-hop/transport headers), providing seamless client-server symmetry.
 
 ```java
 @Request("/relay/weather")
 public RestResponse relayWeatherRequest(CloseableHttpClient httpClient) {
     String targetUrl = "https://internal-api.example.com/weather/today";
-
+    
     try {
         RestRequest restRequest = new RestRequest(httpClient);
-
+        
         // The result of RestRequest.retrieve() is already a SuccessResponse or FailureResponse
         RestResponse response = restRequest.get()
                                            .url(targetUrl)
+                                           .accept(MediaType.APPLICATION_JSON)
                                            .retrieve();
-
+        
         // Return the received standard response directly as the Translet response
-        return response;
+        return response; 
     } catch (IOException e) {
         return new FailureResponse()
                 .internalServerError()
@@ -518,34 +528,39 @@ public RestResponse relayWeatherRequest(CloseableHttpClient httpClient) {
 ```
 
 ### Example 9: Global Exception Handling via Aspect
-Intercepting exceptions thrown across the application and transforming them into standard `FailureResponse` objects ensures predictable and consistent error structures for API consumers.
+Intercepting exceptions thrown across the application via an `@ExceptionThrown` advice in an aspect and transforming them into standard `FailureResponse` objects ensures predictable and consistent error structures for API consumers.
+
+In Aspectran, `@ExceptionThrown` advice methods do not receive the exception as an injected method parameter; instead, retrieve the raised exception via `translet.getRaisedException()` (or `translet.getRootCauseOfRaisedException()` for the root cause). Also, unlike `@Request` action methods, returning a `RestResponse` from an `@ExceptionThrown` method does not automatically register `CustomTransformResponse`, so you must explicitly call **`translet.transform(response)`** to reserve the response and mark the exception as handled.
 
 ```java
 @Component
 @Aspect
+@Joinpoint(pointcut = "+: /**")
 public class GlobalRestExceptionAdvice {
 
     private static final Logger logger = LoggerFactory.getLogger(GlobalRestExceptionAdvice.class);
 
-    @AfterThrown(target = "activity", thrown = "java.lang.IllegalArgumentException")
-    public void handleIllegalArgument(Translet translet, Exception ex) {
+    @ExceptionThrown(IllegalArgumentException.class)
+    public void handleIllegalArgument(Translet translet) {
+        Throwable ex = translet.getRaisedException();
         logger.warn("Invalid client argument: {}", ex.getMessage());
-
+        
         RestResponse response = new FailureResponse()
                 .badRequest()
                 .setError("INVALID_PARAMETER", ex.getMessage());
-
+        
         translet.transform(response);
     }
 
-    @AfterThrown(target = "activity", thrown = "java.lang.Exception")
-    public void handleGeneralException(Translet translet, Exception ex) {
+    @ExceptionThrown(Exception.class)
+    public void handleGeneralException(Translet translet) {
+        Throwable ex = translet.getRaisedException();
         logger.error("Unhandled server exception occurred", ex);
-
+        
         RestResponse response = new FailureResponse()
                 .internalServerError()
                 .setError("INTERNAL_SERVER_ERROR", "An internal server error occurred.");
-
+        
         translet.transform(response);
     }
 
