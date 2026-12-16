@@ -53,7 +53,7 @@ Used to enable or disable configuration blocks based on the environment.
 ### 2.2. Context-based Base Profiles
 In a multi-context environment, you can specify a base profile to be applied only to a specific context.
 
-> 💡 **NOTE**\
+> 💡 **Note**\
 > Each context maintains its own isolated `Environment` instance and `<environment>` properties. However, `context.profiles` settings (`base`, `default`, `active`) in `aspectran-config.apon` are automatically inherited from the parent (`root`) context to child contexts via **field-level fallback**. When you need to attach or pin dedicated base profiles to a specific child context, use `profiles.base` or a context-specific system property.
 
 > ⚠️ **WARNING: Overriding Profiles with System Properties**\

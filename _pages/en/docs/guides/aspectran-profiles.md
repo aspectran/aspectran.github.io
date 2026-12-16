@@ -69,7 +69,7 @@ The `context` configuration (`rules`, `scan`, `resources`, etc.) of each context
     *   **Selective Override and Fallback When Partially Defined**: If a child context defines only a specific setting (e.g., `base`), the explicitly defined setting takes precedence (overrides), while any omitted settings (e.g., `default`) automatically fall back to the parent context's configuration.
     *   **No Blind Merging**: Rather than indiscriminately merging profile lists, Aspectran evaluates missing fields on an individual basis. This prevents unintended parent profiles from polluting the child context while seamlessly propagating global runtime environments.
 
-> 💡 **NOTE: Practical Examples**
+> 💡 **Note: Practical Examples**
 > *   **When the child context defines no profiles**: The parent context's `default: [ dev ]` setting applies directly to the child context, making `acceptsProfiles("dev")` evaluate to `true`.
 > *   **When the child context defines only `base`**: The child context's own `base: [ console.ui ]` profile is activated, while the omitted `default(dev)` profile is inherited from the parent context and remains active.
 > *   **When the child context explicitly specifies `default: [ prod ]`**: The child context's own `default` setting takes precedence and overrides the parent's `dev` profile.

@@ -797,10 +797,13 @@ import com.aspectran.core.component.bean.annotation.Component;
 import com.aspectran.core.component.bean.annotation.ExceptionThrown;
 import com.aspectran.core.component.bean.annotation.Finally;
 import com.aspectran.core.component.bean.annotation.Joinpoint;
+import com.aspectran.core.component.bean.annotation.Scope;
+import com.aspectran.core.context.rule.type.ScopeType;
 import com.aspectran.mybatis.SqlSessionAdvice;
 import org.apache.ibatis.session.SqlSessionFactory;
 
 @Component
+@Scope(ScopeType.PROTOTYPE)
 @Aspect(id = "simpleTxAspect", order = 0)
 @Joinpoint(pointcut = "+: **@simpleSqlSession")
 public class SimpleTxAspect extends SqlSessionAdvice {

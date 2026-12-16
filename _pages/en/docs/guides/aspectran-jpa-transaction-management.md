@@ -64,6 +64,9 @@ public class MemberDao {
 }
 ```
 
+> 💡 **Tip**\
+> If you prefer to use plain JPA `EntityManager` capabilities without QueryDSL, you can configure an `EntityManagerAgent` bean via `DefaultEntityManagerAgent` or `RoutingEntityManagerAgent` to get the same declarative transaction management and dynamic routing support.
+
 ## 3. Supported JPA Providers (Hibernate and EclipseLink)
 
 JPA is a specification, and a provider (implementation) is required to actually run it. Aspectran officially supports the two most widely used providers in the industry.
@@ -73,19 +76,34 @@ JPA is a specification, and a provider (implementation) is required to actually 
 
 Aspectran provides a consistent transaction management experience regardless of the provider used through abstracted configurations, allowing you to choose the best fit for your project.
 
+### Configuring `EntityManagerFactoryBean`
+
+Aspectran's `EntityManagerFactoryBean` allows you to configure and register an `EntityManagerFactory` in Java code or XML without requiring a `persistence.xml` file. It automatically scans packages specified in `basePackages` to register `@Entity` classes, and provides lifecycle hooks that subclasses can override to customize vendor-specific properties:
+
+*   `configuration()`: Creates or returns a customized `PersistenceConfiguration`.
+*   `preConfigure(Map<String, Object>)` / `preConfigure(PersistenceConfiguration)`: Configures JPA vendor properties before the `EntityManagerFactory` is created.
+*   `postConfigure(EntityManagerFactory)`: Performs post-initialization processing once the `EntityManagerFactory` is built.
+
+Key provider-specific configuration points include:
+*   **Hibernate**: Uses `HibernatePersistenceProvider` with `PersistenceUnitTransactionType.RESOURCE_LOCAL`, configuring properties such as `JdbcSettings.JAKARTA_NON_JTA_DATASOURCE`, `TransactionSettings.JTA_PLATFORM`, and `EnvironmentSettings.CLASSLOADERS`.
+*   **EclipseLink**: Uses `PersistenceUnitProperties` to configure non-JTA data sources, logging (such as `Slf4jSessionLogger`), and other vendor settings.
+
 ## 4. How Transactions Work
 
-JPA transactions in Aspectran are integrated into the lifecycle of a request processing unit called an **`Activity`**.
+JPA transactions in Aspectran are integrated into the lifecycle of a request processing unit called an **`Activity`**. By default, auto-registered transaction aspects operate with `JoinpointTargetType.ACTIVITY` (`order = 0`), maintaining a consistent persistence context and transaction across the entire `Activity` execution scope.
 
-1.  **Initialization (Before)**: `EntityManagerAdvice` is called to set up the transaction configuration for the current context. It employs a **Lazy Opening** strategy, where the database connection is not established immediately but delayed until it is actually needed.
-2.  **Logic Execution (Logic)**: When the first database operation occurs in the application, the `EntityManager` is activated, and a physical transaction begins.
-3.  **Successful Completion (After)**: If no exception occurs during logic execution, the transaction is committed using `commit()`, and changes are permanently reflected in the database.
-4.  **Exception Handling (Exception)**: If an exception occurs, the transaction is immediately rolled back via `rollback()` to ensure data consistency.
-5.  **Resource Cleanup (Finally)**: After the operation is complete, the `EntityManager` and database connection are safely released.
+1.  **Initialization (Before)**: `EntityManagerAdvice` is called to set up the transaction configuration for the current context. By default, it employs a **Lazy Opening** strategy, where the database connection is not established immediately but delayed until it is actually needed. (You can switch to **Eager Opening** by calling `super.open()` in `@Before`.)
+2.  **Logic Execution (Logic)**: When the first database operation occurs in the application, the `EntityManager` is activated. Read operations reuse the open `EntityManager` without forcing an unnecessary write transaction, while write or transactional operations (when `super.transactional()` is invoked) begin a physical `EntityTransaction` if one has not yet started (`!transactional`).
+3.  **Successful Completion (After)**: If no exception occurs during logic execution, any active transaction is committed using `commit()`, and changes are permanently reflected in the database.
+4.  **Exception Handling (Exception)**: If an exception occurs, any active transaction is immediately rolled back via `rollback()` to ensure data consistency.
+5.  **Resource Cleanup (Finally)**: After the operation is complete, any remaining active transaction is safely rolled back, and the `EntityManager` and database connection are released via `close()`.
+
+> 💡 **Note**\
+> `AbstractEntityManagerProvider` throws an `IllegalStateException` if a direct database operation is executed while the current `Activity` is in a non-transactional `Activity.Mode.PROXY` context. When running JPA operations in background tasks or standalone proxy contexts, wrap the execution in an `InstantActivity`.
 
 ## 5. Dynamic Routing (Read-Write Splitting)
 
-For high-availability environments where Primary (Write-only) and Replica (Read-only) databases are operated separately, Aspectran automatically routes transactions based on method name patterns.
+For high-availability environments where Primary (Write-capable) and Replica (Read-only) databases are operated separately, Aspectran automatically routes transactions based on method name patterns.
 
 ```java
 @Component
@@ -97,12 +115,17 @@ public class AppEntityQuery extends RoutingEntityQuery {
     }
 }
 ```
-*   **Routing Priority**: If a write session is already open in the current execution context, it is reused even for read operations to ensure data consistency.
-*   **Automatic Analysis**: Methods starting with names like `find*`, `select*`, and `query*` are automatically routed to the read-only session.
+*   **Routing Priority**: If a Primary session is already open in the current execution context, it is reused even for read operations to guarantee read-your-own-writes consistency. Otherwise, if a Replica session is already open, that session is reused; when neither is open, Aspectran routes the call to the Primary or Replica aspect according to the method pattern.
+*   **Automatic Pattern Matching**:
+    *   Default read-only patterns for `RoutingEntityQuery`: `find*`, `getReference*`, `select*`, `from*`, `query*` (including QueryDSL read methods `select`, `selectDistinct`, `selectOne`, `selectZero`, `selectFrom`, `from`, `query`).
+    *   Default read-only patterns for `RoutingEntityManagerAgent` (plain JPA without QueryDSL): `find*`, `getReference*` (with management methods excluded from the primary aspect).
+
+> 💡 **Note**\
+> When using `RoutingEntityQuery` or `RoutingEntityManagerAgent` without explicitly registering `primaryTxAspect` and `replicaTxAspect`, both aspects are auto-registered targeting the **same** `entityManagerFactoryBeanId`, and `EntityManagerAdvice` itself has no built-in `readOnly` flag. Therefore, to physically separate a Primary database (`entityManagerFactory`) and a Replica database (`readOnlyEntityManagerFactory`), you **must** explicitly define `primaryTxAspect` and `replicaTxAspect` (via `EntityManagerAdvice` subclasses or XML `<aspect>` definitions) bound to their respective `EntityManagerFactory` beans, and set `setEntityManagerFactoryBeanId(...)` when multiple factories exist.
 
 ## 6. Precise Control via the @Hint Annotation
 
-In addition to automatic routing based on method names, you can use the `@Hint` annotation to directly define transaction attributes for specific methods.
+Alongside automatic routing based on method names, you can use the `@Hint` annotation to attach a read-only transactional hint to a method's execution context and block write operations at runtime.
 
 ```java
 @Component
@@ -117,33 +140,57 @@ public class MemberService {
 
     @Hint(type = "transactional", value = "readOnly: true")
     public List<Member> getMembers() {
-        // Forces routing to a read-only session.
-        // Also increases safety by throwing an exception if a data modification is attempted within this context.
+        // Routing to a replica session is driven by RoutingEntityQuery's select* pattern,
+        // while @Hint(readOnly: true) acts as a safety guard that throws an IllegalStateException
+        // if any data modification or locking operation is attempted within this context.
         return entityQuery.select(qMember).from(qMember).fetch();
     }
 }
 ```
 
-## 7. Explicit Aspect Definition
+`@Hint(type = "transactional", value = "readOnly: true")` does **not** route the session to a replica on its own; rather, it acts as a write-protection guard (`assertNotReadOnly()`) within the active `Activity` context. Attempting any of the following operations while this hint is active immediately throws an `IllegalStateException`:
+*   `EntityManager` write/lock methods: `persist`, `merge`, `remove`, `lock`, `refresh`, `createQuery(CriteriaUpdate / CriteriaDelete)`, `joinTransaction`
+*   QueryDSL (`EntityQuery`) write methods: `insert`, `update`, `delete`
 
-If you need to control transaction behavior more precisely at the code level, you can directly define an Aspect class that inherits from `EntityManagerAdvice`. This allows you to configure transaction opening strategies (Lazy vs. Eager) to suit your specific needs.
+## 7. Auto-Registration vs. Explicit Aspect Definition
+
+### Auto-Registration (Recommended Default)
+
+In typical single-database setups, you do not need to write a separate Aspect class. Registering a `DefaultEntityQuery` or `DefaultEntityManagerAgent` (for plain JPA without QueryDSL) bean automatically registers the corresponding `txAspect` during initialization (`initialize()`).
 
 ```java
 @Component
+@Bean(id = "entityQuery")
+public class AppEntityQuery extends DefaultEntityQuery {
+    public AppEntityQuery() {
+        super("txAspect");
+        // Customize QueryDSL JPQLTemplates if needed
+        // setTemplates(JPQLTemplates.DEFAULT);
+    }
+}
+```
+
+### Explicit Aspect Definition
+
+If you need fine-grained programmatic control over transaction opening strategies (Lazy vs. Eager) or lifecycle hooks, or if you need to bind separate aspects to distinct `EntityManagerFactory` beans (such as in Primary/Replica splitting), you can explicitly define an Aspect class inheriting from `EntityManagerAdvice`.
+
+```java
+@Component
+@Scope(ScopeType.PROTOTYPE)
 @Bean(lazyDestroy = true)
-@Aspect(id = "txAspect")
+@Aspect(id = "txAspect", order = 0)
 @Joinpoint(pointcut = "+: **@entityQuery")
-public class ConsoleTxAspect extends EntityManagerAdvice {
+public class SampleTxAspect extends EntityManagerAdvice {
 
     @Autowired
-    public ConsoleTxAspect(@Qualifier("entityManagerFactory") EntityManagerFactory factory) {
+    public SampleTxAspect(@Qualifier("entityManagerFactory") EntityManagerFactory factory) {
         super(factory);
     }
 
     @Before
     public void before() {
-        // Required: Method must be defined to activate the transaction.
-        // Option 1: Lazy Opening (Leave body empty)
+        // Required: Method must be defined to activate the transaction advice.
+        // Option 1: Lazy Opening (Leave body empty - opens on first DB operation)
         // Option 2: Eager Opening (Call super.open())
     }
 
@@ -160,13 +207,17 @@ public class ConsoleTxAspect extends EntityManagerAdvice {
     @Finally
     public void close() {
         super.close();
+        // Note: Call super.close(true) in special cases requiring forced closure
     }
 }
 ```
 
+> 💡 **Note**\
+> `EntityManagerAdvice` holds **per-activity mutable state fields** (`entityManager`, `arbitrarilyClosed`, `transactional`). Therefore, any Aspect bean extending `EntityManagerAdvice` **must** be declared with **`@Scope(ScopeType.PROTOTYPE)`** (or `scope="prototype"` in XML) to prevent state corruption across concurrent threads. You can also configure `<aspect>` and `EntityManagerAdvice` beans directly using XML configuration.
+
 ## 8. Multi-EntityManagerFactory Environments
 
-When connecting to different database systems simultaneously, you can explicitly specify which `EntityManagerFactory` each `EntityQuery` bean should use.
+When connecting to different database systems simultaneously, you can explicitly specify which `EntityManagerFactory` each `EntityQuery` (or `EntityManagerAgent`) bean should use.
 
 ```java
 @Component
@@ -180,22 +231,26 @@ public class SecondEntityQuery extends DefaultEntityQuery {
 }
 ```
 
+If two or more `EntityManagerFactory` beans are registered in the container without calling `setEntityManagerFactoryBeanId(...)`, initialization fails with an `IllegalStateException` (`No unique EntityManagerFactory bean found`).
+
 ## 9. Dependencies
 
 Key module information to include in your `pom.xml` to build an Aspectran JPA environment.
 
 ### Core Integration Module
+`aspectran-with-jpa` includes `jakarta.persistence-api` (`3.2.0`) as a transitive dependency.
 ```xml
 <dependency>
     <groupId>com.aspectran</groupId>
     <artifactId>aspectran-with-jpa</artifactId>
-    <version>${aspectran.version}</version>
+    <version>${aspectran.version}</version> <!-- e.g. 9.8.4 -->
 </dependency>
 ```
 
-### JPA Specification and QueryDSL Dependencies
+### QueryDSL and Metamodel Generation Dependencies
+When using QueryDSL, include `querydsl-jpa` along with `querydsl-apt` (`jakarta` classifier) to generate Q-type entity metamodels. (You may optionally declare `jakarta.persistence-api` `3.2.0` explicitly to pin its version.)
 ```xml
-<!-- Jakarta Persistence API Standard Interface -->
+<!-- Jakarta Persistence API Standard Interface (transitively included by aspectran-with-jpa) -->
 <dependency>
     <groupId>jakarta.persistence</groupId>
     <artifactId>jakarta.persistence-api</artifactId>
@@ -208,6 +263,15 @@ Key module information to include in your `pom.xml` to build an Aspectran JPA en
     <artifactId>querydsl-jpa</artifactId>
     <version>7.8.2</version>
 </dependency>
+
+<!-- QueryDSL Q-Type Annotation Processor (Jakarta EE) -->
+<dependency>
+    <groupId>io.github.openfeign.querydsl</groupId>
+    <artifactId>querydsl-apt</artifactId>
+    <version>7.8</version>
+    <classifier>jakarta</classifier>
+    <scope>provided</scope>
+</dependency>
 ```
 
 ### JPA Implementation Choice (Pick one)
@@ -217,7 +281,7 @@ Choose one implementation that fits your project environment.
 <dependency>
     <groupId>org.hibernate.orm</groupId>
     <artifactId>hibernate-core</artifactId>
-    <version>7.4.17.Final</version>
+    <version>7.4.18.Final</version>
 </dependency>
 
 <!-- OR EclipseLink -->
@@ -236,4 +300,7 @@ Aspectran pointcuts use `+:` (include) and `-:` (exclude) prefixes.
 *   **Targeting specific Class/Interface**: `+: **@class:com.example.repository.*Repository`
 *   **Package scope**: `+: **@class:com.example.service.**`
 
-Aspectran leverages an internal transaction stack to ensure data integrity and safe propagation even in nested call structures.
+> 💡 **Note**\
+> Built-in methods of `EntityQuery` and `EntityManagerAgent` are already annotated with `@Advisable`. When targeting custom service or repository classes/beans (`*Repository`, `com.example.service.**`) directly in a pointcut, annotate the target methods with **`@Advisable`** (or `@Async`) so Aspectran's proxy/advice mechanism can intercept them.
+
+Aspectran JPA maintains a consistent persistence context and data integrity even across nested service and data access calls by sharing and reusing the active `EntityManager` and `EntityTransaction` managed by `EntityManagerAdvice` within the same `Activity` scope (starting a physical transaction only when `!transactional`).
