@@ -12,7 +12,7 @@ Aspectran 프로젝트의 설정(규칙) 파일은 그 역할과 계층에 따�
 ### 가. 구조적 진입점 (Skeleton): `*-rules.xml` 또는 `*-rules.apon`
 애플리케이션의 설정 뼈대를 잡고 다른 모듈들을 조합(`append`)하는 **환경 설정 파일**에 사용합니다. "여기서부터 규칙(Rules)이 정의되기 시작한다"는 의미를 담고 있습니다.
 
-*   **`aspectran-rules.xml`**: 애플리케이션 전체의 루트 규칙 진입점 (기존 `aspectran-rules.xml` 대체)
+*   **`aspectran-rules.xml`**: 애플리케이션 전체의 루트 규칙 진입점 (기존 `root-context.xml` 또는 `app-context.xml` 대체)
 *   **`web-rules.xml`**: 웹 환경을 위한 활동 컨텍스트(Activity Context) 설정 진입점 (기존 `web-context.xml` 대체)
 *   **`shell-rules.xml`**, **`daemon-rules.xml`**: 각 실행 환경별 전용 규칙 진입점
 

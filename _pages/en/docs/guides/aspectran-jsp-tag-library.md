@@ -5,7 +5,7 @@ subheadline: Core Guides
 
 The Aspectran JSP Tag Library provides a comprehensive suite of custom tags that seamlessly bridges the Aspectran framework with JSP view technologies. It simplifies expression evaluation, multi-language message handling, URL creation, environment-based content filtering, and robust HTML/JavaScript escaping.
 
-Fully compliant with Jakarta EE 10 specifications and the Apache Jasper JSP compilation engine, this library allows developers to leverage AsEL (Aspectran Expression Language) and token mechanisms flexibly and safely within JSP views.
+Fully compliant with Jakarta EE 11 (Servlet 6.1, JSP 4.0) and Jakarta EE 10 specifications as well as the Apache Jasper JSP compilation engine (Aspectran 9.9.0+ targets Jakarta EE 11, while 9.0 through 9.8 target Jakarta EE 10), this library allows developers to leverage AsEL (Aspectran Expression Language) and token mechanisms flexibly and safely within JSP views.
 
 ## 1. Tag Library Declaration
 
@@ -23,8 +23,8 @@ The legacy namespace `http://aspectran.com/tags`, widely used in earlier project
 <%@ taglib prefix="aspectran" uri="http://aspectran.com/tags" %>
 ```
 
-### Recommended Usage with Jakarta EE 10 JSTL
-In modern Jakarta EE 10 environments, standard JSTL tags use the new `jakarta.tags.*` URI scheme. The recommended header setup is as follows:
+### Recommended Usage with Jakarta EE JSTL
+In modern Jakarta EE 10/11 environments, standard JSTL tags use the new `jakarta.tags.*` URI scheme. The recommended header setup is as follows:
 
 ```jsp
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
@@ -36,11 +36,11 @@ In modern Jakarta EE 10 environments, standard JSTL tags use the new `jakarta.ta
 
 ## 2. Complete Tag Reference
 
-The Aspectran JSP Tag Library ([`aspectran.tld`](https://github.com/aspectran/aspectran/blob/master/web-servlet/src/main/resources/com/aspectran/web/servlet/support/tags/aspectran.tld)) provides the following tags:
+The Aspectran JSP Tag Library ([`aspectran.tld`](https://github.com/aspectran/aspectran/blob/master/web-servlet/src/main/resources/com/aspectran/web/servlet/support/tags/aspectran.tld)) provides the following 9 tags:
 
 | Tag Name | Description | Tag Handler Class |
 | :--- | :--- | :--- |
-| `<aspectran:eval>` | Evaluates an AsEL expression and either outputs the result or assigns it to a variable | [`EvalTag`](https://github.com/aspectran/aspectran/blob/master/web-servlet/src/main/java/com/aspectran/web/servlet/support/tags/HtmlEscapeTag.java) |
+| `<aspectran:eval>` | Evaluates an AsEL expression and either outputs the result or assigns it to a variable | [`EvalTag`](https://github.com/aspectran/aspectran/blob/master/web-servlet/src/main/java/com/aspectran/web/servlet/support/tags/EvalTag.java) |
 | `<aspectran:message>` | Retrieves localized messages from the configured `MessageSource` by message code | [`MessageTag`](https://github.com/aspectran/aspectran/blob/master/web-servlet/src/main/java/com/aspectran/web/servlet/support/tags/MessageTag.java) |
 | `<aspectran:argument>` | Passes dynamic arguments to an enclosing `<aspectran:message>` tag | [`ArgumentTag`](https://github.com/aspectran/aspectran/blob/master/web-servlet/src/main/java/com/aspectran/web/servlet/support/tags/ArgumentTag.java) |
 | `<aspectran:url>` | Generates URLs with automatic context path resolution and URL template parameter support | [`UrlTag`](https://github.com/aspectran/aspectran/blob/master/web-servlet/src/main/java/com/aspectran/web/servlet/support/tags/UrlTag.java) |
@@ -51,13 +51,13 @@ The Aspectran JSP Tag Library ([`aspectran.tld`](https://github.com/aspectran/as
 | `<aspectran:escapeBody>` | Escapes its enclosed body content using HTML and/or JavaScript escaping rules | [`EscapeBodyTag`](https://github.com/aspectran/aspectran/blob/master/web-servlet/src/main/java/com/aspectran/web/servlet/support/tags/EscapeBodyTag.java) |
 
 ### 2.1. `<aspectran:eval>`
-Evaluates an AsEL (Aspectran Expression Language) expression and prints the result or assigns it to a scoped variable. Powered by `AselExpressionPreprocessor`, it supports safe navigation, Elvis operators, collection projections, and selection filters.
+Evaluates an AsEL (Aspectran Expression Language) expression and prints the result or assigns it to a scoped variable. Through `ValueExpression` and `TokenizedExpression`, it evaluates both OGNL expressions and Aspectran token expressions together, and `AselExpressionPreprocessor` enables safe navigation, Elvis operators, collection projections, and selection filters.
 
 * **Attributes**:
-  * `expression` (required): The AsEL expression string to evaluate.
-  * `var` (optional): Variable name to export the evaluated result to. If omitted, the output is written directly to the JSP writer.
+  * `expression` (required): The AsEL expression string to evaluate. Evaluated against the current `Activity`'s `ActivityData` as the root context (resolving action results, request attributes, request parameters, and session attributes in order).
+  * `var` (optional): Variable name to export the evaluated result to. When specified, the raw evaluated `Object` is stored directly in the target scope without string conversion or escaping. When omitted, the value is converted to a string via `ToStringBuilder`, escaped (`htmlEscape`, `javaScriptEscape`), and written to the JSP writer (nothing is written if `null`).
   * `scope` (optional): The scope where `var` is stored (`page`, `request`, `session`, `application`). Defaults to `page`.
-  * `htmlEscape` (optional): Boolean flag specifying whether to HTML-escape the string output. Overrides the page default.
+  * `htmlEscape` (optional): Boolean flag specifying whether to HTML-escape the string output. Overrides the current `defaultHtmlEscape` setting.
   * `javaScriptEscape` (optional): Boolean flag specifying whether to JavaScript-escape the string output. Defaults to `false`.
 
 #### **Preprocessor Supported Operators**
@@ -102,16 +102,16 @@ Retrieves internationalized messages from Aspectran's `MessageSource`. It suppor
 
 * **`<aspectran:message>` Attributes**:
   * `code` (optional): Message lookup key.
-  * `text` (optional): Default text to output if the code cannot be resolved.
-  * `arguments` (optional): Message format arguments. Can be a comma-delimited string, a single object, or an object array.
-  * `argumentSeparator` (optional): Delimiter character for splitting `arguments` strings. Defaults to a comma (`,`).
-  * `var` (optional): Variable name to store the resolved message.
-  * `scope` (optional): Scope for `var` (`page`, `request`, `session`, `application`).
+  * `text` (optional): Default text to output if the code cannot be resolved. If neither `code` nor `text` is set, a `JspTagException` is thrown; if `code` is missing from the message source without a `text` fallback, a `JspTagException` wrapping `NoSuchMessageException` is thrown.
+  * `arguments` (optional): Message format arguments. Can be a delimiter-separated `String`, a single `Object`, an `Object[]` array, or a `Collection<?>`. Any nested `<aspectran:argument>` tags are appended after `arguments`.
+  * `argumentSeparator` (optional): Delimiter string for splitting `arguments` strings. Defaults to a comma (`,`).
+  * `var` (optional): Variable name to store the resolved (and escaped) message string. Outputs to the writer if omitted.
+  * `scope` (optional): Scope for `var` (`page`, `request`, `session`, `application`). Defaults to `page`.
   * `htmlEscape` (optional): Sets whether to HTML-escape the message text.
-  * `javaScriptEscape` (optional): Sets whether to JavaScript-escape the message text.
+  * `javaScriptEscape` (optional): Sets whether to JavaScript-escape the message text. Defaults to `false`.
 
 * **`<aspectran:argument>` Attributes**:
-  * `value` (optional): Argument value passed to the enclosing `<aspectran:message>`. May also be provided as tag body content.
+  * `value` (optional): Argument value (`Object`) passed to the enclosing `<aspectran:message>`. If omitted, the trimmed tag body content is passed instead.
 
 #### **Practical Examples**
 ```jsp
@@ -144,19 +144,19 @@ Retrieves internationalized messages from Aspectran's `MessageSource`. It suppor
 ```
 
 ### 2.3. `<aspectran:url>` & `<aspectran:param>`
-Generates relative or absolute URLs while automatically prepending the servlet context path. It provides built-in query parameter encoding and URL path template (`{param}`) substitution.
+Generates relative, context-relative (starting with `/`), or absolute (`://`) URLs while automatically prepending the servlet context path when appropriate. For non-absolute URLs, it invokes `HttpServletResponse.encodeURL()` for session ID encoding and provides built-in query parameter encoding and URL path template substitution.
 
 * **`<aspectran:url>` Attributes**:
-  * `value` (required): Target URL path. May contain `{paramName}` placeholders.
-  * `context` (optional): Path to a remote web application context. Defaults to the current context.
-  * `var` (optional): Variable name to store the generated URL. Outputs to the writer if omitted.
+  * `value` (required): Target URL path. May contain `{paramName}` (path-encoded) or `{/paramName}` (path-segment-encoded) placeholders.
+  * `context` (optional): Path to a remote web application context. Defaults to the current application context path (`getEffectiveContextPath()`).
+  * `var` (optional): Variable name to store the generated URL. Outputs to the writer if omitted. (Note: escaping still applies when storing into `var`, so keep `htmlEscape="false"` if storing a URL into a variable for reuse in HTML attributes to avoid double escaping.)
   * `scope` (optional): Scope for `var` (`page`, `request`, `session`, `application`). Defaults to `page`.
   * `htmlEscape` (optional): Whether to HTML-escape the generated URL.
-  * `javaScriptEscape` (optional): Whether to JavaScript-escape the generated URL.
+  * `javaScriptEscape` (optional): Whether to JavaScript-escape the generated URL. Defaults to `false`.
 
 * **`<aspectran:param>` Attributes**:
-  * `name` (required): Parameter name. If matching a `{name}` template in `value`, it replaces the placeholder; otherwise, it is appended as a query parameter (`?name=value`).
-  * `value` (optional): Parameter value, provided either as an attribute or tag body content.
+  * `name` (required): Parameter name. If matching a `{name}` or `{/name}` template in `value`, it replaces the placeholder with the URL-encoded value (or empty string if `null`); otherwise, it is appended as a query parameter (`?name=value`, or `?name` if `value` is `null`).
+  * `value` (optional): Parameter value. If omitted, the trimmed tag body content is used.
 
 #### **Practical Examples**
 ```jsp
@@ -180,10 +180,15 @@ Generates relative or absolute URLs while automatically prepending the servlet c
 ```
 
 ### 2.4. `<aspectran:profile>`
-Conditionally renders JSP blocks depending on whether the active runtime environment matches the given Aspectran profile expression.
+Conditionally renders JSP blocks depending on whether the active runtime environment matches the given Aspectran profile expression (`Environment.matchesProfiles(expression)`).
 
 * **Attributes**:
-  * `expression` (required): Profile expression string. Supports single profile names (`dev`), negations (`!prod`), logical OR (`dev | staging`), and logical AND (`dev & test`).
+  * `expression` (required): Profile expression string. (Note: declared with `rtexprvalue="false"` in the TLD, so it accepts static string literals rather than runtime JSP EL expressions like `${...}`.)
+    * Single profile: `dev`
+    * Negation (`!`): `!prod`
+    * Logical OR (comma `,` or `[...]`): `dev, staging` or `[dev, staging]` (top-level comma-separated expressions without grouping are evaluated as OR)
+    * Logical AND (`(...)`): `(dev, test)`
+    * Compound expression: `([dev, staging], !prod)`
 
 #### **Practical Examples**
 ```jsp
@@ -199,35 +204,40 @@ Conditionally renders JSP blocks depending on whether the active runtime environ
     <script src="/assets/js/mock-api-helper.js"></script>
 </aspectran:profile>
 
-<%-- 3. Display notification banners in dev or staging --%>
-<aspectran:profile expression="dev | staging">
+<%-- 3. Display notification banners in dev or staging (OR) --%>
+<aspectran:profile expression="dev, staging">
     <div class="banner">Connected to staging test server.</div>
+</aspectran:profile>
+
+<%-- 4. Render only when both dev and test are active and prod is inactive (AND + NOT) --%>
+<aspectran:profile expression="((dev, test), !prod)">
+    <div class="banner">Integration Test Control Panel</div>
 </aspectran:profile>
 ```
 
 ### 2.5. `<aspectran:token>`
-Evaluates individual Aspectran token expressions directly inside JSP pages and outputs or assigns the result.
+Evaluates individual Aspectran token expressions directly inside JSP pages and outputs or assigns the result. Internally, it wraps the expression via `Token.format(type, expression)` into `#{...}`, `${...}`, `@{...}`, `%{...}`, or `~{...}` syntax and evaluates it through `TokenEvaluator`, so token modifiers such as `^` (getter/property), `:` (default value), and directives (`class:`, `field:`, `method:`, `system:`, `classpath:`) work as expected.
 
 * **Attributes**:
-  * `type` (required): The token category to evaluate:
-    * `bean`: Resolves a bean or accesses its properties/methods from the Aspectran bean registry
-    * `parameter`: Extracts an HTTP request parameter
-    * `attribute`: Extracts a request, session, or application attribute
-    * `property`: Reads a property from the Aspectran environment (`environment`)
-    * `template`: Evaluates a template token string
+  * `type` (required): The token category to evaluate (`TokenType`):
+    * `bean` (`#{...}`): Resolves a bean or accesses its properties/methods from the Aspectran bean registry
+    * `parameter` (`${...}`): Extracts an HTTP request parameter
+    * `attribute` (`@{...}`): Extracts a request, session, or action result attribute from the current context
+    * `property` (`%{...}`): Reads a property from the Aspectran environment (`environment`)
+    * `template` (`~{...}`): Evaluates a template token string
     * `text`: Evaluates a text token
-  * `expression` (required): Token name or expression body to evaluate.
-  * `var` (optional): Variable name to export the evaluated value to.
-  * `scope` (optional): Target scope for `var`.
-  * `htmlEscape` / `javaScriptEscape`: Escaping behavior flags.
+  * `expression` (required): Token name or expression body to evaluate (without outer token delimiters like `#{}`).
+  * `var` (optional): Variable name to export the evaluated value to. When specified, the raw evaluated `Object` is stored without escaping; when omitted, it is converted via `ToStringBuilder`, escaped, and written to the output.
+  * `scope` (optional): Target scope for `var` (`page`, `request`, `session`, `application`). Defaults to `page`.
+  * `htmlEscape` / `javaScriptEscape`: Output escaping behavior flags.
 
 #### **Practical Examples**
 ```jsp
-<%-- 1. Read an Aspectran environment property directly --%>
-<p>Site Base URL: <aspectran:token type="property" expression="site.baseUrl"/></p>
+<%-- 1. Read an Aspectran environment property directly (with fallback default) --%>
+<p>Site Base URL: <aspectran:token type="property" expression="site.baseUrl:https://example.com"/></p>
 
-<%-- 2. Bind a bean property/method call to a scoped variable --%>
-<aspectran:token type="bean" expression="siteConfigBean.supportEmail" var="supportEmail"/>
+<%-- 2. Bind a bean property/method call to a scoped variable (using ^ delimiter) --%>
+<aspectran:token type="bean" expression="siteConfigBean^supportEmail" var="supportEmail"/>
 <a href="mailto:${supportEmail}">Contact Support</a>
 
 <%-- 3. Safely output a request parameter with HTML escaping --%>
@@ -235,21 +245,21 @@ Evaluates individual Aspectran token expressions directly inside JSP pages and o
 ```
 
 ### 2.6. `<aspectran:htmlEscape>` & `<aspectran:escapeBody>`
-Provides dedicated escaping facilities to safeguard JSP pages against Cross-Site Scripting (XSS) and injection vulnerabilities.
+Provides dedicated escaping facilities to safeguard JSP pages against Cross-Site Scripting (XSS) and injection vulnerabilities. Internally, escaping is performed using Apache Commons Text `StringEscapeUtils.escapeHtml4()` and `escapeEcmaScript()`.
 
 #### **`<aspectran:htmlEscape>`**
-Configures the default HTML escape setting for the current JSP page.
-* `defaultHtmlEscape` (required): When set to `true`, all subsequent `<aspectran:message>`, `<aspectran:eval>`, and `<aspectran:token>` tags automatically apply HTML escaping unless explicitly overridden.
+Configures the `defaultHtmlEscape` setting on the current `Activity` context (`getCurrentActivity().putSetting("defaultHtmlEscape", ...)`).
+* `defaultHtmlEscape` (required): When set to `true`, all subsequent `HtmlEscapingAwareTag`-based tags executed within the same `Activity` (`<aspectran:message>`, `<aspectran:eval>`, `<aspectran:token>`, `<aspectran:url>`, and `<aspectran:escapeBody>`) automatically apply HTML escaping unless explicitly overridden. (You can also inject the `defaultHtmlEscape` setting via Aspectran `<aspect>` or translet `<settings>` rules.)
 
 ```jsp
-<%-- Place at the top of the page to enforce default HTML escaping --%>
+<%-- Enable default HTML escaping on the current Activity context --%>
 <aspectran:htmlEscape defaultHtmlEscape="true"/>
 ```
 
 #### **`<aspectran:escapeBody>`**
 Applies HTML and/or JavaScript escaping to the enclosed body content.
-* `htmlEscape` (optional): Escapes HTML characters (`<`, `>`, `&`, `"`, `'`).
-* `javaScriptEscape` (optional): Escapes JavaScript string literals (quotes, backslashes, line breaks).
+* `htmlEscape` (optional): Escapes HTML characters (`<`, `>`, `&`, `"`). Inherits `defaultHtmlEscape` if not explicitly specified.
+* `javaScriptEscape` (optional): Escapes JavaScript string literals (quotes, backslashes, line breaks). Defaults to `false`.
 
 ```jsp
 <%-- Apply HTML escaping to dynamic content --%>
@@ -267,24 +277,29 @@ Applies HTML and/or JavaScript escaping to the enclosed body content.
 
 ## 3. Resolving Conflicts with JSP EL
 
-In JSP 2.1 and later Servlet containers, `#{...}` syntax is interpreted as a JSF **Deferred Expression**, which can trigger syntax parsing exceptions at runtime. When writing Aspectran token expressions within `<aspectran:eval>`, adhere to the following recommendations:
+In JSP 2.1 and later Servlet containers, `#{...}` syntax is pre-interpreted by the JSP container as a JSF **Deferred Expression**. Writing Aspectran bean token syntax (`#{beanId}`) directly inside JSP tag attributes (such as `<aspectran:eval>`) can trigger runtime syntax parsing exceptions.
 
-### Recommended: Direct Object Access
-Because `<aspectran:eval>` executes inside the current Aspectran `Activity` context, you can access context objects directly by name without wrapping them in `#{...}` tokens.
+### Recommended 1: Direct Object Access
+Because `<aspectran:eval>` evaluates expressions with the current Aspectran `Activity`'s **`ActivityData`** (action results, request attributes, request parameters, session attributes) as the OGNL root object, you can access context objects directly by name without wrapping them in token delimiters.
 
 ```jsp
-<%-- AS-IS: Risk of Deferred Expression conflict --%>
-<aspectran:eval expression="#{currentActivityData}.user.name"/>
-
-<%-- TO-BE (Recommended): Clean, safe, and direct --%>
+<%-- Directly access the user object from action results or request attributes --%>
 <aspectran:eval expression="user.name"/>
 ```
 
-### Alternative: Escaping with Backslash (`\#{...}`)
-If you specifically need to retain literal `#{...}` syntax inside an expression string, prepend a backslash (`\`) before `#` to prevent the JSP engine from parsing it as a deferred expression.
+### Recommended 2: Use `<aspectran:token>` for Token Evaluation
+When you need to resolve an Aspectran bean (`#{...}`), environment property (`%{...}`), or parameter (`${...}`), using `<aspectran:token>` avoids putting `#{...}` or `${...}` directly in JSP EL-evaluated attributes.
 
 ```jsp
-<aspectran:eval expression="\#{currentActivityData}.user.name"/>
+<%-- Safely evaluate a bean token instead of embedding #{memberService^activeCount} --%>
+<aspectran:token type="bean" expression="memberService^activeCount"/>
+```
+
+### Alternative: Escaping with Backslash (`\#{...}`)
+If you specifically need to combine an Aspectran bean token `#{...}` with OGNL syntax inside an `<aspectran:eval>` expression, prepend a backslash (`\`) before `#` to prevent the JSP EL engine from parsing it as a deferred expression (similarly, use `\${...}` to pass `${...}` literally).
+
+```jsp
+<aspectran:eval expression="\#{memberService^findName('admin')} ?: 'Guest'"/>
 ```
 
 ## 4. Web Server Environment Integration
@@ -292,5 +307,6 @@ If you specifically need to retain literal `#{...}` syntax inside an expression 
 Both Aspectow (Undertow) and Aspectran with Jetty automatically detect and configure `aspectran.tld` during application startup:
 
 * **Classpath Auto-Scanning**: `com/aspectran/web/servlet/support/tags/aspectran.tld` located in `aspectran-web-servlet.jar` is discovered automatically. Manual `<taglib>` entries in `web.xml` or server configuration files are completely unnecessary.
-* **Dual URI Resolution**: Whether a JSP references `aspectran.tags` or legacy `http://aspectran.com/tags`, the scanner transparently links to the same tag definition.
-* **Out-of-the-Box JSTL Integration**: Standard GlassFish JSTL tags (`jakarta.servlet.jsp.jstl-3.0.1.jar`) for `c`, `fmt`, `fn`, and other libraries are scanned from the classpath and ready for immediate use.
+* **Dual URI Resolution**: Whether a JSP references `aspectran.tags` or legacy `http://aspectran.com/tags`, the TLD scanner (`TowTldScanner` or `JettyTldScanner`) transparently links to the same tag definition.
+* **Out-of-the-Box JSTL Integration**: Standard JSTL tags (`jakarta.servlet.jsp.jstl-api` 3.0.2 and GlassFish `jakarta.servlet.jsp.jstl-3.0.1.jar`) for `c`, `fmt`, `fn`, and other libraries are scanned from the classpath and ready for immediate use.
+* **JSP View Dispatcher Integration**: When a translet `<dispatch>` rule executes `JspViewDispatcher` or `JspTemplateViewDispatcher`, action results (`ProcessResult`) are exposed as request attributes and forwarded via `ActivityRequestWrapper`, allowing both standard JSP EL and Aspectran tags to access request data consistently.
