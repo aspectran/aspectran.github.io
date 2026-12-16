@@ -85,7 +85,7 @@ Aspectran Session Manager는 비즈니스 환경의 규모와 영속성 요구�
 
 ### 2.2. 로컬 파일 세션 스토어 (`FileSessionStore`)
 
-* **동작 원리**: Java 직렬화 메커니즘을 사용하여 세션 객체를 로컬 디스크의 지정된 디렉터리에 개별 파일로 안전하게 기록합니다.
+* **동작 원리**: Java 직렬화 메커니즘을 사용하여 세션 객체를 로컬 디스크의 지정된 디렉터리에 개별 파일로 안전하게 기록합니다. 각 세션 파일의 이름 자체에 만료 타임스탬프가 포함되어 있어, 스캐빈징 시 전체 파일을 역직렬화하지 않고도 파일명만으로 만료 여부를 신속하게 판별할 수 있습니다.
 * **장점**: 외부 데이터베이스나 인메모리 캐시 서버 없이도 동작하므로 로컬 개발 환경, 독립형 데몬, 단일 노드 운영 환경에서 가볍고 빠르게 사용할 수 있습니다.
 * **안정성**: 애플리케이션 재시작 시 디스크에 남아있는 유효 세션 파일을 자동으로 복구하여 개발 편의성을 대폭 향상시킵니다.
 * **운영 및 클러스터 적용 환경**:
@@ -97,24 +97,25 @@ Aspectran Session Manager는 비즈니스 환경의 규모와 영속성 요구�
 * **파일 세션 스토어 전용 설정 파라미터 ([`FileSessionStoreFactoryBean`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/component/session/FileSessionStoreFactoryBean.java))**:
   * `storeDir`: 세션 데이터 파일이 저장될 로컬 디렉터리 경로 (예: `/work/_sessions/tow`, 미지정 시 `java.io.tmpdir`)
   * `deleteUnrestorableFiles`: 손상되거나 역직렬화할 수 없는 유효하지 않은 세션 파일의 자동 삭제 여부 (기본값: `true`)
+  * 그 외 공통 스토어 옵션(`gracePeriodSecs`, `savePeriodSecs`, `nonPersistentAttributes`)도 함께 상속하여 지원합니다. *(참고: APON 설정 블록의 `fileStore`([`SessionFileStoreConfig`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/config/SessionFileStoreConfig.java))에서는 `gracePeriodSeconds`, `savePeriodSeconds`처럼 `-Seconds` 접미사 파라미터명을 사용합니다.)*
 
 ### 2.3. 고성능 Redis 세션 스토어 (`LettuceSessionStore`)
 
 * **동작 원리**: 논블로킹 비동기 Redis 클라이언트인 **Lettuce**를 기반으로 세션 데이터를 중앙 집중형 Redis 서버 또는 Redis 클러스터에 영속화합니다.
 * **데이터 구조**:
-  * **세션 데이터 본체**: 각 세션은 Redis의 바이너리 세이프 `String` 타입으로 저장되며, `네임스페이스:세션ID` 포맷의 키를 가집니다. 값은 고속 직렬화된 세션 바이트 스트림입니다.
-  * **ZSET 기반 만료 인덱스 (`expiryIndexKey`)**: 만료 세션 정리를 위해 전체 키스페이스를 스캔(`KEYS` 또는 `SCAN`)하는 *O*(*N*) 오버헤드를 원천 배제하고자 Redis 정렬 집합(Sorted Set) 인덱스(예: `aspectran:sessions:expiry`)를 운용합니다.
+  * **세션 데이터 본체**: 각 세션은 Redis의 바이너리 세이프 `String` 타입으로 저장되며, 별도의 접두사(Prefix) 없이 **세션 ID(`id`) 문자열 자체**가 Redis 키로 사용됩니다. 값은 고속 직렬화된 세션 바이트 스트림입니다.
+  * **ZSET 기반 만료 인덱스 (`expiryIndexKey`)**: 만료 세션 정리를 위해 전체 키스페이스를 스캔(`KEYS` 또는 `SCAN`)하는 *O*(*N*) 오버헤드를 원천 배제하고자 Redis 정렬 집합(Sorted Set) 인덱스(기본값: `aspectran:session:expiry`, `expiryIndexKey` 프로퍼티로 변경 가능)를 운용합니다.
     * 세션이 생성되거나 최종 접근 시각이 갱신되어 저장될 때 만료 타임스탬프(밀리초)를 점수(Score)로, 세션 ID를 멤버(Member)로 하여 `ZADD`로 인덱스를 원자적 동기화합니다.
     * 세션이 명시적으로 무효화되거나 삭제될 때는 `ZREM`을 통해 인덱스에서 즉시 제거됩니다.
     * 스캐빈저 및 만료 검사 시 `ZRANGEBYSCORE`를 사용하여 만료 시점에 도달한 세션 ID들만 *O*(log *N* + *M*)의 극도로 낮은 비용으로 정밀 조회합니다.
 * **초경량 코덱 (`SessionDataCodec`) 매직 바이트 아키텍처**:
-  * 세션 데이터와 ZSET 인덱스 멤버 간의 직렬화 오버헤드를 최적화하기 위해 바이트 스트림 선두에 1바이트 매직 바이트(`Magic Byte`)를 적용한 2단계 인코딩 전략을 사용합니다.
-    * `MAGIC_FULL (0x01)`: 세션 ID, 생성 시각, 최종 접근 시각, 유효 시간, 세션 속성(`attributes`) 맵 등 전체 세션 상태를 포함하는 완전 직렬화 바이너리 페이로드입니다.
-    * `MAGIC_ID_ONLY (0x02)`: ZSET 멤버, 분산 락 토큰 등 세션 식별자 문자열만 필요할 때 전체 세션 역직렬화 비용 없이 고속으로 ID만 인코딩/디코딩하는 경량 페이로드입니다.
+  * 세션 데이터와 ZSET 인덱스 멤버 간의 직렬화 오버헤드를 최적화하기 위해 바이트 스트림 선두에 1바이트 매직 바이트(`Magic Byte`)를 적용한 2단계 인코딩 전략을 사용합니다(태그가 없는 레거시 포맷에 대한 하위 호환 디코딩도 fallback으로 지원합니다).
+    * `MAGIC_FULL (0x00)`: 세션 ID, 생성 시각, 최종 접근 시각, 유효 시간, 세션 속성(`attributes`) 맵 등 전체 세션 상태를 포함하는 완전 직렬화 바이너리 페이로드입니다.
+    * `MAGIC_ID_ONLY (0x01)`: ZSET 멤버, 분산 락 토큰 등 세션 식별자 문자열만 필요할 때 전체 세션 역직렬화 비용 없이 고속으로 ID만 인코딩/디코딩하는 경량 페이로드입니다.
 * **Redis 분산 락 기반 경합 제어 (Distributed Locking)**:
   * 다중 노드 클러스터 환경에서 만료 세션 정리 및 고아 세션 삭제 시 발생하는 노드 간 불필요한 중복 조회와 I/O 경합을 차단하기 위해 Redis의 원자적 분산 락(`SET key value NX EX lockTtl`)을 활용합니다.
-  * **스토어 만료 세션 스윕 락 (`scavenge-lock`)**: `expiryIndexKey + ":scavenge-lock"` 키를 선점한 단 1개의 노드만 Redis ZSET 만료 인덱스를 조회하여 스토어 전용 만료 세션을 회수합니다.
-  * **고아 세션 정리 락 (`clean-lock`)**: `expiryIndexKey + ":clean-lock"` 키를 선점한 단 1개의 노드만 장시간 방치된 고아 세션 물리 삭제(`doCleanOrphans`)를 수행합니다.
+  * **스토어 만료 세션 스윕 락 (`scavenge-lock`)**: `expiryIndexKey + ":scavenge-lock"` 키(락 TTL: `Math.max(30, gracePeriodSecs)`초)를 선점한 단 1개의 노드만 Redis ZSET 만료 인덱스를 조회하여 스토어 전용 만료 세션을 회수합니다.
+  * **고아 세션 정리 락 (`clean-lock`)**: `expiryIndexKey + ":clean-lock"` 키(락 TTL: `Math.max(60, gracePeriodSecs)`초)를 선점한 단 1개의 노드만 장시간 방치된 고아 세션 물리 삭제(`doCleanOrphans`)를 수행합니다.
   * 두 작업의 분산 락 키가 완벽히 분리되어 있어 상호 간섭 없이 독립적으로 안전하게 병렬 실행됩니다.
 * **장점**: 대규모 트래픽 분산 환경에서 여러 WAS 인스턴스가 완벽한 무상태(Stateless) 구조를 유지하면서 실시간으로 세션 상태를 공유할 수 있습니다. 노드가 예기치 않게 다운되더라도 클러스터 내 다른 노드가 즉시 세션을 이어받아 무중단 페일오버를 달성합니다.
 * **Lock-Free 스트라이프 커넥션 풀링**:
@@ -123,16 +124,16 @@ Aspectran Session Manager는 비즈니스 환경의 규모와 영속성 요구�
 * **Dynamic Proxy 및 자동 재연결(Auto-Reconnect) 보장**:
   * 공유 커넥션은 Dynamic Proxy로 래핑되어 `try-with-resources` 블록에서 `close()`를 호출하더라도 실제 TCP 소켓을 닫지 않고 no-op 처리됩니다.
   * 일시적인 네트워크 장애나 Redis 재시작 시 Lettuce 내부 Netty 채널의 자동 재연결(Auto-Reconnect) 메커니즘이 백그라운드에서 동작하여 인스턴스 재생성 없이 즉시 연결이 복구됩니다.
-* **지원 토폴로지**:
-  * **단일 노드(Standalone)**: [`RedisConnectionPoolConfig`](https://github.com/aspectran/aspectran/blob/master/rss-lettuce/src/main/java/com/aspectran/core/component/session/redis/lettuce/RedisConnectionPoolConfig.java)를 통한 기본 단일 인스턴스 연결
-  * **클러스터(Cluster)**: [`RedisClusterConnectionPoolConfig`](https://github.com/aspectran/aspectran/blob/master/rss-lettuce/src/main/java/com/aspectran/core/component/session/redis/lettuce/cluster/RedisClusterConnectionPoolConfig.java)를 통한 다중 마스터/슬레이브 자동 라우팅 및 토폴로지 갱신
-  * **주-복제(Primary-Replica)**: [`RedisPrimaryReplicaConnectionPoolConfig`](https://github.com/aspectran/aspectran/blob/master/rss-lettuce/src/main/java/com/aspectran/core/component/session/redis/lettuce/primaryreplica/RedisPrimaryReplicaConnectionPoolConfig.java)를 통한 읽기/쓰기 분리 및 페일오버 지원
-* **Redis 커넥션 풀 설정 파라미터 ([`AbstractConnectionPoolConfig`](https://github.com/aspectran/aspectran/blob/master/rss-lettuce/src/main/java/com/aspectran/core/component/session/redis/lettuce/AbstractConnectionPoolConfig.java))**:
-  * `uri` / `redisURI`: 단일 Redis 접속 URI (예: `"redis://localhost:6379/0"`)
-  * `nodes` / `redisURIs`: 클러스터 또는 주-복제 환경의 다중 노드 URI 목록 (예: `"redis://node1:6379,node2:6379"`)
-  * `poolSize`: 스트라이프 풀 내 공유 멀티플렉싱 커넥션 개수 (기본값: `8`, 범위: 2~32)
-  * `timeout`: 커맨드 및 연결 타임아웃 (예: `"5s"`, `"5000ms"`, `"1m"`, 기본값: `5s`)
-  * `clientOptions`: 소켓 옵션(Keep-Alive, TCP NoDelay), SSL 설정, 단절 시 명령 버퍼링 정책(`DisconnectedBehavior`), 클러스터 토폴로지 자동 갱신(`ClusterTopologyRefreshOptions`) 등 Lettuce 클라이언트 동작 정밀 제어
+* **지원 토폴로지 및 팩토리 빈**:
+  * **단일 노드(Standalone)**: [`DefaultLettuceSessionStoreFactoryBean`](https://github.com/aspectran/aspectran/blob/master/rss-lettuce/src/main/java/com/aspectran/core/component/session/redis/lettuce/DefaultLettuceSessionStoreFactoryBean.java) + [`RedisConnectionPoolConfig`](https://github.com/aspectran/aspectran/blob/master/rss-lettuce/src/main/java/com/aspectran/core/component/session/redis/lettuce/RedisConnectionPoolConfig.java) (기본 단일 인스턴스 및 `redis-sentinel://` 구성 지원)
+  * **클러스터(Cluster)**: [`ClusterLettuceSessionStoreFactoryBean`](https://github.com/aspectran/aspectran/blob/master/rss-lettuce/src/main/java/com/aspectran/core/component/session/redis/lettuce/cluster/ClusterLettuceSessionStoreFactoryBean.java) + [`RedisClusterConnectionPoolConfig`](https://github.com/aspectran/aspectran/blob/master/rss-lettuce/src/main/java/com/aspectran/core/component/session/redis/lettuce/cluster/RedisClusterConnectionPoolConfig.java) (다중 마스터/슬레이브 자동 라우팅 및 토폴로지 갱신)
+  * **주-복제(Primary-Replica)**: [`PrimaryReplicaLettuceSessionStoreFactoryBean`](https://github.com/aspectran/aspectran/blob/master/rss-lettuce/src/main/java/com/aspectran/core/component/session/redis/lettuce/primaryreplica/PrimaryReplicaLettuceSessionStoreFactoryBean.java) + [`RedisPrimaryReplicaConnectionPoolConfig`](https://github.com/aspectran/aspectran/blob/master/rss-lettuce/src/main/java/com/aspectran/core/component/session/redis/lettuce/primaryreplica/RedisPrimaryReplicaConnectionPoolConfig.java) (읽기/쓰기 분리 및 페일오버 지원)
+* **Redis 커넥션 풀 공통 설정 파라미터 ([`AbstractConnectionPoolConfig`](https://github.com/aspectran/aspectran/blob/master/rss-lettuce/src/main/java/com/aspectran/core/component/session/redis/lettuce/AbstractConnectionPoolConfig.java)) 및 토폴로지별 엔드포인트 설정**:
+  * **단일 노드 엔드포인트 (`RedisConnectionPoolConfig`)**: `uri`(단일 접속 URI 문자열, 예: `"redis://localhost:6379/0"`) 또는 `redisURI`(`RedisURI` 객체)
+  * **클러스터 / 주-복제 엔드포인트 (`RedisClusterConnectionPoolConfig`, `RedisPrimaryReplicaConnectionPoolConfig`)**: `uri`(콤마로 구분된 다중 호스트 URI 문자열, 예: `"redis://node1:6379,node2:6379"`), `nodes`(개별 노드 URI 문자열 가변 인자), 또는 `redisURIs`(`RedisURI[]`)
+  * `poolSize`: 스트라이프 풀 내 공유 멀티플렉싱 커넥션 개수 (기본값: `8`, 실제 생성 시 `Math.clamp(poolSize, 2, 32)`로 2~32 범위로 보정)
+  * `timeout`: 커맨드 및 연결 타임아웃 (예: `"5s"`, `"5000ms"`, `"1m"` 등 `Duration` 또는 기간 문자열; 미지정 시 Lettuce `RedisURI` 기본 타임아웃 적용, `uri`/`redisURI` 설정 이후 지정 권장)
+  * `clientOptions` (클러스터는 `clusterClientOptions`도 지원): 소켓 옵션(Keep-Alive, TCP NoDelay), SSL 설정, 단절 시 명령 버퍼링 정책(`DisconnectedBehavior`), 클러스터 토폴로지 자동 갱신(`ClusterTopologyRefreshOptions`) 등 Lettuce 클라이언트 동작 정밀 제어
   * `clientResources`: Netty `EventLoopGroup` 스레드 풀 공유, 커스텀 DNS/주소 해석기([`SocketAddressResolver`](https://lettuce.io/core/release/api/io/lettuce/core/resource/SocketAddressResolver.html), NAT 및 도커 포트 포워딩 환경 매핑용) 등 고급 리소스 설정
 
 ### 2.4. 세션 스토어 공통 설정 옵션 (`AbstractSessionStore`)
@@ -236,30 +237,33 @@ XML Bean 정의 또는 APON 설정 블록에서 사용되는 [`SessionManagerCon
 
 * **`routeId`**:
   * 클러스터 및 로드밸런서(L4/L7) 연동 환경에서 Sticky Session 라우팅을 위해 세션 ID 뒤에 부착되는 고유한 라우트 식별자 접미사(예: `session123.node1`)입니다.
-  * 미지정 시 접미사 없이 순수 세션 ID가 발급됩니다. 분산 환경에서는 시스템 프로퍼티(`%{system:aspectow.node.route}`) 등을 통해 동적으로 주입하여 운영할 수 있습니다.
+  * 세션 ID와 `routeId`를 구분하는 구분자로 `.`을 사용하므로 `routeId` 값에는 `.`(점)을 포함할 수 없습니다. 미지정 시 접미사 없이 순수 세션 ID가 발급되며, 분산 환경에서는 시스템 프로퍼티(`%{system:aspectow.node.route}`) 등을 통해 동적으로 주입하여 운영할 수 있습니다.
 * **`maxActiveSessions`**:
-  * 메모리 캐시에 동시에 유지할 수 있는 최대 세션 개수입니다.
-  * 허용 한도를 초과하면 유휴 시간이 긴 세션부터 메모리 캐시에서 선제적으로 축출(Evict)하여 OutOfMemory 오류를 방지합니다.
+  * 로컬 메모리 캐시(`DefaultSessionCache`)에 동시에 유지할 수 있는 최대 활성 세션 개수입니다 (기본값: `0`, 무제한).
+  * `maxActiveSessions > 0`인 상태에서 캐시에 적재된 활성 세션 수(`getNumberOfActives()`)가 허용 한도에 도달하면, 기존 세션을 임의로 축출하지 않고 거부 카운터를 증가시킨 뒤 [`MaxSessionsExceededException`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/component/session/MaxSessionsExceededException.java)을 발생시켜 추가 세션 생성 및 로드를 거부(Reject)합니다. 따라서 `evictionIdleSeconds` 및 `evictionIdleSecondsForNew`와 함께 적절히 조합해 유휴 세션을 캐시에서 비워 주는 것이 중요합니다.
 * **`maxIdleSeconds`**:
-  * 일반 세션의 최대 유휴 시간(초 단위)입니다. (기본 예시: 1800초 = 30분)
+  * 일반 세션의 최대 유휴 시간(초 단위)입니다. (`DefaultSessionManager` / `AbstractSessionManager` 미설정 시 기본값: `1800`초 = 30분, `-1` 지정 시 타임아웃 없음)
   * 마지막 요청 이후 이 시간이 지나면 세션은 영구 만료 처리됩니다.
 * **`maxIdleSecondsForNew`**:
-  * 신규 세션에만 적용되는 최대 유휴 시간(초 단위)입니다. (권장: 30초~60초)
+  * 신규 세션에만 적용되는 최대 유휴 시간(초 단위)입니다. (기본값: `0` — 미적용, 권장: `30`~`60`)
   * 크롤러가 대량으로 세션을 발급받더라도 1분 이내에 만료 대상으로 분류되어 즉각 정리됩니다.
 * **`evictionIdleSeconds`**:
-  * 세션이 활성 상태이더라도 메모리 절약을 위해 **로컬 힙 캐시에서만 축출(Evict)**하기까지의 유휴 시간(초)입니다.
+  * 세션이 활성 상태이더라도 메모리 절약을 위해 **로컬 힙 캐시에서만 축출(Evict)**하기까지의 유휴 시간(초)입니다. (기본값: `-1` — 캐시 축출 비활성화 `NEVER_EVICT`)
   * 캐시에서 제거되어도 `SessionStore`에 데이터가 남아있으므로, 사용자가 다시 요청을 보내면 투명하게 복원됩니다.
+  * **스토어리스 모드 자동 보정**: `sessionStore`가 구성되지 않은 순수 인메모리 모드에서는 캐시에서 축출 시 세션 데이터 자체가 유실되므로, `DefaultSessionManager` 초기화 시 `evictionIdleSeconds`와 `evictionIdleSecondsForNew`가 자동으로 `-1`로 고정됩니다.
 * **`evictionIdleSecondsForNew`**:
-  * 신규 세션에 대한 로컬 힙 캐시 축출 유휴 시간입니다.
+  * 신규 세션에 대한 로컬 힙 캐시 축출 유휴 시간입니다. 별도로 지정하지 않거나 비활성(`NEVER_EVICT` 미만)인 경우 `evictionIdleSeconds` 설정값을 따릅니다.
 * **`scavengingIntervalSeconds`**:
   * 백그라운드 청소부(`HouseKeeper`)가 실행되는 주기(초)입니다.
-  * 너무 자주 실행하면 CPU 오버헤드가 발생하고, 너무 길면 만료 세션이 오래 남아있으므로 일반적으로 60초~120초가 권장됩니다.
+  * `DefaultSessionManager`에서는 `SessionManagerConfig`에 이 값을 명시하지 않으면 `0`으로 설정되어 `HouseKeeper`의 주기적 스캐빈징이 비활성화되며(`scavenging disabled`), 이 경우 비활성 타이머 만료 시 스캐빈징 대기열에 넣지 않고 즉시 `invalidate(..., TIMEOUT)`을 호출합니다.
+  * 너무 자주 실행하면 CPU 오버헤드가 발생하고, 너무 길면 만료 세션이 오래 남아있으므로 일반적으로 `60`~`120`초가 권장됩니다.
 * **`clusterEnabled`**:
-  * `true` 설정 시 분산 클러스터링 모드로 가동되며 중앙 세션 스토어와의 일관성 동기화가 활성화됩니다.
+  * `true` 설정 시 분산 클러스터링 모드로 가동되며 중앙 세션 스토어와의 일관성 동기화가 활성화됩니다 (기본값: `false`).
 * **`saveOnCreate`**:
-  * 신규 세션 생성 즉시 영속 저장소에 쓸 것인지 여부입니다. (단일 서버 모드 최적화 옵션이며, `clusterEnabled: true`인 경우 항상 생성 즉시 저장됩니다.)
+  * 신규 세션 생성 즉시 영속 저장소에 쓸 것인지 여부입니다 (기본값: `false`, `sessionStore`가 없으면 `false` 고정). 단일 서버 모드 최적화 옵션이며, `clusterEnabled: true`인 경우 이 설정과 무관하게 항상 생성 즉시 저장됩니다.
 * **`removeUnloadableSessions`**:
   * 애플리케이션 클래스 구조 변경 등으로 인해 저장소의 세션 바이너리를 역직렬화할 수 없을 때, 에러를 반복 발생시키지 않고 해당 세션 데이터를 저장소에서 즉시 삭제할 것인지 여부입니다.
+  * `SessionManagerConfig` 자체의 기본값은 `false`이지만, `DefaultSessionManager` 초기화 시 `sessionStore`가 존재하고 이 옵션을 명시적으로 지정하지 않으면 자동으로 **`true`** 로 활성화됩니다(`sessionStore`가 없으면 `false` 고정).
 
 ### 3.4. 대표 환경별 최적화 권장 설정 (Best Practice Profiles)
 
@@ -349,7 +353,7 @@ XML Bean 정의 또는 APON 설정 블록에서 사용되는 [`SessionManagerCon
 ```
 
 * **설계 의도**:
-  * **순수 인메모리 극대화**: `sessionStore`를 완전히 생략하여 디스크/네트워크 I/O를 제로화하고 최고 처리량을 보장합니다.
+  * **순수 인메모리 극대화**: `sessionStore`를 완전히 생략하여 디스크/네트워크 I/O를 제로화하고 최고 처리량을 보장합니다. *(참고: 순수 인메모리 모드에서는 `DefaultSessionManager`가 `evictionIdleSeconds`와 `evictionIdleSecondsForNew`를 자동으로 `-1`로 고정하므로, 위 프로파일의 축출 시간 값은 추후 `FileSessionStore`나 `LettuceSessionStore`를 연동할 때 활성화됩니다.)*
   * **신속한 메모리 회수**: 5분(`maxIdleSeconds: 300`)의 짧은 유효 시간과 30초 신규 세션 정리로 힙 메모리 점유율을 항상 낮게 유지합니다.
 
 #### 프로파일 4: 로컬 개발 및 테스트 환경 (Development & Testing)
@@ -383,8 +387,8 @@ XML Bean 정의 또는 APON 설정 블록에서 사용되는 [`SessionManagerCon
 
 * **문제 상황**: 클러스터 환경에서 사용자의 이전 요청이 노드 A에서 처리된 후 로컬 캐시에 적재되었으나, 이후 후속 요청들이 로드밸런서에 의해 노드 B로 라우팅되어 계속 활발히 사용 중일 수 있습니다. 이 상태에서 노드 A의 세션 비활성 타이머가 도래했을 때 무조건 `session.invalidate()`를 호출하면 Redis의 원본 세션까지 조기 삭제되어 다른 노드(노드 B)의 정상 사용자가 로그아웃되는 심각한 장애가 발생합니다.
 * **해결 원리 (`checkActiveInStore`)**:
-  * 노드 로컬에서 세션 비활성 타이머가 만료(`sessionInactivityTimerExpired`)되면, 즉시 무효화하지 않고 `sessionStore.checkActiveInStore(session)`를 호출하여 Redis 중앙 저장소의 실제 최종 접근 시각과 만료 여부를 사전 조회합니다.
-  * **타 노드에서 활성 중인 경우**: Redis 상의 세션이 여전히 유효하고 활성 상태라면, 해당 세션은 노드 A의 힙 메모리에서만 조용히 축출(`SessionCache.evict()`, Silent Eviction)합니다. 이 과정에서 Redis의 원본 세션 데이터와 세션 소멸 리스너 이벤트(`sessionDestroyed`)는 일체 건드리지 않습니다.
+  * 노드 로컬에서 세션 비활성 타이머가 만료(`sessionInactivityTimerExpired`)되면, 즉시 무효화하지 않고 [`sessionCache.checkActiveInStore(session, now)`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/component/session/AbstractSessionCache.java)를 호출하여 Redis 중앙 저장소의 실제 최종 접근 시각과 만료 여부를 사전 조회합니다.
+  * **타 노드에서 활성 중인 경우**: Redis 상의 세션이 여전히 유효하고 활성 상태라면, 해당 세션은 노드 A의 힙 메모리에서만 조용히 축출(`SessionCache.evict()`, Silent Eviction)하며 `SessionListener.sessionEvicted()`만 통지합니다. 이 과정에서 Redis의 원본 세션 데이터와 세션 소멸 리스너 이벤트(`sessionDestroyed`)는 일체 건드리지 않습니다.
   * **저장소에서도 만료된 경우**: Redis 상에서도 비활성 유효 시간을 초과한 경우에만 비로소 정상적인 무효화(`session.invalidate()`) 및 소멸 통지 절차를 밟습니다.
 
 ```mermaid
@@ -402,37 +406,39 @@ flowchart TD
 sequenceDiagram
     autonumber
     participant HK as HouseKeeper
+    participant SM as SessionManager
     participant SC as SessionCache
     participant SS as LettuceSessionStore (Redis)
     participant SL as SessionListener
 
-    HK->>SC: 1. checkExpiration(candidates) [로컬 캐시 만료 후보 검사]
-    SC-->>HK: 로컬 검증 만료 세션 목록 반환
-    HK->>SS: 2. getExpired(candidates) [스토어 전용 만료 세션 수집]
+    HK->>SM: scavenge(scavengingInterval)
+    SM->>SC: 1. checkExpiration(candidates) [로컬 캐시 + 스토어 검사 위임]
+    SC->>SS: 2. getExpired(candidates) [스토어 전용 만료 세션 수집]
     activate SS
     SS->>SS: SET expiryIndexKey:scavenge-lock NX EX (분산 락 선점 시도)
     alt 락 획득 성공 (단일 마스터 노드)
         SS->>SS: ZRANGEBYSCORE expiryIndexKey 0 (now - gracePeriod)
-        SS-->>HK: 로컬 후보 + 스토어 전용 만료 세션 합집합 반환
+        SS-->>SC: 로컬 후보 + 스토어 전용 만료 세션 합집합 반환
     else 락 획득 실패 (타 노드 선점)
-        SS-->>HK: 로컬 후보 세션만 반환 (스토어 스윕 스킵)
+        SS-->>SC: 로컬 후보 세션만 반환 (스토어 스윕 스킵)
     end
     deactivate SS
+    SC-->>SM: 최종 만료 대상 세션 목록 반환
     loop 수집된 만료 세션 무효화
-        HK->>SS: 3. invalidate() -> c.del(sessionKey) (원자적 삭제)
+        SM->>SS: 3. invalidate() -> delete() -> c.del(sessionKey) (원자적 삭제)
         alt 삭제 성공 (DEL == 1)
-            HK->>SL: 4. onSessionDestroyed() (정확히 1회 이벤트 통지)
+            SM->>SL: 4. sessionDestroyed(session) (정확히 1회 이벤트 통지)
         else 이미 타 노드가 삭제함 (DEL == 0)
-            HK-->>HK: 리스너 통지 스킵
+            SM-->>SM: 리스너 통지 스킵
         end
     end
 ```
 
-1. **1단계: 로컬 캐시 후보군 즉시 판별 (`sessionCache.checkExpiration(candidates)`)**:
-   * 각 노드는 자신의 로컬 메모리 캐시에 등록된 세션 목록 중 현재 시각(`now`) 기준으로 만료된 세션 ID 목록을 즉시 수집합니다.
+1. **1단계: 로컬 캐시 후보군 판별 (`sessionCache.checkExpiration(candidates)`)**:
+   * `HouseKeeper`가 `SessionManager.scavenge()`를 호출하면, 세션 매니저는 자신의 로컬 메모리 캐시에서 수집한 만료 후보군을 `SessionCache.checkExpiration(candidates)`에 전달해 검증합니다.
    * 로컬 검증 과정에서는 외부 Redis 네트워크 락 획득 여부와 상관없이 각 노드가 독립적으로 자신의 유휴 캐시를 신속하게 정리합니다.
 2. **2단계: 스토어 전용 만료 세션 스윕 (`sessionStore.getExpired()`) & `scavenge-lock` 분산 락**:
-   * 사용자의 모든 요청이 완료된 후 오랜 시간이 흘러 모든 노드의 메모리 캐시에서 이미 축출되었으나 Redis에만 남아있는 만료 세션을 수거합니다.
+   * `SessionCache.checkExpiration()` 내부에서 `SessionStore.getExpired()`를 호출하여, 모든 노드의 메모리 캐시에서 이미 축출되었으나 Redis에만 남아있는 만료 세션을 수거합니다.
    * 클러스터 내 수십~수백 대의 노드가 동시에 Redis ZSET 만료 인덱스를 중복 조회하고 동일 세션들을 반복 로드하는 극심한 네트워크 I/O 경합을 방지하기 위해 **분산 락(`expiryIndexKey + ":scavenge-lock"`)을 선점한 단 1개의 노드만 ZSET 스윕을 수행**합니다.
    * 락을 획득하지 못한 노드는 불필요한 Redis ZSET 조회를 안전하게 건너뛰고 자신의 로컬 후보군 정리만 신속히 완료합니다.
 
@@ -447,8 +453,8 @@ sequenceDiagram
 
 * **고아 세션 발생 원인**: 서버 프로세스의 갑작스러운 비정상 강제 종료(OOM-Killer, 하드웨어 장애, 전원 차단 등)나 네트워크 단절로 인해 정상적인 스캐빈징 수명 주기에서 누락된 세션이 ZSET 만료 인덱스에 잔류할 수 있습니다.
 * **안전한 물리 청소 (`doCleanOrphans`)**:
-  * 정상 유휴 만료 시간보다 훨씬 긴 임계치(기본값: `now - 100분`)를 초과하여 방치된 고아 세션들을 주기적으로 감지합니다.
-  * 별도의 분산 락인 `expiryIndexKey + ":clean-lock"`을 선점한 단일 노드가 리스너 이벤트 호출 없이 Redis `c.del()` 및 `zremrangebyscore()`를 통해 일괄 물리 삭제합니다.
+  * 스캐빈징 주기(`scavengingInterval`)의 10배에 해당하는 임계치(`now - scavengingInterval * 10L`, 예: 기본 스캐빈징 주기 `HouseKeeper.DEFAULT_SCAVENGING_INTERVAL = 600초` 기준 `now - 100분`, `scavengingIntervalSeconds: 60` 기준 `now - 10분`)를 초과하여 방치된 고아 세션들을 주기적으로 감지합니다.
+  * 별도의 분산 락인 `expiryIndexKey + ":clean-lock"`(TTL: `Math.max(60, gracePeriodSecs)`초)을 선점한 단일 노드가 리스너 이벤트 호출 없이 Redis `c.del()` 및 `zremrangebyscore()`를 통해 일괄 물리 삭제합니다.
 * **락 분리를 통한 동시성 최적화**:
   * 스토어 전용 세션 스윕 락(`scavenge-lock`)과 고아 세션 청소 락(`clean-lock`)이 분리되어 있으므로, 통상적인 1~2분 단위 세션 스캐빈징과 장기 고아 세션 청소 작업이 서로를 블로킹하지 않고 독립적으로 안전하게 병렬 가동됩니다.
 
@@ -540,11 +546,19 @@ shell: {
         scavengingIntervalSeconds: 600
         fileStore: {
             storeDir: /work/_sessions/shell
+            gracePeriodSeconds: 60
+            savePeriodSeconds: 0
         }
         enabled: true
     }
 }
+daemon: {
+    session: {
+        enabled: true
+    }
+}
 ```
+> *[`ShellConfig`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/config/ShellConfig.java)뿐 아니라 [`DaemonConfig`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/config/DaemonConfig.java) 역시 `daemon: { session: { ... } }` 블록으로 동일한 세션 설정을 지원합니다.*
 
 ### 6.2. Aspectow Enterprise 환경 구성 (Undertow 서블릿 바인딩)
 
@@ -552,24 +566,31 @@ Aspectow Enterprise에서는 [`TowSessionManager`](https://github.com/aspectran/
 
 `/app/config/server/undertow/tow-context-root.xml`:
 ```xml
+<environment>
+    <property name="tow.context.root.name">root</property>
+</environment>
+
 <!-- 서블릿 웹 컨텍스트 정의 -->
-<bean id="tow.context.root" class="com.aspectran.undertow.server.servlet.TowServletContext">
+<bean id="tow.context.root.servletContext"
+      class="com.aspectran.undertow.server.servlet.TowServletContext"
+      scope="prototype">
+    <property name="deploymentName">%{tow.context.root.name}</property>
     <property name="contextPath">/</property>
 
     <!-- 서블릿 세션 관리자 바인딩 -->
     <property name="sessionManager">#{tow.context.root.sessionManager}</property>
 
-    <!-- 서블릿 표준 세션 쿠키 정책 정의 -->
+    <!-- 서블릿 표준 세션 쿠키 정책 정의 (Undertow ServletSessionConfig) -->
     <property name="servletSessionConfig">
-        <bean class="com.aspectran.undertow.server.servlet.TowServletSessionConfig">
-            <property name="cookieName">JSESSIONID</property>
-            <property name="cookiePath">/</property>
-            <property name="cookieDomain">.aspectran.com</property>
+        <bean class="io.undertow.servlet.api.ServletSessionConfig">
+            <property name="sessionTrackingModes" type="set">
+                <value>#{class:jakarta.servlet.SessionTrackingMode^COOKIE}</value>
+            </property>
+            <property name="name">JSESSIONID</property>
+            <property name="path">/</property>
+            <property name="domain">.aspectran.com</property>
             <property name="httpOnly" valueType="boolean">true</property>
             <property name="secure" valueType="boolean">false</property>
-            <property name="sessionTrackingModes">
-                <value>COOKIE</value>
-            </property>
         </bean>
     </property>
 </bean>
@@ -603,13 +624,26 @@ Aspectow Enterprise에서는 [`TowSessionManager`](https://github.com/aspectran/
         </item>
     </properties>
 
-    <!-- 운영 환경: 고가용성 Redis 분산 세션 클러스터링 -->
+    <!-- 운영 환경: 고가용성 Redis 분산 세션 스토어 (단일/센티넬) -->
     <properties profile="prod">
         <item name="sessionStore">
             <bean class="com.aspectran.core.component.session.redis.lettuce.DefaultLettuceSessionStoreFactoryBean">
                 <property name="poolConfig">
                     <bean class="com.aspectran.core.component.session.redis.lettuce.RedisConnectionPoolConfig">
                         <property name="uri">%{system:redis.uri}/10</property>
+                    </bean>
+                </property>
+            </bean>
+        </item>
+    </properties>
+
+    <!-- 참고: Redis Cluster 토폴로지 구성 시 ClusterLettuceSessionStoreFactoryBean 사용 -->
+    <properties profile="prod-cluster">
+        <item name="sessionStore">
+            <bean class="com.aspectran.core.component.session.redis.lettuce.cluster.ClusterLettuceSessionStoreFactoryBean">
+                <property name="poolConfig">
+                    <bean class="com.aspectran.core.component.session.redis.lettuce.cluster.RedisClusterConnectionPoolConfig">
+                        <property name="uri">redis://127.0.0.1:6379,127.0.0.1:6380,127.0.0.1:6381</property>
                     </bean>
                 </property>
             </bean>
@@ -631,6 +665,7 @@ Aspectow Enterprise에서는 [`TowSessionManager`](https://github.com/aspectran/
   * `request.getSession(true)`가 호출되더라도 실제 컨테이너 세션을 즉시 생성하지 않고 가상 세션 래퍼인 `LazyHttpSession`을 반환합니다.
   * **읽기 연산 (Pure Read)**: `getAttribute()`, `getAttributeNames()`, `getId()` 등 세션 상태를 변경하지 않는 조회 연산은 실제 세션을 생성하지 않고 `null` 또는 빈 값을 반환하여 물리적 세션 생성을 유보합니다.
   * **쓰기 연산 (State-Changing Write)**: 비즈니스 로직에서 `setAttribute(name, value)`(단, `value != null`)나 `setMaxInactiveInterval()`을 호출하여 실제 상태를 변경할 때만 비로소 원본 컨테이너 세션을 생성(`getRealSession(true)`)하여 속성을 저장하고 응답 헤더에 `Set-Cookie: JSESSIONID=...`를 발행합니다.
+  * **JSTL 내부 속성 예외 처리**: `<fmt:formatNumber>`, `<fmt:setLocale>` 같은 JSTL 태그가 내부적으로 기록하는 `jakarta.servlet.jsp.jstl.*` 네임스페이스 속성은 기존 실제 세션이 없을 때 세션을 새로 만들지 않고 무시하도록 구현되어 있어, JSTL 렌더링만으로 세션이 조기 생성되는 문제까지 차단합니다.
 * **투명한 무상태성 보장 (Zero-Touch Statelessness)**:
   * JSP 파일 수백 개에 `<%@ page session="false" %>`를 추가할 필요가 전혀 없으며, JSP 뷰를 사용하는 애플리케이션에서도 단순 페이지 조회 및 검색 봇 요청 시 **세션 생성 0바이트(서버 메모리 및 스토어 부하 제로)**를 완벽하게 보장합니다.
 
@@ -640,8 +675,14 @@ Aspectow Edge에서는 서블릿 컨테이너 오버헤드를 배제하고 Netty
 
 `/app/config/server/netty/netty-context-root.xml`:
 ```xml
+<environment>
+    <property name="netty.context.root.name">root</property>
+</environment>
+
 <!-- Netty 컨텍스트 정의 -->
-<bean id="netty.context.root" class="com.aspectran.netty.server.NettyContext">
+<bean id="netty.context.root"
+      class="com.aspectran.netty.server.NettyContext"
+      scope="prototype">
     <property name="contextPath">/</property>
 
     <!-- Netty 경량 세션 관리자 바인딩 -->
@@ -652,7 +693,7 @@ Aspectow Edge에서는 서블릿 컨테이너 오버헤드를 배제하고 Netty
 <bean id="netty.context.root.sessionManager"
       class="com.aspectran.netty.server.session.NettySessionManager"
       scope="prototype">
-    <!-- Netty HTTP 세션 쿠키 정책 -->
+    <!-- Netty HTTP 세션 쿠키 정책 (NettyContext 또는 NettySessionManager 중 한 곳에 주입 가능) -->
     <property name="sessionConfig">
         <bean class="com.aspectran.netty.server.session.NettySessionConfig">
             <property name="cookieName">JSESSIONID</property>
@@ -709,12 +750,16 @@ Aspectow Edge에서는 서블릿 컨테이너 오버헤드를 배제하고 Netty
 #### `NettySessionConfig` 쿠키 설정 파라미터
 
 * **`cookieName`**: 세션 식별 쿠키 이름 (기본값: `JSESSIONID`)
-* **`cookiePath`**: 세션 쿠키 유효 경로 (기본값: `/`)
+* **`cookiePath`**: 세션 쿠키 유효 경로 (기본값: `/`, `null`로 명시 시 컨텍스트의 `displayContextPath`로 자동 보정됨)
 * **`cookieDomain`**: 서브도메인 간 공유를 위한 도메인 범위 (예: `.example.com`)
 * **`httpOnly`**: JavaScript의 `document.cookie` 접근을 차단하여 XSS 공격 방어 (기본값: `true`)
 * **`secure`**: HTTPS 암호화 채널에서만 전송되도록 제어 (운영 환경 권장: `true`)
 * **`sameSite`**: CSRF 공격 방어를 위한 SameSite 정책 (`Strict`, `Lax`, `None` 지원, 기본값: `Lax`)
 * **`maxAge`**: 쿠키 생존 시간(초). 기본값 `-1`은 브라우저 종료 시 삭제되는 세션 쿠키 동작을 의미
+
+### 6.4. 참고: Jetty 서블릿 환경 (`with-jetty`)
+
+내장 Jetty 서버 모듈(`with-jetty`)에서는 Aspectran 코어의 `DefaultSessionManager` 대신 Jetty 자체 세션 엔진(`SessionHandler` / `DefaultSessionCache`)을 확장한 [`JettySessionHandler`](https://github.com/aspectran/aspectran/blob/master/with-jetty/src/main/java/com/aspectran/jetty/server/session/JettySessionHandler.java)와 [`JettyFileSessionDataStoreFactory`](https://github.com/aspectran/aspectran/blob/master/with-jetty/src/main/java/com/aspectran/jetty/server/session/JettyFileSessionDataStoreFactory.java)를 사용합니다. `JettySessionHandler` 역시 URL 기반 `;jsessionid=` 추적 파라미터를 기본적으로 비활성화(`setUsingUriParameters(false)`)하며, 서블릿 계층의 `LazyHttpSession` 지연 세션 평가는 동일하게 동작합니다.
 
 ## 7. 세션 생명주기 이벤트 리스너
 
@@ -746,6 +791,17 @@ public class UserSessionTrackingListener implements SessionListener {
 
 }
 ```
+
+[`SessionListener`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/component/session/SessionListener.java) 인터페이스는 모두 `default` 메서드로 제공되므로 필요한 콜백만 선택적으로 오버라이드할 수 있습니다:
+
+* `sessionCreated(Session session)`: 세션이 생성될 때 호출
+* `sessionDestroyed(Session session)`: 세션이 무효화되어 파괴되기 직전에 호출
+* `sessionEvicted(Session session)`: 세션이 메모리 캐시에서 축출될 때 호출
+* `sessionResided(Session session)`: 임시 상주 세션 또는 스토어 세션이 캐시에 정착/복원될 때 호출
+* `attributeAdded(Session session, String name, Object value)`: 세션 속성이 새로 추가될 때 호출
+* `attributeUpdated(Session session, String name, Object newValue, Object oldValue)`: 기존 세션 속성이 변경될 때 호출
+* `attributeRemoved(Session session, String name, Object oldValue)`: 세션 속성이 제거될 때 호출
+* `sessionIdChanged(Session session, String oldSessionId)`: `changeSessionId()`로 세션 ID가 변경될 때 호출
 
 ### 7.2. 세션 리스너 등록 방법
 
@@ -933,8 +989,8 @@ for (SessionSnapshot snapshot : snapshots) {
 Aspectow 서버 아키텍처의 강력한 보안 특징 중 하나는 **다중 컨텍스트 세션 완전 격리**입니다.
 
 * **격리 원리**: 단일 서버 인스턴스 내에서 일반 사용자가 접속하는 메인 서비스 컨텍스트(`/`)와 운영진이 접속하는 관리자 관제 컨텍스트(`/console`)는 서로 다른 독립된 `SessionManager` 인스턴스를 소유합니다.
-* **보안성**: 관리자 콘솔에서 로그인하여 생성된 세션 ID와 인증 정보는 메인 서비스 컨텍스트와 메모리 캐시 및 스토리지 키스페이스 수준에서 완전히 격리됩니다. 메인 웹 애플리케이션의 세션 탈취 취약점이 관리자 권한 탈취로 전이되지 않습니다.
-* **도메인 공유 패턴**: 필요에 따라 동일 호스트 내에서 특정 SSO(Single Sign-On)가 요구될 경우, `cookieDomain`과 Redis 스토어 네임스페이스를 일치시켜 도메인 단위로 안전하게 세션을 공유할 수 있습니다.
+* **보안성**: 관리자 콘솔에서 로그인하여 생성된 세션 ID와 인증 정보는 메인 서비스 컨텍스트와 메모리 캐시 및 스토리지(별도 파일 디렉터리, 별도 Redis DB 번호 또는 `expiryIndexKey` 분리) 수준에서 완전히 격리됩니다. 메인 웹 애플리케이션의 세션 탈취 취약점이 관리자 권한 탈취로 전이되지 않습니다.
+* **도메인 공유 패턴**: 필요에 따라 동일 호스트 또는 서브도메인 간 SSO(Single Sign-On)가 요구될 경우, 컨텍스트 간 쿠키 도메인(Undertow `domain` / Netty `cookieDomain`) 및 `path`를 일치시키고 동일한 Redis DB/`expiryIndexKey`를 바라보도록 `SessionStore`를 구성(`clusterEnabled: true`)하여 도메인 단위로 세션을 공유할 수 있습니다.
 
 ## 9. 코드 레벨의 일관된 세션 조작 (Session API)
 
@@ -1002,12 +1058,18 @@ Aspectran의 `SessionAdapter`는 객체지향 설계 원칙(SRP 및 Idempotency)
 | **`getCreationTime()`** | 세션 생성 타임스탬프 (ms) | `0L` | 세션을 강제로 생성하지 않고 안전하게 0 반환 |
 | **`getLastAccessedTime()`**| 세션 최종 접근 타임스탬프 (ms) | `0L` | 세션을 강제로 생성하지 않고 안전하게 0 반환 |
 | **`getMaxInactiveInterval()`**| 세션 최대 유휴 시간 (초) | `0` | 세션을 강제로 생성하지 않고 0 반환 |
+| **`getRemainingInactiveInterval()`**| 만료까지 남은 유휴 시간 (ms) | `-1L` | 무제한 세션이거나 세션 부재 시 `-1L` 반환 (`SessionAdapter` 기본 구현 기준) |
+| **`containsAttribute(name)`** | 속성 존재 여부 (`true`/`false`) | `false` | 세션 미생성 상태 유지 |
+| **`getAttribute(name, defaultValue)`** | 저장된 속성 또는 `defaultValue` | `defaultValue` | 세션 미생성 상태 유지 |
+| **`changeSessionId()`** | 새로 발급된 세션 ID 문자열 | `null` | 로그인 직후 세션 고정(Session Fixation) 공격 방어를 위해 세션 ID 갱신 |
 
 ### 9.3. 무상태(Stateless) 안전 관찰 및 개발 모범 사례
 
 로그 기록, 성능 측정 인터셉터, 감사 어드바이스(Advice) 등 비즈니스 로직 외곽에서 세션 정보를 관찰할 때는 **`sessionAdapter.getId()`가 `null`인지 검사하는 안전한 관찰 패턴**을 사용해야 합니다.
 
 ```java
+import com.aspectran.web.support.util.WebUtils;
+
 // 안전한 무상태 관찰 예시: 로깅 또는 모니터링 Advice
 public void logAccess(Translet translet) {
     SessionAdapter sessionAdapter = translet.getSessionAdapter();
@@ -1022,7 +1084,7 @@ public void logAccess(Translet translet) {
     } else {
         // 검색 봇, 크롤러, 또는 비로그인 방문자의 무상태 요청
         // 서버 세션을 전혀 생성하지 않고 순수 클라이언트 IP/헤더만으로 로깅
-        logger.info("Stateless guest access: ip={}", translet.getRemoteAddr());
+        logger.info("Stateless guest access: ip={}", WebUtils.getRemoteAddr(translet));
     }
 }
 ```

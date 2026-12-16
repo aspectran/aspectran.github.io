@@ -85,7 +85,7 @@ Aspectran Session Manager provides a flexible storage hierarchy adaptable to dis
 
 ### 2.2. Local File Session Store (`FileSessionStore`)
 
-* **Operating Principle**: Persists session objects to individual binary files in a designated local directory using standard Java serialization.
+* **Operating Principle**: Persists session objects to individual binary files in a designated local directory using standard Java serialization. Each session filename itself encodes the expiration timestamp, allowing the scavenger to identify expired sessions rapidly from filenames alone without deserializing full session payloads.
 * **Advantages**: Runs without database or memory cache dependencies, making it ideal for standalone daemons, local development, and single-node instances.
 * **Reliability**: Seamlessly reloads valid session files upon application restarts to preserve development continuity.
 * **Deployment & Cluster Operating Environments**:
@@ -97,24 +97,25 @@ Aspectran Session Manager provides a flexible storage hierarchy adaptable to dis
 * **File Session Store Configuration Parameters ([`FileSessionStoreFactoryBean`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/component/session/FileSessionStoreFactoryBean.java))**:
   * `storeDir`: File directory path (e.g., `/work/_sessions/tow`, defaults to `java.io.tmpdir`)
   * `deleteUnrestorableFiles`: Whether to automatically delete corrupted or unreadable session files (default: `true`)
+  * Also inherits and supports common store options (`gracePeriodSecs`, `savePeriodSecs`, `nonPersistentAttributes`). *(Note: In the APON `fileStore` block ([`SessionFileStoreConfig`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/config/SessionFileStoreConfig.java)), parameter names use the `-Seconds` suffix—`gracePeriodSeconds` and `savePeriodSeconds`.)*
 
 ### 2.3. High-Performance Distributed Redis Store (`LettuceSessionStore`)
 
 * **Operating Principle**: Persists session data to a centralized Redis standalone or cluster topology using the non-blocking **Lettuce** driver.
 * **Data Structures**:
-  * **Session Payload**: Stored as a binary-safe Redis `String` under `namespace:sessionId` keys.
-  * **ZSET Expiry Index (`expiryIndexKey`)**: Avoids *O*(*N*) full-keyspace `KEYS`/`SCAN` overhead by maintaining an atomic Sorted Set index (e.g., `aspectran:sessions:expiry`).
+  * **Session Payload**: Stored as a binary-safe Redis `String` using the **session ID (`id`) itself** as the Redis key, without any key prefix.
+  * **ZSET Expiry Index (`expiryIndexKey`)**: Avoids *O*(*N*) full-keyspace `KEYS`/`SCAN` overhead by maintaining an atomic Sorted Set index (default: `aspectran:session:expiry`, customizable via `expiryIndexKey`).
     * Session creation/touch atomically executes `ZADD` with the millisecond expiration timestamp as score and session ID as member.
     * Explicit invalidations invoke `ZREM` to purge index entries immediately.
     * Scavengers query `ZRANGEBYSCORE` to fetch only expired IDs in *O*(log *N* + *M*) cost.
 * **Lightweight Codec (`SessionDataCodec`) with Magic Byte**:
-  * Employs a 2-stage encoding scheme with a 1-byte header:
-    * `MAGIC_FULL (0x01)`: Full binary payload containing session ID, metadata, and the attribute map.
-    * `MAGIC_ID_ONLY (0x02)`: Lightweight encoding for ZSET members or lock tokens without deserializing full session attributes.
+  * Employs a 2-stage encoding scheme with a 1-byte header (and also supports fallback decoding for legacy tagless payloads):
+    * `MAGIC_FULL (0x00)`: Full binary payload containing session ID, metadata, and the attribute map.
+    * `MAGIC_ID_ONLY (0x01)`: Lightweight encoding for ZSET members or lock tokens without deserializing full session attributes.
 * **Redis Distributed Locking**:
   * Uses atomic `SET key value NX EX lockTtl` commands to eliminate cross-node I/O contention during scavenger sweeps.
-  * **Store Scavenge Lock (`scavenge-lock`)**: Only 1 elected node per interval sweeps store-only expired sessions from the ZSET index.
-  * **Orphan Cleanup Lock (`clean-lock`)**: Only 1 node performs physical bulk deletions (`doCleanOrphans`) for long-abandoned orphan sessions.
+  * **Store Scavenge Lock (`scavenge-lock`)**: Only 1 elected node per interval (lock key: `expiryIndexKey + ":scavenge-lock"`, TTL: `Math.max(30, gracePeriodSecs)` seconds) sweeps store-only expired sessions from the ZSET index.
+  * **Orphan Cleanup Lock (`clean-lock`)**: Only 1 node (lock key: `expiryIndexKey + ":clean-lock"`, TTL: `Math.max(60, gracePeriodSecs)` seconds) performs physical bulk deletions (`doCleanOrphans`) for long-abandoned orphan sessions.
   * Distinct lock keys allow normal scavenging and orphan sweeps to execute safely and concurrently.
 * **Advantages**: Multiple WAS instances maintain a completely stateless tier while sharing session state in real time. If a node fails, another node handles subsequent requests transparently without session loss.
 * **Lock-Free Striped Connection Pooling**:
@@ -123,16 +124,16 @@ Aspectran Session Manager provides a flexible storage hierarchy adaptable to dis
 * **Dynamic Proxy & Resilient Auto-Reconnection**:
   * Shared connections wrapped in dynamic proxies treat `try-with-resources` `close()` calls as no-ops.
   * Transient network disconnects trigger Lettuce's automated Netty reconnect handlers without instance re-creation.
-* **Supported Topologies**:
-  * **Standalone**: Single-node via [`RedisConnectionPoolConfig`](https://github.com/aspectran/aspectran/blob/master/rss-lettuce/src/main/java/com/aspectran/core/component/session/redis/lettuce/RedisConnectionPoolConfig.java)
-  * **Cluster**: Sharded routing via [`RedisClusterConnectionPoolConfig`](https://github.com/aspectran/aspectran/blob/master/rss-lettuce/src/main/java/com/aspectran/core/component/session/redis/lettuce/cluster/RedisClusterConnectionPoolConfig.java)
-  * **Primary-Replica**: Read/write split via [`RedisPrimaryReplicaConnectionPoolConfig`](https://github.com/aspectran/aspectran/blob/master/rss-lettuce/src/main/java/com/aspectran/core/component/session/redis/lettuce/primaryreplica/RedisPrimaryReplicaConnectionPoolConfig.java)
-* **Connection Pool Settings ([`AbstractConnectionPoolConfig`](https://github.com/aspectran/aspectran/blob/master/rss-lettuce/src/main/java/com/aspectran/core/component/session/redis/lettuce/AbstractConnectionPoolConfig.java))**:
-  * `uri` / `redisURI`: Single connection URI (e.g., `"redis://localhost:6379/0"`)
-  * `nodes` / `redisURIs`: Multi-node URIs (e.g., `"redis://node1:6379,node2:6379"`)
-  * `poolSize`: Multiplexed connection count (default: `8`, range: 2–32)
-  * `timeout`: Command/connect timeout (e.g., `"5s"`, `"5000ms"`, `"1m"`, default: `5s`)
-  * `clientOptions`: Socket tuning (Keep-Alive, TCP NoDelay), SSL, `DisconnectedBehavior`, and automated topology refresh options
+* **Supported Topologies & Factory Beans**:
+  * **Standalone**: [`DefaultLettuceSessionStoreFactoryBean`](https://github.com/aspectran/aspectran/blob/master/rss-lettuce/src/main/java/com/aspectran/core/component/session/redis/lettuce/DefaultLettuceSessionStoreFactoryBean.java) + [`RedisConnectionPoolConfig`](https://github.com/aspectran/aspectran/blob/master/rss-lettuce/src/main/java/com/aspectran/core/component/session/redis/lettuce/RedisConnectionPoolConfig.java) (supports standalone instances as well as `redis-sentinel://` URIs)
+  * **Cluster**: [`ClusterLettuceSessionStoreFactoryBean`](https://github.com/aspectran/aspectran/blob/master/rss-lettuce/src/main/java/com/aspectran/core/component/session/redis/lettuce/cluster/ClusterLettuceSessionStoreFactoryBean.java) + [`RedisClusterConnectionPoolConfig`](https://github.com/aspectran/aspectran/blob/master/rss-lettuce/src/main/java/com/aspectran/core/component/session/redis/lettuce/cluster/RedisClusterConnectionPoolConfig.java) (sharded routing and topology refresh)
+  * **Primary-Replica**: [`PrimaryReplicaLettuceSessionStoreFactoryBean`](https://github.com/aspectran/aspectran/blob/master/rss-lettuce/src/main/java/com/aspectran/core/component/session/redis/lettuce/primaryreplica/PrimaryReplicaLettuceSessionStoreFactoryBean.java) + [`RedisPrimaryReplicaConnectionPoolConfig`](https://github.com/aspectran/aspectran/blob/master/rss-lettuce/src/main/java/com/aspectran/core/component/session/redis/lettuce/primaryreplica/RedisPrimaryReplicaConnectionPoolConfig.java) (read/write split and failover)
+* **Common Pool Settings ([`AbstractConnectionPoolConfig`](https://github.com/aspectran/aspectran/blob/master/rss-lettuce/src/main/java/com/aspectran/core/component/session/redis/lettuce/AbstractConnectionPoolConfig.java)) and Topology-Specific Endpoints**:
+  * **Standalone Endpoint (`RedisConnectionPoolConfig`)**: `uri` (single URI string, e.g., `"redis://localhost:6379/0"`) or `redisURI` (`RedisURI`)
+  * **Cluster / Primary-Replica Endpoints (`RedisClusterConnectionPoolConfig`, `RedisPrimaryReplicaConnectionPoolConfig`)**: `uri` (comma-delimited multi-host URI string, e.g., `"redis://node1:6379,node2:6379"`), `nodes` (varargs of individual node URI strings), or `redisURIs` (`RedisURI[]`)
+  * `poolSize`: Multiplexed connection count (default: `8`, clamped at pool creation via `Math.clamp(poolSize, 2, 32)` to range 2–32)
+  * `timeout`: Command/connect timeout (`Duration` or duration string such as `"5s"`, `"5000ms"`, `"1m"`; defaults to Lettuce `RedisURI` default unless specified, and should be set after `uri`/`redisURI`)
+  * `clientOptions` (`clusterClientOptions` is also supported for Cluster): Socket tuning (Keep-Alive, TCP NoDelay), SSL, `DisconnectedBehavior`, and automated topology refresh options
   * `clientResources`: Shared Netty `EventLoopGroup` threads and custom [`SocketAddressResolver`](https://lettuce.io/core/release/api/io/lettuce/core/resource/SocketAddressResolver.html) configurations for NAT/Docker port-forwarding environments
 
 ### 2.4. Common Store Settings (`AbstractSessionStore`)
@@ -234,30 +235,33 @@ flowchart TD
 
 * **`routeId`**:
   * Unique routing identifier used as a suffix for session IDs (e.g., `session123.node1`) for L4/L7 sticky session load balancing.
-  * If omitted, a clean session ID without suffixes is generated. In distributed deployments, it can be dynamically injected via system properties (e.g., `%{system:aspectow.node.route}`).routing and cross-node collision prevention.
+  * Because `.` is used as the separator between the session ID and `routeId`, `routeId` cannot contain `.`. If omitted, a clean session ID without suffixes is generated. In distributed deployments, it can be dynamically injected via system properties (e.g., `%{system:aspectow.node.route}`).
 * **`maxActiveSessions`**:
-  * Maximum number of concurrent active session instances held in the memory cache.
-  * When exceeded, the least recently used idle sessions are proactively evicted from memory to prevent OutOfMemory errors.
+  * Maximum number of concurrent active session instances held in the local memory cache (`DefaultSessionCache`; default: `0`, unlimited).
+  * When `maxActiveSessions > 0` and the number of active cached sessions (`getNumberOfActives()`) reaches the limit, existing sessions are NOT evicted; instead, `DefaultSessionCache` increments the rejection count and throws [`MaxSessionsExceededException`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/component/session/MaxSessionsExceededException.java) to reject new session creations or loads. Therefore, pair this limit appropriately with `evictionIdleSeconds` and `evictionIdleSecondsForNew` so idle sessions are cleared from heap memory.
 * **`maxIdleSeconds`**:
-  * Maximum idle lifetime (in seconds) for normal sessions before permanent expiration (e.g., 1800s = 30 minutes).
+  * Maximum idle lifetime (in seconds) for normal sessions before permanent expiration (defaults to `1800`s = 30 minutes in `DefaultSessionManager` / `AbstractSessionManager` if unset; `-1` disables timeout).
   * If no request arrives within this duration, the session is permanently expired.
 * **`maxIdleSecondsForNew`**:
-  * Special short timeout (in seconds) applied strictly to new sessions (recommended: 30s to 60s).
+  * Special short timeout (in seconds) applied strictly to new sessions (default: `0` — disabled; recommended: `30` to `60`).
   * Even if crawlers request thousands of sessions, they expire within a minute and are purged immediately.
 * **`evictionIdleSeconds`**:
-  * Idle duration before an active session is **evicted from the local JVM heap cache** to reclaim memory.
+  * Idle duration before an active session is **evicted from the local JVM heap cache** to reclaim memory (default: `-1` — `NEVER_EVICT`).
   * Because data remains safe in the `SessionStore`, returning users will have their session restored transparently.
+  * **Storeless Clamping**: When no `sessionStore` is configured (pure in-memory mode), evicting from the cache would permanently lose session data, so `DefaultSessionManager` automatically clamps both `evictionIdleSeconds` and `evictionIdleSecondsForNew` to `-1`.
 * **`evictionIdleSecondsForNew`**:
-  * Heap cache eviction timeout for new sessions.
+  * Heap cache eviction timeout for new sessions. Defaults to `evictionIdleSeconds` when unset or below `EVICT_ON_INACTIVITY` (`0`).
 * **`scavengingIntervalSeconds`**:
   * Execution interval (in seconds) of the background `HouseKeeper` cleaner thread.
-  * Setting it too low incurs CPU overhead, while setting it too high leaves stale sessions in memory (recommended: 60s to 120s).
+  * When omitted in `SessionManagerConfig`, `DefaultSessionManager` initializes it to `0`, disabling periodic `HouseKeeper` scavenging (`scavenging disabled`). In that state, when an inactivity timer expires, `invalidate(..., TIMEOUT)` is executed immediately rather than queueing candidates for batch scavenging.
+  * Setting it too low incurs CPU overhead, while setting it too high leaves stale sessions in memory (recommended: `60`s to `120`s).
 * **`clusterEnabled`**:
-  * Set to `true` to enable distributed Redis clustering and multi-node consistency synchronization.
+  * Set to `true` to enable distributed clustering synchronization with the shared session store (default: `false`).
 * **`saveOnCreate`**:
-  * Dictates whether sessions are written to storage immediately upon creation. (Single-server optimization; in clustered mode (`clusterEnabled: true`), sessions are always saved immediately upon creation.)
+  * Dictates whether sessions are written to storage immediately upon creation (default: `false`; forced to `false` when no `sessionStore` is configured). This is a single-server optimization; in clustered mode (`clusterEnabled: true`), sessions are always saved immediately upon creation.
 * **`removeUnloadableSessions`**:
-  * When `true`, automatically purges unreadable or deserialization-corrupted session records from storage (e.g., after application class refactorings) to prevent cascading errors.
+  * When `true`, automatically deletes unreadable or deserialization-corrupted session records from storage (e.g., after application class refactorings) to prevent repeated errors.
+  * While `SessionManagerConfig` itself defaults to `false`, `DefaultSessionManager` automatically sets it to **`true`** during initialization if a `sessionStore` is present and the option is not explicitly configured (forced to `false` if `sessionStore == null`).
 
 ### 3.4. Best Practice Profiles by Deployment Scenario
 
@@ -347,7 +351,7 @@ Optimized for ultra-fast API endpoints and short-lived request contexts running 
 ```
 
 * **Rationale**:
-  * **Storeless Operation**: Completely omits `sessionStore` to eliminate disk and network serialization latency.
+  * **Storeless Operation**: Completely omits `sessionStore` to eliminate disk and network serialization latency. *(Note: Because `DefaultSessionManager` clamps `evictionIdleSeconds` and `evictionIdleSecondsForNew` to `-1` when `sessionStore` is omitted, those eviction timeouts only take effect if you later attach a `FileSessionStore` or `LettuceSessionStore`.)*
   * **Rapid Memory Reclamation**: Enforces a 5-minute lifespan (`maxIdleSeconds: 300`) with 30-second new session cleanup to preserve low memory footprints.
 
 #### Profile 4: Local Development and Testing (Development & Testing)
@@ -381,8 +385,8 @@ When multiple application server instances are clustered behind a load balancer 
 
 * **The Problem**: In a clustered environment, a user's initial request may be served by Node A and cached locally. Subsequent requests from the same user may be routed by the load balancer to Node B, where the session remains actively used and updated in Redis. If Node A's local inactivity timer expires and Node A blindly executes `session.invalidate()`, it would delete the active session from Redis, unintentionally logging out the active user on Node B.
 * **Resolution Mechanism (`checkActiveInStore`)**:
-  * When a node's local inactivity timer fires (`sessionInactivityTimerExpired`), rather than immediately triggering invalidation, it calls `sessionStore.checkActiveInStore(session)` to inspect the true last-accessed timestamp and active state in the central Redis store.
-  * **Active on Another Node**: If Redis reports that the session is still active and valid, the session is silently evicted strictly from Node A's JVM heap cache (`SessionCache.evict()`, Silent Eviction). The central Redis data and session destruction listeners (`sessionDestroyed`) remain completely untouched.
+  * When a node's local inactivity timer fires (`sessionInactivityTimerExpired`), rather than immediately triggering invalidation, it calls [`sessionCache.checkActiveInStore(session, now)`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/component/session/AbstractSessionCache.java) to inspect the true last-accessed timestamp and active state in the central Redis store.
+  * **Active on Another Node**: If Redis reports that the session is still active and valid, the session is silently evicted strictly from Node A's JVM heap cache (`SessionCache.evict()`, Silent Eviction), firing only `SessionListener.sessionEvicted()`. The central Redis data and session destruction listeners (`sessionDestroyed`) remain completely untouched.
   * **Expired Globally**: Only if Redis confirms that the session has indeed exceeded its max idle timeout is the full invalidation pipeline (`session.invalidate()`) and destruction notification executed.
 
 ```mermaid
@@ -400,37 +404,39 @@ When the background scavenger (`HouseKeeper`) runs periodically, it processes in
 sequenceDiagram
     autonumber
     participant HK as HouseKeeper
+    participant SM as SessionManager
     participant SC as SessionCache
     participant SS as LettuceSessionStore (Redis)
     participant SL as SessionListener
 
-    HK->>SC: 1. checkExpiration(candidates) [Check local cache candidates]
-    SC-->>HK: Return locally expired session list
-    HK->>SS: 2. getExpired(candidates) [Sweep store-only expired sessions]
+    HK->>SM: scavenge(scavengingInterval)
+    SM->>SC: 1. checkExpiration(candidates) [Verify local + store expirations]
+    SC->>SS: 2. getExpired(candidates) [Sweep store-only expired sessions]
     activate SS
     SS->>SS: SET expiryIndexKey:scavenge-lock NX EX (Acquire distributed lock)
     alt Lock Acquired (Single Sweeper Node)
         SS->>SS: ZRANGEBYSCORE expiryIndexKey 0 (now - gracePeriod)
-        SS-->>HK: Return union of local + store-only expired IDs
+        SS-->>SC: Return union of local + store-only expired IDs
     else Lock Busy (Acquired by another node)
-        SS-->>HK: Return local candidate IDs only (skip store sweep)
+        SS-->>SC: Return local candidate IDs only (skip store sweep)
     end
     deactivate SS
+    SC-->>SM: Return final expired session IDs
     loop Invalidate Collected Expired Sessions
-        HK->>SS: 3. invalidate() -> c.del(sessionKey) (Atomic Delete)
+        SM->>SS: 3. invalidate() -> delete() -> c.del(sessionKey) (Atomic Delete)
         alt Delete Succeeded (DEL == 1)
-            HK->>SL: 4. onSessionDestroyed() (Trigger listener exactly once)
+            SM->>SL: 4. sessionDestroyed(session) (Trigger listener exactly once)
         else Already deleted by another node (DEL == 0)
-            HK-->>HK: Skip listener notification
+            SM-->>SM: Skip listener notification
         end
     end
 ```
 
-1. **Tier 1: Immediate Local Candidate Verification (`sessionCache.checkExpiration(candidates)`)**:
-   * Each node scans its own in-memory session cache and collects session IDs that have expired relative to the current timestamp (`now`).
+1. **Tier 1: Local Candidate Verification (`sessionCache.checkExpiration(candidates)`)**:
+   * `HouseKeeper` invokes `SessionManager.scavenge()`, which passes locally collected expiration candidates to `SessionCache.checkExpiration(candidates)`.
    * This local evaluation operates independently without waiting for Redis distributed locks, ensuring that every node cleans its own idle memory rapidly.
 2. **Tier 2: Store-Only Expired Session Sweep (`sessionStore.getExpired()`) & `scavenge-lock`**:
-   * Collects expired sessions that have long been evicted from all nodes' local heap caches but still reside in Redis.
+   * Inside `SessionCache.checkExpiration()`, `SessionStore.getExpired()` sweeps expired sessions that have long been evicted from all nodes' local heap caches but still reside in Redis.
    * To prevent dozens of cluster nodes from simultaneously querying the entire Redis ZSET index and generating duplicate deserialization workloads, a distributed lock (`expiryIndexKey + ":scavenge-lock"`) is used. **Only the single node that acquires the lock performs the ZSET index sweep**.
    * Nodes that do not acquire the lock skip the Redis ZSET sweep safely, processing only their local candidate expirations.
 
@@ -445,8 +451,8 @@ sequenceDiagram
 
 * **Cause of Orphan Sessions**: Unforeseen catastrophic node failures (OOM-killer, hardware power loss, ungraceful kills) or prolonged network partitions may leave session records stranded in the ZSET expiry index beyond the regular scavenging lifecycle.
 * **Resilient Deep Cleanup (`doCleanOrphans`)**:
-  * Detects deeply orphaned sessions that have lingered far past the standard expiration window (default: `now - 100 minutes`).
-  * A dedicated distributed lock (`expiryIndexKey + ":clean-lock"`) ensures that a single node performs physical bulk deletion via `c.del()` and `zremrangebyscore()` without triggering listener events, preventing storage leakages.
+  * Detects deeply orphaned sessions older than 10 times the scavenging interval (`now - scavengingInterval * 10L`, e.g., `now - 100 minutes` when using `HouseKeeper.DEFAULT_SCAVENGING_INTERVAL = 600s`, or `now - 10 minutes` when `scavengingIntervalSeconds: 60`).
+  * A dedicated distributed lock (`expiryIndexKey + ":clean-lock"`, TTL: `Math.max(60, gracePeriodSecs)` seconds) ensures that a single node performs physical bulk deletion via `c.del()` and `zremrangebyscore()` without triggering listener events, preventing storage leakages.
 * **Concurrency Optimization via Lock Separation**:
   * Because the store sweeper lock (`scavenge-lock`) and orphan cleanup lock (`clean-lock`) use distinct keys, regular 1–2 minute session sweeps and deep orphan purges run concurrently and smoothly without blocking each other.
 
@@ -538,11 +544,19 @@ shell: {
         scavengingIntervalSeconds: 600
         fileStore: {
             storeDir: /work/_sessions/shell
+            gracePeriodSeconds: 60
+            savePeriodSeconds: 0
         }
         enabled: true
     }
 }
+daemon: {
+    session: {
+        enabled: true
+    }
+}
 ```
+> *Both [`ShellConfig`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/config/ShellConfig.java) and [`DaemonConfig`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/config/DaemonConfig.java) support the same `session` configuration block (`shell.session` / `daemon.session`).*
 
 ### 6.2. Aspectow Enterprise Deployments (Undertow Servlet Binding)
 
@@ -550,24 +564,31 @@ Aspectow Enterprise bridges Undertow's servlet specification (`io.undertow.serve
 
 `/app/config/server/undertow/tow-context-root.xml`:
 ```xml
+<environment>
+    <property name="tow.context.root.name">root</property>
+</environment>
+
 <!-- Servlet Context Definition -->
-<bean id="tow.context.root" class="com.aspectran.undertow.server.servlet.TowServletContext">
+<bean id="tow.context.root.servletContext"
+      class="com.aspectran.undertow.server.servlet.TowServletContext"
+      scope="prototype">
+    <property name="deploymentName">%{tow.context.root.name}</property>
     <property name="contextPath">/</property>
 
     <!-- Bind Servlet Session Manager -->
     <property name="sessionManager">#{tow.context.root.sessionManager}</property>
 
-    <!-- Standard Servlet Cookie Configuration -->
+    <!-- Standard Servlet Cookie Configuration (Undertow ServletSessionConfig) -->
     <property name="servletSessionConfig">
-        <bean class="com.aspectran.undertow.server.servlet.TowServletSessionConfig">
-            <property name="cookieName">JSESSIONID</property>
-            <property name="cookiePath">/</property>
-            <property name="cookieDomain">.aspectran.com</property>
+        <bean class="io.undertow.servlet.api.ServletSessionConfig">
+            <property name="sessionTrackingModes" type="set">
+                <value>#{class:jakarta.servlet.SessionTrackingMode^COOKIE}</value>
+            </property>
+            <property name="name">JSESSIONID</property>
+            <property name="path">/</property>
+            <property name="domain">.aspectran.com</property>
             <property name="httpOnly" valueType="boolean">true</property>
             <property name="secure" valueType="boolean">false</property>
-            <property name="sessionTrackingModes">
-                <value>COOKIE</value>
-            </property>
         </bean>
     </property>
 </bean>
@@ -601,13 +622,26 @@ Aspectow Enterprise bridges Undertow's servlet specification (`io.undertow.serve
         </item>
     </properties>
 
-    <!-- Production: High-Availability Redis Distributed Clustering -->
+    <!-- Production: High-Availability Redis Distributed Session Store (Standalone / Sentinel) -->
     <properties profile="prod">
         <item name="sessionStore">
             <bean class="com.aspectran.core.component.session.redis.lettuce.DefaultLettuceSessionStoreFactoryBean">
                 <property name="poolConfig">
                     <bean class="com.aspectran.core.component.session.redis.lettuce.RedisConnectionPoolConfig">
                         <property name="uri">%{system:redis.uri}/10</property>
+                    </bean>
+                </property>
+            </bean>
+        </item>
+    </properties>
+
+    <!-- Optional: Redis Cluster Topology using ClusterLettuceSessionStoreFactoryBean -->
+    <properties profile="prod-cluster">
+        <item name="sessionStore">
+            <bean class="com.aspectran.core.component.session.redis.lettuce.cluster.ClusterLettuceSessionStoreFactoryBean">
+                <property name="poolConfig">
+                    <bean class="com.aspectran.core.component.session.redis.lettuce.cluster.RedisClusterConnectionPoolConfig">
+                        <property name="uri">redis://127.0.0.1:6379,127.0.0.1:6380,127.0.0.1:6381</property>
                     </bean>
                 </property>
             </bean>
@@ -629,6 +663,7 @@ In traditional enterprise servlet web applications and environments adopting JSP
   * Calls to `request.getSession(true)` do not immediately create a physical container session; instead, a lightweight virtual wrapper (`LazyHttpSession`) is returned.
   * **Read-Only Operations (Pure Read)**: Inspecting session state via `getAttribute()`, `getAttributeNames()`, or `getId()` defers session creation, returning `null` or empty values without touching container storage.
   * **State-Changing Operations (Write)**: A real container session is instantiated (`getRealSession(true)`) and assigned a `Set-Cookie: JSESSIONID=...` response header only when the application executes state-modifying calls such as `setAttribute(name, value)` (with `value != null`) or `setMaxInactiveInterval()`.
+  * **JSTL Internal Attribute Exclusion**: JSTL internal configuration attributes under the `jakarta.servlet.jsp.jstl.*` namespace (written by tags such as `<fmt:formatNumber>` or `<fmt:setLocale>`) are intentionally ignored when no real session exists yet, preventing JSTL tag rendering from accidentally materializing a session.
 * **Zero-Touch Statelessness**:
   * There is no need to manually edit hundreds of legacy JSP files. Applications rendering views via JSP automatically maintain a **strict 0-byte memory and storage footprint** on anonymous page visits and crawler traffic, achieving modern stateless scalability with full backward compatibility.
 
@@ -638,10 +673,16 @@ Aspectow Edge eliminates servlet container overhead by running [`NettySessionMan
 
 `/app/config/server/netty/netty-context-root.xml`:
 ```xml
-<!-- Netty Context Definition -->
-<bean id="netty.context.root" class="com.aspectran.netty.server.NettyContext">
-    <property name="contextPath">/</property>
+<environment>
+    <property name="netty.context.root.name">root</property>
+</environment>
 
+<!-- Netty Context Definition -->
+<bean id="netty.context.root"
+      class="com.aspectran.netty.server.NettyContext"
+      scope="prototype">
+    <property name="contextPath">/</property>
+    
     <!-- Bind Lightweight Netty Session Manager -->
     <property name="sessionManager">#{netty.context.root.sessionManager}</property>
 </bean>
@@ -650,7 +691,7 @@ Aspectow Edge eliminates servlet container overhead by running [`NettySessionMan
 <bean id="netty.context.root.sessionManager"
       class="com.aspectran.netty.server.session.NettySessionManager"
       scope="prototype">
-    <!-- Netty HTTP Session Cookie Policy -->
+    <!-- Netty HTTP Session Cookie Policy (can be injected on NettyContext or NettySessionManager) -->
     <property name="sessionConfig">
         <bean class="com.aspectran.netty.server.session.NettySessionConfig">
             <property name="cookieName">JSESSIONID</property>
@@ -689,7 +730,7 @@ Aspectow Edge eliminates servlet container overhead by running [`NettySessionMan
         </item>
     </properties>
 
-    <!-- Production: High-Availability Redis Distributed Clustering -->
+    <!-- Production: High-Availability Redis Distributed Session Store (Standalone / Sentinel) -->
     <properties profile="prod">
         <item name="sessionStore">
             <bean class="com.aspectran.core.component.session.redis.lettuce.DefaultLettuceSessionStoreFactoryBean">
@@ -701,18 +742,35 @@ Aspectow Edge eliminates servlet container overhead by running [`NettySessionMan
             </bean>
         </item>
     </properties>
+
+    <!-- Optional: Redis Cluster Topology using ClusterLettuceSessionStoreFactoryBean -->
+    <properties profile="prod-cluster">
+        <item name="sessionStore">
+            <bean class="com.aspectran.core.component.session.redis.lettuce.cluster.ClusterLettuceSessionStoreFactoryBean">
+                <property name="poolConfig">
+                    <bean class="com.aspectran.core.component.session.redis.lettuce.cluster.RedisClusterConnectionPoolConfig">
+                        <property name="uri">redis://127.0.0.1:6379,127.0.0.1:6380,127.0.0.1:6381</property>
+                    </bean>
+                </property>
+            </bean>
+        </item>
+    </properties>
 </bean>
 ```
 
 #### `NettySessionConfig` Cookie Parameters
 
 * **`cookieName`**: Cookie name for session tracking (default: `JSESSIONID`).
-* **`cookiePath`**: Valid URL path for the session cookie (default: `/`).
+* **`cookiePath`**: Valid URL path for the session cookie (default: `/`; if explicitly set to `null`, falls back to the context's `displayContextPath`).
 * **`cookieDomain`**: Optional domain scope for cross-subdomain cookie sharing (e.g., `.aspectran.com`).
 * **`httpOnly`**: Blocks JavaScript `document.cookie` access to prevent XSS theft (default: `true`).
 * **`secure`**: Restricts cookie transmission to HTTPS encrypted channels (recommended in production: `true`).
 * **`sameSite`**: CSRF defense setting (`Strict`, `Lax`, `None`, default: `Lax`).
 * **`maxAge`**: Cookie lifespan in seconds (default `-1` denotes an in-memory session cookie purged on browser close).
+
+### 6.4. Note: Jetty Servlet Environment (`with-jetty`)
+
+The embedded Jetty server module (`with-jetty`) extends Jetty's native `SessionHandler` / `DefaultSessionCache` via [`JettySessionHandler`](https://github.com/aspectran/aspectran/blob/master/with-jetty/src/main/java/com/aspectran/jetty/server/session/JettySessionHandler.java) and [`JettyFileSessionDataStoreFactory`](https://github.com/aspectran/aspectran/blob/master/with-jetty/src/main/java/com/aspectran/jetty/server/session/JettyFileSessionDataStoreFactory.java) instead of Aspectran Core's `DefaultSessionManager`. Like Undertow and Netty, `JettySessionHandler` disables URL-based `;jsessionid=` tracking (`setUsingUriParameters(false)`) by default, and servlet-layer `LazyHttpSession` evaluation applies equally.
 
 ## 7. Session Lifecycle Event Listeners
 
@@ -744,6 +802,17 @@ public class UserSessionTrackingListener implements SessionListener {
 
 }
 ```
+
+All methods on [`SessionListener`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/component/session/SessionListener.java) are defined as `default` methods, so implementations only need to override the callbacks they require:
+
+* `sessionCreated(Session session)`: Fired when a new session is created.
+* `sessionDestroyed(Session session)`: Fired just before a session is invalidated.
+* `sessionEvicted(Session session)`: Fired when a session is evicted from the memory cache.
+* `sessionResided(Session session)`: Fired when a stored or temporary resident session resides/restores in the cache.
+* `attributeAdded(Session session, String name, Object value)`: Fired when a new attribute is added.
+* `attributeUpdated(Session session, String name, Object newValue, Object oldValue)`: Fired when an existing attribute is replaced.
+* `attributeRemoved(Session session, String name, Object oldValue)`: Fired when an attribute is removed.
+* `sessionIdChanged(Session session, String oldSessionId)`: Fired when the session ID changes via `changeSessionId()`.
 
 ### 7.2. Methods for Registering Session Listeners
 
@@ -932,8 +1001,8 @@ for (SessionSnapshot snapshot : snapshots) {
 Aspectow server architectures enforce strict **Multi-Context Session Isolation**:
 
 * **Isolation Principle**: Within a single JVM, the public business service context (`/`) and the administrative management console context (`/console`) maintain dedicated, completely independent `SessionManager` instances.
-* **Security**: Administrator session tokens and authentication credentials created under `/console` are isolated at the heap cache and storage keyspace levels from public contexts. Security vulnerabilities in public web modules cannot leak administrative session state.
-* **Domain Sharing Pattern**: When single sign-on (SSO) across subdomains is explicitly desired, configuring a shared `cookieDomain` and harmonizing Redis keyspace prefixes allows secure federation across contexts.
+* **Security**: Administrator session tokens and authentication credentials created under `/console` are isolated at the heap cache and storage levels (separate file directories, separate Redis DB numbers, or distinct `expiryIndexKey` values) from public contexts. Security vulnerabilities in public web modules cannot leak administrative session state.
+* **Domain Sharing Pattern**: When single sign-on (SSO) across subdomains is explicitly desired, configuring matching cookie domains (Undertow `domain` / Netty `cookieDomain`) and paths alongside a shared Redis DB / `expiryIndexKey` (`clusterEnabled: true`) enables session sharing across contexts.
 
 ## 9. Application Code: Unified Session API
 
@@ -960,11 +1029,11 @@ public class LoginAction {
         if (authenticate(username, password)) {
             // Retrieve container-agnostic SessionAdapter
             SessionAdapter sessionAdapter = translet.getSessionAdapter();
-
+            
             // Set session attributes (materializes session, syncs to cache and persistent store)
             sessionAdapter.setAttribute("currentUser", username);
             sessionAdapter.setAttribute("loginTime", System.currentTimeMillis());
-
+            
             return "SUCCESS";
         }
         return "FAIL";
@@ -1001,12 +1070,18 @@ Following strict object-oriented design principles (Separation of Concerns and I
 | **`getCreationTime()`** | Session creation timestamp (ms) | `0L` | Safely returns 0 without creating a session |
 | **`getLastAccessedTime()`**| Session last-accessed timestamp (ms) | `0L` | Safely returns 0 without creating a session |
 | **`getMaxInactiveInterval()`**| Session maximum idle interval (seconds) | `0` | Safely returns 0 without creating a session |
+| **`getRemainingInactiveInterval()`**| Remaining time until inactivity expiration (ms) | `-1L` | Returns `-1L` when no session exists or for non-expiring sessions |
+| **`containsAttribute(name)`** | Whether the attribute exists (`true`/`false`) | `false` | Preserves stateless non-created state |
+| **`getAttribute(name, defaultValue)`** | Stored attribute value or `defaultValue` | `defaultValue` | Preserves stateless non-created state |
+| **`changeSessionId()`** | Newly issued session ID string | `null` | Rotates session ID after authentication to defend against session fixation |
 
 ### 9.3. Stateless Safe Observation and Best Practices
 
 When observing session state from peripheral components—such as audit loggers, metrics collectors, or advice interceptors—applications should utilize the **safe inspection pattern checking whether `sessionAdapter.getId() != null`**:
 
 ```java
+import com.aspectran.web.support.util.WebUtils;
+
 // Safe stateless observation example: Logging or monitoring Advice
 public void logAccess(Translet translet) {
     SessionAdapter sessionAdapter = translet.getSessionAdapter();
@@ -1021,7 +1096,7 @@ public void logAccess(Translet translet) {
     } else {
         // Search crawler, bot, or unauthenticated guest
         // Remains completely stateless with zero bytes allocated on heap or Redis
-        logger.info("Stateless guest access: ip={}", translet.getRemoteAddr());
+        logger.info("Stateless guest access: ip={}", WebUtils.getRemoteAddr(translet));
     }
 }
 ```
