@@ -15,13 +15,13 @@ Aspectran은 JVM 기반의 경량 고성능 프레임워크로, 요청 지향적
 *   **어댑터 (Adapters)**: 웹(Web), 명령행 셸(Shell), 백그라운드 데몬(Daemon), 임베디드 API 등 서로 다른 실행 환경의 입력 및 출력을 표준 인터페이스로 추상화하여, 일관된 방식으로 `Activity`에 요청을 전달하고 응답을 반환합니다.
 *   **액티비티 (Activity)**: 단일 요청의 전체 생명주기를 통제하고 실행하는 엔진입니다. 요청 진입부터 컨텍스트 접근, 트랜슬릿 탐색 및 실행, 뷰 렌더링, 응답 전송 및 자원 해제까지의 전 과정을 총괄합니다.
 *   **트랜슬릿 (Translet)**: 하나의 요청을 처리하기 위한 선언적 실행 규칙의 단위입니다. 어떤 조건에서 어떤 `Action`들을 순차적·조건부로 실행하고, 최종 결과를 어떤 `View` 템플릿으로 디스패치할지를 정의합니다.
-*   **액션 (Actions)**: 비즈니스 로직을 구체적으로 실행하는 최소 단위입니다. 자바 빈(Bean)의 메서드를 호출하거나(InvokeAction), 조건에 따라 실행 경로를 분기하거나(ChooseAction), 다른 트랜슬릿 또는 뷰로 제어를 전달합니다.
+*   **액션 (Actions)**: 비즈니스 로직을 구체적으로 실행하는 최소 단위입니다. 자바 빈(Bean)의 메서드를 호출하거나(`InvokeAction`), 애너테이션 기반 액션 메서드를 실행하고(`MethodAction`), 다른 트랜슬릿을 포함 실행하거나(`IncludeAction`), 조건에 따라 실행 경로를 분기합니다(`ChooseAction`).
 *   **코어 컴포넌트 (Core Components)**: 프레임워크의 토대를 이루는 기반 서비스들로, IoC/DI 빈 컨테이너, AOP 프록시 엔진, AsEL(Aspectran Expression Language), 세션 관리자(Session Manager), 스케줄러(Scheduler) 등을 포함합니다.
 *   **뷰 및 응답 (View & Response)**: 액션들의 실행 결과를 최종 클라이언트 응답 형태로 표현하고 전달하는 계층입니다.
     *   **View Dispatcher**: FreeMarker, Pebble, Thymeleaf, JSP 등 다양한 템플릿 엔진과 연동하여 동적 UI 화면을 렌더링합니다 (`<dispatch>`).
     *   **Data Transformation**: JSON, XML, APON, Plain Text 등 최신 REST API 및 데이터 교환 규격으로 결과를 자동 직렬화·변환합니다 (`<transform>`).
     *   **Redirect & Forward**: 클라이언트 리다이렉트(`RedirectResponse`) 및 서버 측 내부 포워딩(`ForwardResponse`)을 지원합니다.
-*   **서비스 (Services)**: 프레임워크의 생명주기(`ServiceLifeCycle`)를 관리하고 특정 실행 환경을 부트스트랩하는 컨테이너입니다. 최상위 `CoreService`를 기반으로 `WebService`, `ShellService`, `DaemonService` 등이 파생되어 시스템을 구성합니다.
+*   **서비스 (Services)**: 프레임워크의 생명주기(`ServiceLifeCycle`)를 관리하고 특정 실행 환경을 부트스트랩하는 컨테이너입니다. 최상위 `CoreService`를 기반으로 `WebService`(`ServletWebService`, `TowService`, `NettyService`), `ShellService`, `DaemonService` 등이 파생되어 시스템을 구성합니다.
 
 ## 1. 모듈화 계층형 아키텍처 (Modular Layered Architecture)
 
@@ -61,7 +61,7 @@ flowchart TB
   subgraph ActivityProcessing[Activity & Translet Layer]
     Activity["Activity (Lifecycle & Execution Engine)"]
     Translet["Translet (Request / Content / Response Rules)"]
-    Actions["Actions (Invoke, Choose, Transform, ...)"]
+    Actions["Actions (Invoke, Method, Include, Choose, ...)"]
     Activity -->|orchestrates & executes| Translet
     Translet -->|executes steps| Actions
   end
@@ -123,7 +123,7 @@ flowchart TB
     subgraph ActivityLayer["Activity Processing"]
       Activity["Activity"]
       Translet["Translet (Request/Content/Response)"]
-      Actions["Actions (Invoke, Choose, Dispatch, ...)"]
+      Actions["Actions (Invoke, Method, Include, Choose, ...)"]
     end
 
     subgraph ViewLayer["View & Response"]
@@ -192,10 +192,10 @@ flowchart TB
 
 ## 3. 파이프라인 중심 뷰 (Pipeline-Centric View)
 
-요청이 발생하여 최종 응답이 반환될 때까지의 처리 흐름을 파이프라인 형태로 표현한 다이어그램입니다. 각 실행 환경의 진입점(HTTP, CLI, Daemon, Embedded, Scheduler)으로부터 유입된 요청이 전용 어댑터(WebActivity, ShellActivity, DaemonActivity 등)를 거쳐 일원화된 요청 처리 파이프라인(`RequestAdapter` → `Activity` → `Translet` → `Advice/Actions` → `ResponseAdapter`)으로 연결되는 데이터 및 제어 흐름을 명확하게 보여줍니다.
+요청이 발생하여 최종 응답이 반환될 때까지의 처리 흐름을 파이프라인 형태로 표현한 다이어그램입니다. 각 실행 환경의 진입점(HTTP, CLI, Daemon, Embedded, Scheduler)으로부터 유입된 요청이 전용 실행 액티비티(`ServletWebActivity`, `NettyActivity`, `TowActivity`, `ShellActivity`, `DaemonActivity`, `AspectranActivity`)를 거쳐 일원화된 요청 처리 파이프라인(`RequestAdapter` → `Activity` → `Translet` → `Advice/Actions` → `ResponseAdapter`)으로 연결되는 데이터 및 제어 흐름을 명확하게 보여줍니다.
 
 *   `DefaultCoreService`가 `ActivityContext`를 생성하여 빈, AOP 애스펙트, 트랜슬릿 규칙, 메시지, 프로필 환경을 파이프라인에 공급합니다.
-*   스케줄러 서비스는 `ActivityLauncherJob`을 통해 정기적/주기적 작업을 동일한 액티비티 파이프라인으로 구동시킵니다.
+*   스케줄러 서비스(`SchedulerService`)는 `ActivityLauncherJob`을 통해 정기적/주기적 작업을 `JobActivity` 파이프라인으로 구동시킵니다.
 
 ```mermaid
 flowchart LR
@@ -209,11 +209,11 @@ flowchart LR
   end
 
   %% Environment Adapters -> Activities
-  subgraph Adapters[Execution Adapters]
-    WA[WebActivity]
+  subgraph Adapters[Execution Activities]
+    WA["ServletWeb / Netty / TowActivity"]
     SA[ShellActivity]
     DA[DaemonActivity]
-    EA[EmbeddedActivity]
+    EA[AspectranActivity]
   end
 
   %% Core Service & Context
@@ -263,7 +263,7 @@ flowchart LR
   Act --> Res
 
   %% Scheduler triggers Activities
-  Sch --> AJ --> Act
+  Sch --> AJ -->|JobActivity| Act
 
   %% Styling
   classDef core stroke:#2a4b8d,stroke-width:1px;
@@ -279,7 +279,7 @@ flowchart LR
 
 ## 4. 파이프라인 축약 뷰 (Simplified Pipeline View)
 
-파이프라인 중심 뷰의 복잡성을 간소화하여 핵심 요청 처리 흐름만을 압축해 표현한 다이어그램입니다. 개발자가 Aspectran의 요청-응답 멘탈 모델을 직관적으로 형성할 수 있도록 4대 핵심 축(`Entrypoints` → `Execution Adapters` → `Request Pipeline` → `Core Context`)의 연결 고리를 직관적으로 보여줍니다.
+파이프라인 중심 뷰의 복잡성을 간소화하여 핵심 요청 처리 흐름만을 압축해 표현한 다이어그램입니다. 개발자가 Aspectran의 요청-응답 멘탈 모델을 직관적으로 형성할 수 있도록 4대 핵심 축(`Entrypoints` → `Execution Activities` → `Request Pipeline` → `Core Context`)의 연결 고리를 직관적으로 보여줍니다.
 
 ```mermaid
 flowchart LR
@@ -290,11 +290,11 @@ flowchart LR
     EMB[Embedded API]
   end
 
-  subgraph Adpt[Execution Adapters]
-    WA[WebActivity]
+  subgraph Adpt[Execution Activities]
+    WA["ServletWeb / Netty / TowActivity"]
     DA[DaemonActivity]
     SA[ShellActivity]
-    EA[EmbeddedActivity]
+    EA[AspectranActivity]
   end
 
   subgraph Pipe[Request Pipeline]
@@ -370,7 +370,7 @@ flowchart TB
 
   A --> TPL[Template / View]
   TPL --> TPL1[Translet 처리 결과 렌더링]
-  TPL --> TPL2[FreeMarker, Pebble, Thymeleaf 등 지원]
+  TPL --> TPL2[FreeMarker, Pebble, Thymeleaf, JSP 등 지원]
   TPL --> TPL3[동적인 UI/UX 구성]
 
   ACT -- 참조 --> TR
@@ -386,7 +386,7 @@ flowchart TB
 
 ## 6. 코어 패키지 관계 (Core Package Relationships)
 
-프레임워크의 주요 패키지 간 의존성 구조와 핵심 클래스들의 상호작용 관계를 보여주는 다이어그램입니다. 상위 레벨의 실행 환경 모듈(`daemon`, `shell`, `web`)과 서비스 확장(`scheduler`)이 하위의 코어 서비스 패키지(`core.service`)를 통해 코어 기능과 결합되며, 코어 서비스는 액티비티(`core.activity`) 및 컨텍스트(`core.context`) 패키지를 유기적으로 총괄합니다.
+프레임워크의 주요 패키지 간 의존성 구조와 핵심 클래스들의 상호작용 관계를 보여주는 다이어그램입니다. 상위 실행 환경 모듈(`daemon`, `shell`, `web`, `embed`)은 코어 서비스 패키지(`core.service`)를 통해 코어 엔진과 결합되며, 코어 서비스는 스케줄러(`core.scheduler`), 액티비티(`core.activity`), 컨텍스트(`core.context`) 패키지를 유기적으로 총괄합니다.
 
 *   `CoreService`는 요청을 처리할 `Activity`를 생성합니다.
 *   `Activity`는 `ActivityContext`를 참조하여 선언된 `Translet`을 실행합니다.
@@ -398,28 +398,24 @@ graph TD
     DAEMON[com.aspectran.daemon]
     SHELL[com.aspectran.shell]
     WEB[com.aspectran.web]
-  end
-
-  subgraph SvcExt [Service Extensions]
-    direction LR
-    SCHED[com.aspectran.scheduler]
+    EMBED[com.aspectran.embed]
   end
 
   subgraph CorePkgs [Core Packages]
-    direction LR
+    direction TB
     CORE_SVC[com.aspectran.core.service]
+    CORE_SCH[com.aspectran.core.scheduler]
     CORE_ACT[com.aspectran.core.activity]
     CORE_CTX[com.aspectran.core.context]
   end
 
-  ExecEnv --> SvcExt
-  SvcExt --> CorePkgs
+  DAEMON & SHELL & WEB & EMBED --> CORE_SVC
 
-  DAEMON & SHELL & WEB --> CORE_SVC
-  SCHED --> CORE_SVC
-
+  CORE_SVC --> CORE_SCH
   CORE_SVC --> CORE_ACT
   CORE_SVC --> CORE_CTX
+  CORE_SCH --> CORE_ACT
+  CORE_SCH --> CORE_CTX
   CORE_ACT --> CORE_CTX
 
   subgraph KeyClasses [Key Class Interactions]
@@ -438,7 +434,7 @@ graph TD
   CORE_ACT -.-> act & tr
   CORE_CTX -.-> ac
 
-  class DAEMON,SHELL,WEB,SCHED,CORE_SVC,CORE_ACT,CORE_CTX pkg
+  class DAEMON,SHELL,WEB,EMBED,CORE_SVC,CORE_SCH,CORE_ACT,CORE_CTX pkg
 ```
 
 ## 7. 요청 생명주기 시퀀스 (Request Lifecycle Sequence)
@@ -448,7 +444,7 @@ graph TD
 1.  **요청 진입 (1~3단계)**: 클라이언트 요청이 실행 어댑터(Web/Shell 등)에 도달하면 코어 서비스에 액티비티 수행을 요청하고, `Activity` 인스턴스가 생성 및 초기화됩니다.
 2.  **규칙 탐색 및 실행 (4~5단계)**: `Activity`가 요청 URI 및 조건에 매칭되는 `Translet` 규칙을 탐색하고 실행을 시작합니다.
 3.  **액션 및 비즈니스 빈 호출 (6~9단계)**: `Translet`에 정의된 액션(Action)들이 실행되며, 비즈니스 빈의 메서드를 호출하고 결과(`ActionResult`)를 반환받습니다.
-4.  **뷰 렌더링 분기 (10~12단계)**: 응답 디스패치(`dispatch`) 설정이 되어 있는 경우 `ViewDispatcher`를 호출하여 적절한 템플릿 엔진을 통해 뷰를 렌더링합니다.
+4.  **응답 처리 및 뷰 렌더링 분기 (10~12단계)**: 응답 디스패치(`dispatch`) 설정이 되어 있는 경우 `ViewDispatcher`를 호출하여 적절한 템플릿 엔진을 통해 뷰를 렌더링합니다(데이터 직렬화가 필요한 경우 `TransformResponse`로 JSON/XML/APON을 생성합니다).
 5.  **응답 반환 및 종료 (13~15단계)**: `Translet` 실행이 완료되면 `Activity`가 어댑터를 통해 최종 응답을 클라이언트에게 안전하게 전송합니다.
 
 ```mermaid
@@ -464,31 +460,31 @@ sequenceDiagram
     participant Bean as "비즈니스 빈"
     participant ViewDispatcher as "뷰 디스패처"
 
-    Client->>Adapter: 1. 요청 (Request)
-    Adapter->>CoreService: 2. 액티비티 수행 요청
-    CoreService->>Activity: 3. Activity 생성 및 초기화
-
+    Client->>Adapter: 요청 (Request)
+    Adapter->>CoreService: 액티비티 수행 요청
+    CoreService->>Activity: Activity 생성 및 초기화
+    
     activate Activity
-    Activity->>Activity: 4. 요청에 해당하는 Translet 탐색
-    Activity->>+Translet: 5. Translet 실행
-
-    Translet->>+Action: 6. Action 실행
-    Action->>+Bean: 7. 비즈니스 로직 호출
-    Bean-->>-Action: 8. 로직 수행 결과 반환
-    Action-->>-Translet: 9. Action 결과 (ActionResult) 반환
-
+    Activity->>Activity: 요청에 해당하는 Translet 탐색
+    Activity->>+Translet: Translet 실행
+    
+    Translet->>+Action: Action 실행
+    Action->>+Bean: 비즈니스 로직 호출
+    Bean-->>-Action: 로직 수행 결과 반환
+    Action-->>-Translet: Action 결과 (ActionResult) 반환
+    
     alt 뷰 렌더링이 필요한 경우 (dispatch)
-        Translet->>+ViewDispatcher: 10. 뷰 렌더링 위임
-        ViewDispatcher->>ViewDispatcher: 11. 템플릿 엔진 선택 및 실행
-        ViewDispatcher-->>-Translet: 12. 렌더링된 뷰(응답) 반환
+        Translet->>+ViewDispatcher: 뷰 렌더링 위임
+        ViewDispatcher->>ViewDispatcher: 템플릿 엔진 선택 및 실행
+        ViewDispatcher-->>-Translet: 렌더링된 뷰(응답) 반환
     end
-
-    Translet-->>-Activity: 13. Translet 처리 완료
-
-    Activity->>Adapter: 14. 최종 응답 생성
+    
+    Translet-->>-Activity: Translet 처리 완료
+    
+    Activity->>Adapter: 최종 응답 생성
     deactivate Activity
-
-    Adapter->>Client: 15. 최종 응답 전송
+    
+    Adapter->>Client: 최종 응답 전송
 ```
 
 ## 8. 빈 생명주기 및 스코프 (Bean Lifecycle & Scopes)
@@ -565,10 +561,10 @@ sequenceDiagram
     activate Proxy
     Proxy->>Aspect: Before 어드바이스 실행
     note right of Aspect: 전처리 로직 수행 (e.g., 트랜잭션 시작, 유효성 검증, 로깅)
-
+    
     Aspect->>Target: 원본 메서드 호출
     note right of Target: 핵심 비즈니스 로직 수행
-
+    
     alt 정상 실행 (Normal Flow)
         Target-->>Aspect: 정상 실행 결과 반환
         Aspect->>Aspect: After 어드바이스 실행

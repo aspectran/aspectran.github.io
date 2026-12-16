@@ -15,13 +15,13 @@ This document brings together diagrams that visualize Aspectran's internal archi
 *   **Adapters**: Standardize inputs and outputs across disparate execution environments—Web, CLI Shell, Background Daemon, and Embedded API—into uniform interfaces, delivering incoming requests to the `Activity` and returning responses in a consistent manner.
 *   **Activity**: The execution engine that governs the entire lifecycle of an individual request. It manages the whole process from entry point, context resolution, and translet lookup/execution to view rendering, response delivery, and resource cleanup.
 *   **Translet**: A declarative unit of execution rules for handling a request. It specifies under what conditions and in what sequence `Action`s are executed, as well as which `View` template or format receives the final results.
-*   **Actions**: The atomic units that carry out concrete business operations. Actions invoke methods on Java Beans (InvokeAction), branch execution conditionally (ChooseAction), or dispatch control to another translet or view.
+*   **Actions**: The atomic units that carry out concrete business operations. Actions invoke methods on Java Beans (`InvokeAction`), execute annotation-driven action methods (`MethodAction`), include and execute other translets (`IncludeAction`), or branch execution conditionally (`ChooseAction`).
 *   **Core Components**: Foundational infrastructure services powering the framework, including the IoC/DI Bean Container, AOP Proxy Engine, AsEL (Aspectran Expression Language), Session Manager, and Scheduler.
 *   **View & Response**: Represents and delivers the outcome of executed actions into user-facing responses:
     *   **View Dispatcher**: Integrates with template engines (FreeMarker, Pebble, Thymeleaf, JSP) to render dynamic server-side UI views (`<dispatch>`).
     *   **Data Transformation**: Automatically serializes results into modern REST API and data exchange formats including JSON, XML, APON, and Plain Text (`<transform>`).
     *   **Redirect & Forward**: Supports client-side HTTP redirects (`RedirectResponse`) and internal server-side forwarding (`ForwardResponse`).
-*   **Services**: Lifecycle-managed (`ServiceLifeCycle`) containers that bootstrap the framework within specific runtime environments. Rooted in `CoreService`, specialized implementations like `WebService`, `ShellService`, and `DaemonService` assemble and run the system.
+*   **Services**: Lifecycle-managed (`ServiceLifeCycle`) containers that bootstrap the framework within specific runtime environments. Rooted in `CoreService`, specialized implementations like `WebService` (`ServletWebService`, `TowService`, `NettyService`), `ShellService`, and `DaemonService` assemble and run the system.
 
 ## 1. Modular Layered Architecture
 
@@ -61,7 +61,7 @@ flowchart TB
   subgraph ActivityProcessing[Activity & Translet Layer]
     Activity["Activity (Lifecycle & Execution Engine)"]
     Translet["Translet (Request / Content / Response Rules)"]
-    Actions["Actions (Invoke, Choose, Transform, ...)"]
+    Actions["Actions (Invoke, Method, Include, Choose, ...)"]
     Activity -->|orchestrates & executes| Translet
     Translet -->|executes steps| Actions
   end
@@ -123,7 +123,7 @@ flowchart TB
     subgraph ActivityLayer["Activity Processing"]
       Activity["Activity"]
       Translet["Translet (Request/Content/Response)"]
-      Actions["Actions (Invoke, Choose, Dispatch, ...)"]
+      Actions["Actions (Invoke, Method, Include, Choose, ...)"]
     end
 
     subgraph ViewLayer["View & Response"]
@@ -192,10 +192,10 @@ flowchart TB
 
 ## 3. Pipeline-Centric View
 
-A data-flow-oriented diagram illustrating how requests traverse the processing pipeline until a final response is generated. Requests originating from diverse entrypoints (HTTP, CLI, Daemon, Embedded, Scheduler) pass through dedicated adapters (WebActivity, ShellActivity, DaemonActivity, etc.) into an integrated pipeline (`RequestAdapter` → `Activity` → `Translet` → `Advice/Actions` → `ResponseAdapter`).
+A data-flow-oriented diagram illustrating how requests traverse the processing pipeline until a final response is generated. Requests originating from diverse entrypoints (HTTP, CLI, Daemon, Embedded, Scheduler) pass through environment-specific execution activities (`ServletWebActivity`, `NettyActivity`, `TowActivity`, `ShellActivity`, `DaemonActivity`, `AspectranActivity`) into an integrated pipeline (`RequestAdapter` → `Activity` → `Translet` → `Advice/Actions` → `ResponseAdapter`).
 
 *   `DefaultCoreService` instantiates `ActivityContext`, feeding beans, AOP aspects, translet rules, messages, and profile configurations into the pipeline.
-*   The Scheduler service drives scheduled/periodic executions through `ActivityLauncherJob` directly into the activity pipeline.
+*   `SchedulerService` drives scheduled/periodic executions via `ActivityLauncherJob` directly into the `JobActivity` pipeline.
 
 ```mermaid
 flowchart LR
@@ -209,11 +209,11 @@ flowchart LR
   end
 
   %% Environment Adapters -> Activities
-  subgraph Adapters[Execution Adapters]
-    WA[WebActivity]
+  subgraph Adapters[Execution Activities]
+    WA["ServletWeb / Netty / TowActivity"]
     SA[ShellActivity]
     DA[DaemonActivity]
-    EA[EmbeddedActivity]
+    EA[AspectranActivity]
   end
 
   %% Core Service & Context
@@ -263,7 +263,7 @@ flowchart LR
   Act --> Res
 
   %% Scheduler triggers Activities
-  Sch --> AJ --> Act
+  Sch --> AJ -->|JobActivity| Act
 
   %% Styling
   classDef core stroke:#2a4b8d,stroke-width:1px;
@@ -279,7 +279,7 @@ flowchart LR
 
 ## 4. Simplified Pipeline View
 
-A streamlined diagram focusing on the core request processing flow, abstracting away secondary details. It presents the four foundational pillars (`Entrypoints` → `Execution Adapters` → `Request Pipeline` → `Core Context`), allowing developers to build an intuitive mental model of Aspectran's request-response lifecycle.
+A streamlined diagram focusing on the core request processing flow, abstracting away secondary details. It presents the four foundational pillars (`Entrypoints` → `Execution Activities` → `Request Pipeline` → `Core Context`), allowing developers to build an intuitive mental model of Aspectran's request-response lifecycle.
 
 ```mermaid
 flowchart LR
@@ -290,11 +290,11 @@ flowchart LR
     EMB[Embedded API]
   end
 
-  subgraph Adpt[Execution Adapters]
-    WA[WebActivity]
+  subgraph Adpt[Execution Activities]
+    WA["ServletWeb / Netty / TowActivity"]
     DA[DaemonActivity]
     SA[ShellActivity]
-    EA[EmbeddedActivity]
+    EA[AspectranActivity]
   end
 
   subgraph Pipe[Request Pipeline]
@@ -344,41 +344,41 @@ flowchart TB
   A[Aspectran Core Concepts]
 
   A --> ACT[Activity]
-  ACT --> ACT1[모든 요청의 실행 엔진]
-  ACT --> ACT2[요청 생명주기 관리 컨텍스트]
-  ACT --> ACT3[웹/셸 등 모든 요청 일관 처리]
+  ACT --> ACT1[Execution engine for all requests]
+  ACT --> ACT2[Request lifecycle management context]
+  ACT --> ACT3[Unified handling across Web, Shell, Daemon, etc.]
 
   A --> TR[Translet]
-  TR --> TR1["처리 규칙의 설계도 (요청, 응답, 액션 등)"]
-  TR --> TR2[Activity가 참조하여 실행]
-  TR --> TR3[재사용 가능한 서비스 단위]
+  TR --> TR1["Processing rule blueprint (request, response, actions, etc.)"]
+  TR --> TR2[Referenced & executed by Activity]
+  TR --> TR3[Reusable unit of service]
 
   A --> BEAN["Bean (IoC/DI)"]
-  BEAN --> BEAN1[컨테이너가 생명주기 관리]
-  BEAN --> BEAN2["의존성 주입 (DI)"]
-  BEAN --> BEAN3[스코프: singleton, prototype, request, session]
+  BEAN --> BEAN1[Lifecycle managed by container]
+  BEAN --> BEAN2["Dependency Injection (DI)"]
+  BEAN --> BEAN3[Scopes: singleton, prototype, request, session]
 
   A --> ACTN[Action]
-  ACTN --> ACTN1[Translet의 일부로 규칙 정의]
-  ACTN --> ACTN2[비즈니스 로직 수행]
-  ACTN --> ACTN3["계층적 결과로 후속 처리 및 뷰 렌더링 결정"]
+  ACTN --> ACTN1[Rules defined as steps inside a Translet]
+  ACTN --> ACTN2[Executes business logic]
+  ACTN --> ACTN3["Drives follow-up steps & view rendering via hierarchical results"]
 
   A --> ASP["Aspect (AOP)"]
-  ASP --> ASP1["횡단 관심사 분리 (로깅, 트랜잭션, 보안)"]
-  ASP --> ASP2[AOP 프록시 성능 최적화]
-  ASP --> ASP3[비동기 실행 지원]
+  ASP --> ASP1["Separates cross-cutting concerns (logging, transactions, security)"]
+  ASP --> ASP2[Optimized AOP proxy performance]
+  ASP --> ASP3[Supports asynchronous execution]
 
   A --> TPL[Template / View]
-  TPL --> TPL1[Translet 처리 결과 렌더링]
-  TPL --> TPL2[FreeMarker, Pebble, Thymeleaf 등 지원]
-  TPL --> TPL3[동적인 UI/UX 구성]
+  TPL --> TPL1[Renders Translet processing results]
+  TPL --> TPL2[Supports FreeMarker, Pebble, Thymeleaf, JSP, etc.]
+  TPL --> TPL3[Builds dynamic UI/UX responses]
 
-  ACT -- 참조 --> TR
-  TR -- 실행 계획 --> ACTN
-  ACTN -- 의존성 주입/사용 --> BEAN
-  ASP -- 적용 --> ACT
-  ASP -- 적용 --> BEAN
-  ACTN -- 결과 전달 --> TPL
+  ACT -- references --> TR
+  TR -- execution plan --> ACTN
+  ACTN -- injects / invokes --> BEAN
+  ASP -- applies to --> ACT
+  ASP -- applies to --> BEAN
+  ACTN -- delivers results --> TPL
 
   classDef concept stroke:#ff5544,stroke-width:3px
   class ACT,TR,BEAN,ACTN,ASP,TPL concept
@@ -386,7 +386,7 @@ flowchart TB
 
 ## 6. Core Package Relationships
 
-Shows package-level dependency hierarchies and runtime interactions among primary classes. Execution environment modules (`daemon`, `shell`, `web`) and service extensions (`scheduler`) depend on the core service package (`core.service`), which coordinates the activity (`core.activity`) and context (`core.context`) modules.
+Shows package-level dependency hierarchies and runtime interactions among primary classes. Upper execution environment modules (`daemon`, `shell`, `web`, `embed`) bind to the core engine through `core.service`, which coordinates the scheduler (`core.scheduler`), activity (`core.activity`), and context (`core.context`) packages.
 
 *   `CoreService` creates `Activity` instances to process requests.
 *   `Activity` utilizes `ActivityContext` resources to execute configured `Translet`s.
@@ -398,28 +398,24 @@ graph TD
     DAEMON[com.aspectran.daemon]
     SHELL[com.aspectran.shell]
     WEB[com.aspectran.web]
-  end
-
-  subgraph SvcExt [Service Extensions]
-    direction LR
-    SCHED[com.aspectran.scheduler]
+    EMBED[com.aspectran.embed]
   end
 
   subgraph CorePkgs [Core Packages]
-    direction LR
+    direction TB
     CORE_SVC[com.aspectran.core.service]
+    CORE_SCH[com.aspectran.core.scheduler]
     CORE_ACT[com.aspectran.core.activity]
     CORE_CTX[com.aspectran.core.context]
   end
 
-  ExecEnv --> SvcExt
-  SvcExt --> CorePkgs
+  DAEMON & SHELL & WEB & EMBED --> CORE_SVC
 
-  DAEMON & SHELL & WEB --> CORE_SVC
-  SCHED --> CORE_SVC
-
+  CORE_SVC --> CORE_SCH
   CORE_SVC --> CORE_ACT
   CORE_SVC --> CORE_CTX
+  CORE_SCH --> CORE_ACT
+  CORE_SCH --> CORE_CTX
   CORE_ACT --> CORE_CTX
 
   subgraph KeyClasses [Key Class Interactions]
@@ -438,7 +434,7 @@ graph TD
   CORE_ACT -.-> act & tr
   CORE_CTX -.-> ac
 
-  class DAEMON,SHELL,WEB,SCHED,CORE_SVC,CORE_ACT,CORE_CTX pkg
+  class DAEMON,SHELL,WEB,EMBED,CORE_SVC,CORE_SCH,CORE_ACT,CORE_CTX pkg
 ```
 
 ## 7. Request Lifecycle Sequence
@@ -448,7 +444,7 @@ A step-by-step sequence diagram tracing chronological interactions among major c
 1.  **Request Entry (Steps 1–3)**: The client request arrives at the execution adapter (Web/Shell, etc.), requests activity processing from CoreService, and initializes an `Activity` instance.
 2.  **Rule Resolution & Execution (Steps 4–5)**: The `Activity` resolves the matching `Translet` rule for the request path and initiates execution.
 3.  **Action & Bean Invocation (Steps 6–9)**: Actions defined within the Translet execute, invoking business bean methods and aggregating execution results (`ActionResult`).
-4.  **View Dispatching (Steps 10–12)**: When response dispatching (`dispatch`) is configured, control passes to `ViewDispatcher` to select and execute the appropriate template engine.
+4.  **Response & View Dispatching (Steps 10–12)**: When response dispatching (`dispatch`) is configured, control passes to `ViewDispatcher` to select and execute the appropriate template engine (when data serialization is configured, `TransformResponse` serializes to JSON/XML/APON).
 5.  **Completion & Response (Steps 13–15)**: Upon translet completion, the `Activity` finalizes the response and delivers it back to the client via the adapter.
 
 ```mermaid
@@ -464,31 +460,31 @@ sequenceDiagram
     participant Bean as "Business Bean"
     participant ViewDispatcher as "View Dispatcher"
 
-    Client->>Adapter: 1. Request
-    Adapter->>CoreService: 2. Request activity execution
-    CoreService->>Activity: 3. Create & initialize Activity
-
+    Client->>Adapter: Request
+    Adapter->>CoreService: Request activity execution
+    CoreService->>Activity: Create & initialize Activity
+    
     activate Activity
-    Activity->>Activity: 4. Resolve Translet for request
-    Activity->>+Translet: 5. Execute Translet
-
-    Translet->>+Action: 6. Execute Actions
-    Action->>+Bean: 7. Invoke business logic
-    Bean-->>-Action: 8. Return business logic result
-    Action-->>-Translet: 9. Return Action result (ActionResult)
-
+    Activity->>Activity: Resolve Translet for request
+    Activity->>+Translet: Execute Translet
+    
+    Translet->>+Action: Execute Actions
+    Action->>+Bean: Invoke business logic
+    Bean-->>-Action: Return business logic result
+    Action-->>-Translet: Return Action result (ActionResult)
+    
     alt When view rendering is required (dispatch)
-        Translet->>+ViewDispatcher: 10. Delegate view rendering
-        ViewDispatcher->>ViewDispatcher: 11. Select & execute template engine
-        ViewDispatcher-->>-Translet: 12. Return rendered view (response)
+        Translet->>+ViewDispatcher: Delegate view rendering
+        ViewDispatcher->>ViewDispatcher: Select & execute template engine
+        ViewDispatcher-->>-Translet: Return rendered view (response)
     end
-
-    Translet-->>-Activity: 13. Translet execution completed
-
-    Activity->>Adapter: 14. Build final response
+    
+    Translet-->>-Activity: Translet execution completed
+    
+    Activity->>Adapter: Build final response
     deactivate Activity
-
-    Adapter->>Client: 15. Deliver final response
+    
+    Adapter->>Client: Deliver final response
 ```
 
 ## 8. Bean Lifecycle & Scopes
@@ -565,10 +561,10 @@ sequenceDiagram
     activate Proxy
     Proxy->>Aspect: Execute Before Advice
     note right of Aspect: Pre-processing logic (e.g., start transaction, validation, logging)
-
+    
     Aspect->>Target: Invoke original method
     note right of Target: Execute core business logic
-
+    
     alt Normal Execution Flow
         Target-->>Aspect: Return business logic result
         Aspect->>Aspect: Execute After Advice
