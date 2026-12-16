@@ -14,7 +14,7 @@ Aspectran Shell은 실행 환경에 따라 경량 표준 콘솔(Plain Shell)과 
 ## 2. 핵심 설계 철학 및 특징
 
 ### 통일된 Activity 실행 모델 (Unified Activity Architecture)
-Aspectran의 가장 독보적인 설계 사상은 **서블릿 기반 웹 환경(`ServletWebActivity`), 고성능 비동기 웹 환경(`NettyActivity`), 독립 데몬 환경(`DaemonActivity`), 그리고 CLI 쉘 환경(`ShellActivity`)의 실행 모델이 완전히 동일하다는 점**입니다.
+Aspectran의 가장 독보적인 설계 사상은 **서블릿 기반 웹 환경(`ServletWebActivity`), Undertow 기반 웹 환경(`TowActivity`), 고성능 비동기 웹 환경(`NettyActivity`), 독립 데몬 환경(`DaemonActivity`), 그리고 CLI 쉘 환경(`ShellActivity`)의 실행 모델이 완전히 동일하다는 점**입니다.
 * 사용자가 쉘 프롬프트에서 명령어를 입력하면 `ShellActivity`가 생성되며, 이는 웹 요청 처리와 동일하게 Aspectran의 트랜잭션 및 액션 실행 파이프라인을 거칩니다.
 * 동일한 Translet 정의를 웹 브라우저(`GET /login`), 백그라운드 스케줄러(Job), 쉘 명령어(`aspectran-demo> login`)에서 코드 한 줄 수정 없이 그대로 재사용할 수 있습니다.
 
@@ -45,8 +45,8 @@ Aspectran Shell은 실행 환경 및 목적에 따라 두 가지 런처 모드�
 | **모듈** | `aspectran-shell` | `aspectran-shell-jline` |
 | **콘솔 구현체** | `DefaultShellConsole` (표준 입출력) | `JLineShellConsole` (JLine 3 기반) |
 | **스타일러** | `DefaultConsoleStyler` | `JLineConsoleStyler`, `JLineTextStyler` |
-| **자동 완성 (Tab)** | 미지원 | 지원 (명령어, 옵션, 서브커맨드, 파일 경로) |
-| **명령어 히스토리** | 단순 메모리 | 화살표 키 내비게이션 및 파일 영속화 |
+| **자동 완성 (Tab)** | 미지원 | 지원 (명령어, 공개 Translet, 옵션, 서브커맨드) |
+| **명령어 히스토리** | 미지원 (`DefaultShellConsole` 기본 no-op) | 화살표 키 내비게이션 및 파일 영속화 |
 | **터미널 제어** | 기본 콘솔 I/O | ANSI 색상 스타일, 커서 제어, 라인 편집 |
 | **적합한 환경** | CI/CD 파이프라인, 비대화형 자동화 배치, 경량 컨테이너 | 로컬 개발 환경(IDE), 대화형 운영 터미널 |
 
@@ -164,8 +164,8 @@ Rich Shell(`JLineAspectranShell`) 환경에서는 JLine 3의 고성능 `Complete
 
 * **명령어 자동 완성**: 프롬프트에서 `Tab` 키를 누르면 사용 가능한 모든 내장 명령어와 공개된 Translet 이름이 후보 목록으로 나타나며 자동 완성됩니다.
 * **명령어 옵션 완성**: `-` 또는 `--`를 입력하고 `Tab`을 누르면 해당 명령어가 지원하는 모든 옵션 플래그(예: `-l`, `--list`, `-d`, `--detail`)를 추천합니다.
-* **서브커맨드(Subcommand) 완성**: `netty`, `undertow`, `jetty` 뒤에서 `Tab`을 누르면 `start`, `stop`, `restart`, `status` 서브커맨드를 자동으로 제안합니다.
-* **파일시스템 경로 완성**: 출력 리다이렉션(`>`, `>>`)을 입력한 후 `Tab`을 누르면 대상 파일 및 디렉토리 경로가 자동으로 완성됩니다.
+* **서브커맨드(Subcommand) 완성**: `netty`, `undertow`, `jetty` 뒤에서 `Tab`을 누르면 `start`, `stop`, `restart`, `status` 서브커맨드를 자동으로 제안하며, `verbose` 뒤에서는 `on`, `off`를 제안합니다.
+* **힌트 기반 자동 제안(Autosuggestion)**: JLine의 `AutosuggestionWidgets`가 활성화되어 이전 명령어 히스토리 및 완성 후보를 바탕으로 실시간 회색 힌트를 제공합니다. (참고: `>`/`>>` 리다이렉션 뒤 로컬 파일 경로 자동 완성은 기본 `CommandCompleter`에 포함되어 있지 않으며, 리다이렉션 구문 파싱은 `CommandLineParser`가 처리합니다.)
 
 ## 7. 내장 명령어 (Built-in Commands)
 
@@ -174,21 +174,21 @@ Aspectran Shell은 시스템 점검, 리소스 제어 및 관리를 위해 다�
 | 명령어 | 설명 | 주요 옵션 및 사용 예시 |
 | :--- | :--- | :--- |
 | `help` | 사용 가능한 전체 명령어 목록 및 상세 도움말을 표시합니다. | `help`, `translet -h` |
-| `translet` | 등록된 Translet을 조회하고 실행하거나 세부 정의를 확인합니다. | `translet -l` (목록), `translet -la` (전체 목록), `translet -d <name>` (상세), `translet <name>` |
+| `translet` | 등록된 Translet을 조회하고 실행하거나 세부 정의를 확인합니다. | `translet -l` (목록), `translet -la` (전체 목록), `translet -d <name>` / `-da <name>` (상세), `translet [-m <method>] [-v] <name>` |
 | `aspect` | 등록된 Aspect(AOP) 목록을 확인하고 동적으로 활성화/비활성화합니다. | `aspect -l`, `aspect -d <id>`, `aspect -enable <id>`, `aspect -disable <id>` |
-| `job` | 스케줄러에 등록된 작업(Job) 목록을 조회하고 일시정지/재개합니다. | `job -l`, `job -d <job_name>`, `job -pause <job_name>`, `job -resume <job_name>` |
+| `job` | 스케줄러에 등록된 작업(Job) 및 스케줄 목록을 조회하고 활성화/비활성화합니다. | `job -l`, `job -d <job_name>`, `job -enable <job_name>`, `job -disable <job_name>`, `job -enableSchedule <id>`, `job -disableSchedule <id>` |
 | `netty` | 내장 Netty 서버를 시작, 중지, 상태 점검 및 재시작합니다. | `netty start`, `netty stop`, `netty status`, `netty restart` |
-| `undertow` | 내장 Undertow 서버를 시작, 중지, 상태 점검 및 재시작합니다. | `undertow start`, `undertow stop`, `undertow status` |
-| `jetty` | 내장 Jetty 서버를 시작, 중지, 상태 점검 및 재시작합니다. | `jetty start`, `jetty stop`, `jetty status` |
-| `sysinfo` | JVM 버전, 메모리 사용량, OS 환경 및 시스템 프로퍼티를 출력합니다. | `sysinfo`, `sysinfo -props` |
+| `undertow` | 내장 Undertow 서버를 시작, 중지, 상태 점검 및 재시작합니다. | `undertow start`, `undertow stop`, `undertow status`, `undertow restart` |
+| `jetty` | 내장 Jetty 서버를 시작, 중지, 상태 점검 및 재시작합니다. | `jetty start`, `jetty stop`, `jetty status`, `jetty restart` |
+| `sysinfo` | JVM 버전, 시스템 프로퍼티, 클래스패스, 메모리 사용량을 출력하고 필요 시 GC를 수행합니다. | `sysinfo` (도움말), `sysinfo -props`, `sysinfo -cp`, `sysinfo -mem`, `sysinfo -gc` |
 | `echo` | 입력한 문자열을 콘솔에 출력합니다. (스타일 마크업 테스트 등에 유용) | `echo Hello {{GREEN}}Aspectran{{reset}}` |
 | `evaluate` | AsEL(Aspectran Expression Language) 표현식을 실시간으로 평가합니다. | `evaluate "#{class:com.aspectran.core.AboutMe^version}"` |
-| `history` | 세션 동안 입력된 명령어 히스토리 목록을 출력합니다. | `history` |
+| `history` | 세션 동안 입력된 명령어 히스토리 목록을 출력하거나 초기화합니다. | `history`, `history -c` (히스토리 지우기) |
 | `clear` | 현재 터미널 콘솔 화면을 깨끗하게 지웁니다. | `clear` |
-| `verbose` | Translet 실행 전 상세 설명(Description) 출력 모드를 켜거나 끕니다. | `verbose` |
+| `verbose` | Translet 실행 전 상세 설명(Description) 출력 모드를 켜거나 끕니다. | `verbose on`, `verbose off` |
 | `restart` | Aspectran 컨텍스트와 리소스를 핫 리로드하여 재시작합니다. | `restart` |
-| `quit` | 쉘 콘솔을 안전하게 종료합니다. | `quit`, `quit -f` (확인 없이 즉시 종료) |
-| `encrypt` / `decrypt` | PBE(Password-Based Encryption) 기반 문자열 암호화 및 복호화를 수행합니다. | `encrypt <text>`, `decrypt <encrypted_text>` |
+| `quit` | 확인 프롬프트를 거쳐 쉘 콘솔을 안전하게 종료합니다. | `quit`, `quit -h` |
+| `encrypt` / `decrypt` | PBE(Password-Based Encryption) 기반 문자열 암호화 및 복호화를 수행합니다. | `encrypt [-a <alg>] [-p <pwd>] [-s <salt>] <text>`, `decrypt <encrypted_text>` |
 
 ## 8. Translet 실행 및 대화형 파라미터 활용
 
@@ -202,8 +202,8 @@ returned value to the console.
 Hello, World!
 ```
 
-### 2) 커맨드라인 옵션을 통한 파라미터 전달
-`--<param_name>=<value>` 구문을 사용하여 Translet에 파라미터를 직접 전달할 수 있습니다.
+### 2) 커맨드라인 옵션을 통한 파라미터 전달 및 요청 메서드 지정
+`--<param_name>=<value>` 또는 공백 구분 `--<param_name> <value>` 구문을 사용하여 Translet에 파라미터를 직접 전달할 수 있습니다. 또한 필요한 경우 명령어 앞에 HTTP 요청 메서드(`GET`, `POST` 등)를 붙여 `GET /some/translet --param1 value1` 형태로도 호출할 수 있습니다(`TransletCommandLine`).
 
 ```bash
 aspectran-demo> login --id=admin --domain=aspectran.com --password=secret
@@ -290,8 +290,8 @@ aspectran-demo> login --id=admin --domain=aspectran.com >> login_history.log
 </translet>{% endraw %}
 ```
 
-* **동작 원리**: 쉘에서 `async1`을 실행하면 Shell 메인 스레드를 블로킹하지 않고 Aspectran 백그라운드 Executor 스레드 풀에 작업을 디스패치합니다.
-* **콘솔 출력**: 비동기 작업이 완료되면 결과 스트림이 `ShellResponseAdapter`를 통해 콘솔 화면에 즉시 렌더링됩니다.
+* **동작 원리**: 쉘에서 `async1`을 실행하면 `activity.preProcedure()`를 먼저 수행한 뒤 `CompletableFuture.runAsync(...)`로 비동기 실행하여 Shell 메인 입력 루프를 블로킹하지 않습니다(`timeout`이 설정된 경우 `orTimeout` 적용).
+* **콘솔 출력**: 비동기 작업이 완료되면 결과 스트림이 `ShellResponseAdapter`를 통해 콘솔 화면에 렌더링됩니다.
 
 ## 10. 세션 기반 상태 유지(Stateful Session) 실전 시나리오
 
@@ -313,7 +313,7 @@ Aspectran Shell은 접속된 세션 동안 `ShellSessionAdapter`를 통해 사�
 ```
 
 * **세션 속성 공유**: 로그인 후 바인딩된 세션 값과 세션 스코프 빈은 다른 Translet이나 토큰 표현식(예: `#{userSession^userId}`, `@{userProfile}`)에서 즉시 참조할 수 있습니다.
-* **세션 영속화 (`fileStore`)**: `aspectran-config.apon`의 `session.fileStore` 설정을 통해 쉘을 재시작하더라도 작업 세션 데이터를 디스크에 보존할 수 있습니다.
+* **세션 영속화 (`fileStore`)**: `aspectran-config.apon`의 **`shell.session.fileStore`** 설정을 통해 쉘을 재시작하더라도 작업 세션 데이터를 디스크에 보존할 수 있습니다.
 
 ## 11. Translet 노출 및 접근 제어 (`acceptable` 규칙)
 
@@ -353,7 +353,7 @@ shell: {
 개발자는 내장 명령어 외에 애플리케이션 고유의 CLI 명령어를 손쉽게 작성하여 등록할 수 있습니다.
 
 ### 커스텀 Command 클래스 작성
-`AbstractCommand`를 상속받아 명령어 이름, 설명, 옵션(`Options`)을 정의하고 실행 로직(`execute`)을 구현합니다.
+`AbstractCommand`를 상속받아 `addOption(...)`으로 옵션을 등록하고, `execute(ParsedOptions, ShellConsole)` 실행 로직과 `Command.Descriptor` 메타데이터를 구현합니다. (참고: 명령어 클래스는 `CommandRegistry`를 단일 인자로 받는 생성자를 가져야 `ShellCommandRegistry`가 리플렉션으로 자동 등록할 수 있습니다.)
 
 ```java
 package com.aspectran.demo.shell;
@@ -361,30 +361,66 @@ package com.aspectran.demo.shell;
 import com.aspectran.shell.command.AbstractCommand;
 import com.aspectran.shell.command.CommandRegistry;
 import com.aspectran.shell.command.option.Option;
-import com.aspectran.shell.command.option.Options;
 import com.aspectran.shell.command.option.ParsedOptions;
+import com.aspectran.shell.console.ShellConsole;
 
 public class CustomGreetingCommand extends AbstractCommand {
+
+    private final CommandDescriptor descriptor = new CommandDescriptor();
 
     public CustomGreetingCommand(CommandRegistry registry) {
         super(registry);
 
         // 옵션 정의
-        Options options = new Options();
-        options.addOption(new Option("name", "n", true, "The name of the user to greet"));
-        setOptions(options);
+        addOption(Option.builder("n")
+                .longName("name")
+                .hasValue()
+                .valueName("name")
+                .desc("The name of the user to greet")
+                .build());
+        addOption(Option.builder("h")
+                .longName("help")
+                .desc("Display help for this command")
+                .build());
     }
 
     @Override
-    public Object execute(ParsedOptions parsedOptions) throws Exception {
-        String name = parsedOptions.getValue("name", "Aspectran User");
-        getConsole().writeLine("Hello, " + name + "! Welcome to Custom Shell Command.");
-        return null;
+    public void execute(ParsedOptions options, ShellConsole console) throws Exception {
+        if (options.hasOption("help")) {
+            printHelp(console);
+            return;
+        }
+        String name = options.getValue("name", "Aspectran User");
+        console.writeLine("Hello, " + name + "! Welcome to Custom Shell Command.");
     }
 
     @Override
-    public String getDescriptor() {
-        return "Prints a customized greeting message to the console";
+    public Descriptor getDescriptor() {
+        return descriptor;
+    }
+
+    private static class CommandDescriptor implements Descriptor {
+
+        @Override
+        public String getNamespace() {
+            return "demo";
+        }
+
+        @Override
+        public String getName() {
+            return "greet";
+        }
+
+        @Override
+        public String getDescription() {
+            return "Prints a customized greeting message to the console";
+        }
+
+        @Override
+        public String getUsage() {
+            return null;
+        }
+
     }
 
 }
@@ -553,10 +589,11 @@ public class DemoPlainShell {
 }
 ```
 
-### 3) IDE 환경에서의 디버깅 로그 활성화
+### 3) IDE 환경에서의 디버깅 로그 및 대화형 모드 활성화
 IDE에서 실행할 때 빈(Bean) 생성 과정, Translet 디스패치, AOP 어드바이스 호출 등의 세부 디버그 로그를 콘솔에서 확인하려면 다음과 같은 방법을 사용할 수 있습니다.
-* **자바 코드 설정**: `main()` 메서드 시작 부분에서 `logback.configurationFile` 프로퍼티를 `config/logging/logback-debug.xml` 경로로 지정합니다.
+* **자바 코드 설정**: `main()` 메서드 시작 부분에서 `System.setProperty("logback.configurationFile", new File(baseDir, "config/logging/logback-debug.xml").getCanonicalPath());`처럼 절대 경로로 지정합니다.
 * **VM 옵션 전달**: IDE의 Run/Debug Configuration VM 옵션(VM Options)에 `-Dlogback.configurationFile=app/config/logging/logback-debug.xml`을 지정합니다.
+* **대화형 콘솔 강제 활성화**: 일부 IDE 실행 콘솔(`System.console()`이 `null`인 환경)에서 JLine 대화형 입력과 프롬프트를 강제로 활성화해야 할 때는 VM 옵션에 `-Daspectran.shell.interactive.force=true`를 추가할 수 있습니다. (단, 운영 환경에서는 권장되지 않습니다.)
 
 ## 16. 운영 환경 배포 및 실행 가이드
 
@@ -593,12 +630,15 @@ $ ./shell.sh --debug
 ```
 
 ### 3) JVM 옵션 설정 (`run.options`)
-힙 메모리 크기, 가비지 컬렉터 옵션, 기본 인코딩 설정 등을 관리합니다.
+`shell.sh` / `shell.bat` 스크립트가 소싱(source)하는 환경 변수 형식으로 힙 메모리 크기, 스레드 스택 크기, 추가 JVM 옵션(`ASPECTRAN_OPTS`) 등을 관리합니다.
 
 ```text
--Xms256m
--Xmx1024m
--Dfile.encoding=UTF-8
+# 초기 및 최대 힙 메모리 크기 (MB)
+JVM_MS=256
+JVM_MX=1024
+
+# 추가 JVM 옵션 (인코딩, 시스템 프로퍼티 등)
+ASPECTRAN_OPTS="-Dfile.encoding=UTF-8"
 ```
 
 ## 17. 실무 활용 시나리오
@@ -625,3 +665,4 @@ Aspectran Shell의 세션 컨텍스트와 명확한 입출력 스키마를 갖�
 * [Aspectran 쉘 그리팅(Greetings) 설정 및 스타일링 가이드](https://aspectran.com/ko/docs/guides/practical-guide-to-shell-greetings/)
 * [APON (Aspectran Parameters Object Notation) 소개](https://aspectran.com/ko/docs/guides/introduce-apon/)
 * [Aspectran Daemon 소개](https://aspectran.com/ko/docs/guides/aspectran-daemon-introduction/)
+* [Aspectran Daemon 파일 커맨더 (File Commander)](https://aspectran.com/ko/docs/guides/aspectran-daemon-file-commander/)

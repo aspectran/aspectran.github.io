@@ -14,7 +14,7 @@ Aspectran Shell supports two runtime modes depending on the execution environmen
 ## 2. Core Architectural Philosophy & Features
 
 ### Unified Activity Architecture
-The core design philosophy of Aspectran is that **the execution model across servlet-based web environments (`ServletWebActivity`), high-performance Netty web environments (`NettyActivity`), standalone daemon environments (`DaemonActivity`), and the CLI shell environment (`ShellActivity`) is identical**.
+The core design philosophy of Aspectran is that **the execution model across servlet-based web environments (`ServletWebActivity`), Undertow-based web environments (`TowActivity`), high-performance Netty web environments (`NettyActivity`), standalone daemon environments (`DaemonActivity`), and the CLI shell environment (`ShellActivity`) is identical**.
 * When a user enters a command at the shell prompt, a `ShellActivity` instance is created, proceeding through the same action execution and transaction pipeline as a web request.
 * The exact same Translet definition can be reused across web browsers (`GET /login`), background schedulers (Jobs), and shell commands (`aspectran-demo> login`) without modifying a single line of code.
 
@@ -45,8 +45,8 @@ Aspectran Shell provides two launcher modes to suit different environments and o
 | **Module** | `aspectran-shell` | `aspectran-shell-jline` |
 | **Console Implementation** | `DefaultShellConsole` (Standard I/O) | `JLineShellConsole` (JLine 3 Terminal) |
 | **Styler** | `DefaultConsoleStyler` | `JLineConsoleStyler`, `JLineTextStyler` |
-| **Auto-Completion (Tab)** | Not Supported | Supported (Commands, Options, Subcommands, File Paths) |
-| **Command History** | In-Memory Only | Arrow Key Navigation & Persistent File Logging |
+| **Auto-Completion (Tab)** | Not Supported | Supported (Commands, Exposed Translets, Options, Subcommands) |
+| **Command History** | Not Supported (`DefaultShellConsole` defaults to no-op) | Arrow Key Navigation & Persistent File Logging |
 | **Terminal Control** | Basic Console I/O | Full ANSI Styling, Cursor Control, Line Editing |
 | **Recommended Use Cases** | CI/CD Pipelines, Non-interactive Automation, Headless Containers | Local Development (IDE), Interactive Operations Terminal |
 
@@ -164,8 +164,8 @@ In the Rich Shell (`JLineAspectranShell`) environment, JLine 3's built-in `Compl
 
 * **Command Completion**: Pressing `Tab` at the prompt lists and completes all registered built-in commands and publicly accessible Translets.
 * **Option Flag Completion**: Typing `-` or `--` followed by `Tab` suggests all valid option flags (e.g., `-l`, `--list`, `-d`, `--detail`).
-* **Subcommand Completion**: Pressing `Tab` after server commands such as `netty`, `undertow`, or `jetty` automatically suggests `start`, `stop`, `restart`, and `status`.
-* **Filesystem Path Completion**: Pressing `Tab` after output redirection operators (`>`, `>>`) completes relative and absolute file paths on the local filesystem.
+* **Subcommand Completion**: Pressing `Tab` after server commands such as `netty`, `undertow`, or `jetty` automatically suggests `start`, `stop`, `restart`, and `status`; after `verbose`, it suggests `on` and `off`.
+* **Hint-Based Autosuggestion**: JLine's `AutosuggestionWidgets` is enabled to provide inline ghost suggestions based on previous command history and completion candidates. (Note: Local filesystem path completion after `>` / `>>` redirection is not included in the default `CommandCompleter`, though redirection syntax parsing itself is handled by `CommandLineParser`.)
 
 ## 7. Built-in Commands Reference
 
@@ -174,21 +174,21 @@ Aspectran Shell provides a comprehensive set of built-in system and management c
 | Command | Description | Common Options & Usage Examples |
 | :--- | :--- | :--- |
 | `help` | Displays the list of available commands and specific command usage. | `help`, `translet -h` |
-| `translet` | Inspects and executes registered Translets. | `translet -l` (list), `translet -la` (list all), `translet -d <name>` (detail), `translet <name>` |
+| `translet` | Inspects and executes registered Translets. | `translet -l` (list), `translet -la` (list all), `translet -d <name>` / `-da <name>` (detail), `translet [-m <method>] [-v] <name>` |
 | `aspect` | Inspects registered Aspects (AOP) and dynamically enables or disables them. | `aspect -l`, `aspect -d <id>`, `aspect -enable <id>`, `aspect -disable <id>` |
-| `job` | Manages scheduled background jobs (list, pause, resume). | `job -l`, `job -d <job_name>`, `job -pause <job_name>`, `job -resume <job_name>` |
+| `job` | Manages scheduled background jobs and schedules (list, enable, disable). | `job -l`, `job -d <job_name>`, `job -enable <job_name>`, `job -disable <job_name>`, `job -enableSchedule <id>`, `job -disableSchedule <id>` |
 | `netty` | Controls the embedded Netty server (start, stop, restart, status). | `netty start`, `netty stop`, `netty status`, `netty restart` |
-| `undertow` | Controls the embedded Undertow server. | `undertow start`, `undertow stop`, `undertow status` |
-| `jetty` | Controls the embedded Jetty server. | `jetty start`, `jetty stop`, `jetty status` |
-| `sysinfo` | Displays JVM version, memory statistics, OS details, and system properties. | `sysinfo`, `sysinfo -props` |
+| `undertow` | Controls the embedded Undertow server. | `undertow start`, `undertow stop`, `undertow status`, `undertow restart` |
+| `jetty` | Controls the embedded Jetty server. | `jetty start`, `jetty stop`, `jetty status`, `jetty restart` |
+| `sysinfo` | Displays JVM version, system properties, classpath, and memory usage (with optional GC). | `sysinfo` (help), `sysinfo -props`, `sysinfo -cp`, `sysinfo -mem`, `sysinfo -gc` |
 | `echo` | Prints text to the console (useful for testing markup and expressions). | `echo Hello {{GREEN}}Aspectran{{reset}}` |
 | `evaluate` | Evaluates AsEL expressions in the current application context. | `evaluate "#{class:com.aspectran.core.AboutMe^version}"` |
-| `history` | Displays command history for the active session. | `history` |
+| `history` | Displays or clears command history for the active session. | `history`, `history -c` (clear history) |
 | `clear` | Clears the terminal screen. | `clear` |
-| `verbose` | Toggles verbose mode (displays Translet descriptions before execution). | `verbose` |
+| `verbose` | Enables or disables verbose mode (displays Translet descriptions before execution). | `verbose on`, `verbose off` |
 | `restart` | Hot-reloads all resources and restarts the Aspectran context. | `restart` |
-| `quit` | Gracefully exits the shell console. | `quit`, `quit -f` (force exit without confirmation) |
-| `encrypt` / `decrypt` | Encrypts or decrypts strings using password-based encryption (PBE). | `encrypt <text>`, `decrypt <encrypted_text>` |
+| `quit` | Gracefully exits the shell console after confirmation. | `quit`, `quit -h` |
+| `encrypt` / `decrypt` | Encrypts or decrypts strings using password-based encryption (PBE). | `encrypt [-a <alg>] [-p <pwd>] [-s <salt>] <text>`, `decrypt <encrypted_text>` |
 
 ## 8. Translet Execution & Interactive Parameters
 
@@ -202,8 +202,8 @@ returned value to the console.
 Hello, World!
 ```
 
-### 2) Passing Parameters via Command-Line Options
-Parameters can be passed directly using `--<param_name>=<value>` syntax.
+### 2) Passing Parameters via Command-Line Options & Request Methods
+Parameters can be passed directly using `--<param_name>=<value>` or space-separated `--<param_name> <value>` syntax. You can also prepend an HTTP request method (such as `GET` or `POST`) before the Translet name, e.g. `GET /some/translet --param1 value1` (`TransletCommandLine`).
 
 ```bash
 aspectran-demo> login --id=admin --domain=aspectran.com --password=secret
@@ -290,7 +290,7 @@ Long-running operations such as large data aggregation, external batch calls, or
 </translet>{% endraw %}
 ```
 
-* **Execution Flow**: When `async1` is invoked in the shell, execution is dispatched to Aspectran's background executor thread pool without blocking the shell's main interaction thread.
+* **Execution Flow**: When `async1` is invoked in the shell, `activity.preProcedure()` runs first, and then execution is dispatched asynchronously via `CompletableFuture.runAsync(...)` without blocking the shell's main input loop (with `orTimeout` applied if `timeout` is configured).
 * **Output Streaming**: Upon completion, the result stream is flushed to the terminal console through `ShellResponseAdapter`.
 
 ## 10. Stateful Session Management in CLI
@@ -313,7 +313,7 @@ Aspectran Shell maintains user authentication state and session-scoped beans acr
 ```
 
 * **Session Attribute Sharing**: Attributes bound upon login can be referenced in subsequent Translet executions or token expressions (e.g., `#{userSession^userId}`, `@{userProfile}`).
-* **Session Persistence (`fileStore`)**: With `session.fileStore` configured in `aspectran-config.apon`, active session states can survive shell restarts.
+* **Session Persistence (`fileStore`)**: With **`shell.session.fileStore`** configured in `aspectran-config.apon`, active session states can survive shell restarts.
 
 ## 11. Translet Access Control & Visibility (`acceptable` Rules)
 
@@ -353,7 +353,7 @@ Rather than HTML templates used in web environments, Shell Translets utilize tex
 Developers can easily create custom CLI commands tailored to their application by extending `AbstractCommand`.
 
 ### Writing a Custom Command Class
-Extend `AbstractCommand`, define command descriptors, options (`Options`), and implement the `execute` method.
+Extend `AbstractCommand`, register options via `addOption(...)`, implement `execute(ParsedOptions, ShellConsole)`, and provide `Command.Descriptor` metadata. (Note: The command class must declare a constructor taking `CommandRegistry` as its sole argument so `ShellCommandRegistry` can instantiate it via reflection.)
 
 ```java
 package com.aspectran.demo.shell;
@@ -361,30 +361,66 @@ package com.aspectran.demo.shell;
 import com.aspectran.shell.command.AbstractCommand;
 import com.aspectran.shell.command.CommandRegistry;
 import com.aspectran.shell.command.option.Option;
-import com.aspectran.shell.command.option.Options;
 import com.aspectran.shell.command.option.ParsedOptions;
+import com.aspectran.shell.console.ShellConsole;
 
 public class CustomGreetingCommand extends AbstractCommand {
+
+    private final CommandDescriptor descriptor = new CommandDescriptor();
 
     public CustomGreetingCommand(CommandRegistry registry) {
         super(registry);
 
         // Define options
-        Options options = new Options();
-        options.addOption(new Option("name", "n", true, "The name of the user to greet"));
-        setOptions(options);
+        addOption(Option.builder("n")
+                .longName("name")
+                .hasValue()
+                .valueName("name")
+                .desc("The name of the user to greet")
+                .build());
+        addOption(Option.builder("h")
+                .longName("help")
+                .desc("Display help for this command")
+                .build());
     }
 
     @Override
-    public Object execute(ParsedOptions parsedOptions) throws Exception {
-        String name = parsedOptions.getValue("name", "Aspectran User");
-        getConsole().writeLine("Hello, " + name + "! Welcome to Custom Shell Command.");
-        return null;
+    public void execute(ParsedOptions options, ShellConsole console) throws Exception {
+        if (options.hasOption("help")) {
+            printHelp(console);
+            return;
+        }
+        String name = options.getValue("name", "Aspectran User");
+        console.writeLine("Hello, " + name + "! Welcome to Custom Shell Command.");
     }
 
     @Override
-    public String getDescriptor() {
-        return "Prints a customized greeting message to the console";
+    public Descriptor getDescriptor() {
+        return descriptor;
+    }
+
+    private static class CommandDescriptor implements Descriptor {
+
+        @Override
+        public String getNamespace() {
+            return "demo";
+        }
+
+        @Override
+        public String getName() {
+            return "greet";
+        }
+
+        @Override
+        public String getDescription() {
+            return "Prints a customized greeting message to the console";
+        }
+
+        @Override
+        public String getUsage() {
+            return null;
+        }
+
     }
 
 }
@@ -553,10 +589,11 @@ public class DemoPlainShell {
 }
 ```
 
-### 3) Enabling Debug Logging in IDE
+### 3) Enabling Debug Logging & Interactive Mode in IDE
 To inspect bean creation, translet dispatching, and AOP advice execution in the IDE console:
-* **In Java Code**: Set `System.setProperty("logback.configurationFile", "config/logging/logback-debug.xml");` before calling `main()`.
+* **In Java Code**: Set `System.setProperty("logback.configurationFile", new File(baseDir, "config/logging/logback-debug.xml").getCanonicalPath());` before calling `main()`.
 * **Via VM Options**: Add `-Dlogback.configurationFile=app/config/logging/logback-debug.xml` in the IDE Run/Debug Configuration.
+* **Forcing Interactive Console**: If an IDE run console (`System.console() == null`) disables interactive prompting or JLine handling, you can pass `-Daspectran.shell.interactive.force=true` as a VM option (not recommended for production).
 
 ## 16. Production Deployment & Execution Guide
 
@@ -593,12 +630,15 @@ $ ./shell.sh --debug
 ```
 
 ### 3) JVM Options (`run.options`)
-Configure JVM heap memory, garbage collection parameters, and file encodings.
+Configure JVM heap memory, thread stack size, and additional JVM options (`ASPECTRAN_OPTS`) as environment variables sourced by `shell.sh` / `shell.bat`.
 
 ```text
--Xms256m
--Xmx1024m
--Dfile.encoding=UTF-8
+# Initial and maximum Java heap size in megabytes
+JVM_MS=256
+JVM_MX=1024
+
+# Additional JVM options (encoding, system properties, etc.)
+ASPECTRAN_OPTS="-Dfile.encoding=UTF-8"
 ```
 
 ## 17. Practical Application Scenarios
@@ -625,4 +665,4 @@ Leverage the structured input/output schemas of Translets and session management
 * [Guide to Setting and Styling Shell Greetings in Aspectran](https://aspectran.com/en/docs/guides/practical-guide-to-shell-greetings/)
 * [Introduction to APON (Aspectran Parameters Object Notation)](https://aspectran.com/en/docs/guides/introduce-apon/)
 * [Introduction to Aspectran Daemon](https://aspectran.com/en/docs/guides/aspectran-daemon-introduction/)
-* [Aspectran Daemon: Remote Command Injection and Control](https://aspectran.com/en/docs/guides/aspectran-daemon-introduction/)
+* [Aspectran Daemon: File Commander](https://aspectran.com/en/docs/guides/aspectran-daemon-file-commander/)
