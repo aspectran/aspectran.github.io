@@ -60,7 +60,7 @@ Aspectran의 웹 지원 아키텍처는 순수 웹 추상화와 서블릿 스펙
 
 *   **순수 웹 공통 추상화 계층 (`aspectran-web`)**:
     *   서블릿 API(`jakarta.servlet.*`)에 전혀 의존하지 않는 순수 웹 기술 모듈입니다.
-    *   HTTP 요청 파싱 및 파라미터 바인딩(`WebRequestBodyParser`, `RequestHeaderParser`), 다국어 처리(`AcceptHeaderLocaleResolver`), 표준 REST 응답 캡슐화(`RestResponse`, `ResponsePayload`), CORS 처리기(`DefaultCorsProcessor`) 등 모든 웹 기반 환경의 공통 인프라를 제공합니다.
+    *   HTTP 요청 파싱 및 파라미터 바인딩(`WebRequestBodyParser`, `RequestHeaderParser`), 다국어 처리(`AcceptHeaderLocaleResolver`), 표준 REST 응답 캡슐화(`RestResponse`, `ResponsePayload`), CORS 처리기(`DefaultCorsProcessor`)뿐만 아니라 컨테이너 비종속적 SSE 스트리밍(`SseEmitter`, `SseEmitterGroup`, `SseEmitterRegistry`) 및 WebSocket 추상화(`com.aspectran.web.websocket`) 등 모든 웹 기반 환경의 공통 인프라를 제공합니다.
 *   **표준 서블릿 통합 계층 (`aspectran-web-servlet`)**:
     *   표준 Java Servlet/Jakarta Servlet 스펙 환경(Tomcat, Jetty, 외부 WAS 배포 등)과 Aspectran을 결합하는 전용 모듈입니다.
     *   **주요 진입점**: 서블릿 수명주기 리스너인 `WebServiceListener`, HTTP 요청 라우팅 서블릿인 `WebActivityServlet`.
@@ -78,25 +78,26 @@ Aspectran의 웹 지원 아키텍처는 순수 웹 추상화와 서블릿 스펙
 #### 2.2.3. 경량 임베디드 웹 서버 환경: Undertow (`with-undertow`)
 고성능 경량 웹 서버인 JBoss Undertow 기반의 실행 환경입니다.
 
-*   **목적**: 블로킹과 논블로킹 핸들러 체인을 유연하게 조합할 수 있는 고성능 임베디드 웹 환경을 구축합니다.
+*   **목적**: 블로킹과 논블로킹 핸들러 체인을 유연하게 조합할 수 있는 고성능 임베디드 웹 환경을 구축하며, 네이티브 핸들러 방식과 Jakarta Servlet 통합(`TowServletContext`, `TowServlet`) 방식을 모두 지원합니다.
 *   **주요 구성 요소**:
+    *   `TowServer` (구현체 `DefaultTowServer`): 임베디드 Undertow 서버의 부트스트랩 및 수명주기 관리.
     *   `TowService` (구현체 `DefaultTowService`): Undertow 런타임을 총괄하는 서비스.
     *   `TowActivity`: Undertow의 네이티브 교환 객체인 `HttpServerExchange`를 직접 래핑하여 초고속으로 요청을 디스패치하는 `Activity`.
 
 #### 2.2.4. 임베디드 서블릿 웹 서버 환경: Jetty (`with-jetty`)
 표준 서블릿 컨테이너를 애플리케이션 내에 임베딩하여 가볍고 친숙하게 구동하는 환경입니다.
 
-*   **목적**: 임베디드 서블릿 서버인 Eclipse Jetty를 부트스트랩하여, 서블릿 표준 호환성을 유지하면서도 단독 실행형(Fat JAR) 웹 서비스를 구축합니다.
-*   **주요 컴포넌트**: `JettyServer`를 통해 `ServletContextHandler`를 구성하고 `WebServiceListener`를 바인딩하여 기동합니다.
+*   **목적**: 임베디드 서블릿 서버인 Eclipse Jetty(Jakarta Servlet)를 부트스트랩하여, 서블릿 표준 호환성을 유지하면서도 단독 실행형(Fat JAR) 웹 서비스를 구축합니다.
+*   **주요 컴포넌트**: `JettyServer` 내에 `JettyWebAppContext`(`WebAppContext` 확장)를 구성하고 `JettyServlet`을 매핑하며, 서버 기동 완료 후 `DefaultServletWebServiceBuilder`를 통해 `ServletWebService`를 지연 초기화(Deferred Initialization)하여 안전하게 기동합니다.
 
 #### 2.2.5. 대화형 콘솔(CLI) 환경: Shell (`aspectran-shell`)
 터미널 콘솔을 통해 사용자와 상호작용하는 대화형 명령줄 인터페이스 환경입니다.
 
-*   **주요 진입점**: `AspectranShell`의 `main()` 메서드. 내부적으로 `DefaultShellCommander`를 통해 콘솔 수명주기를 통제합니다.
+*   **주요 진입점**: `AspectranShell`(기본 콘솔) 또는 `JLineAspectranShell`(`aspectran-shell-jline` 확장)의 `main()` 메서드. 내부적으로 `DefaultShellCommander` / `JLineShellCommander`를 통해 콘솔 수명주기를 통제합니다.
 *   **주요 구성 요소**:
     *   `ShellService` (구현체 `DefaultShellService`)
     *   `ShellActivity`: 터미널 명령어 인자와 표준 입출력 스트림을 매핑하는 `Activity`.
-    *   `ShellConsole`: JLine 터미널 및 기본 콘솔 I/O를 제어하는 추상화 계층.
+    *   `ShellConsole`: JLine 터미널(`JLineShellConsole`) 및 기본 콘솔 I/O(`DefaultShellConsole`)를 제어하는 추상화 계층.
 
 #### 2.2.6. 백그라운드 프로세스 환경: Daemon (`aspectran-daemon`)
 사용자 인터페이스 없이 장기 실행되는 백그라운드 서버 프로세스 환경입니다.
@@ -111,7 +112,7 @@ Aspectran의 웹 지원 아키텍처는 순수 웹 추상화와 서블릿 스펙
 기존 Java 애플리케이션이나 단위 테스트 코드 내에 Aspectran의 엔진을 라이브러리로 임베딩하는 환경입니다.
 
 *   **핵심 컴포넌트**:
-    *   `EmbeddedAspectran` (구현체 `DefaultEmbeddedAspectran`): 간결한 퍼사드(Facade) API를 제공하여 `translate()`, `render()`, `getBean()` 등을 손쉽게 호출할 수 있도록 지원합니다.
+    *   `EmbeddedAspectran` (구현체 `DefaultEmbeddedAspectran`): 간결한 퍼사드(Facade) API를 제공하여 `execute()`, `translate()`, `render()`, `getBean()` 등을 손쉽게 호출할 수 있도록 지원합니다.
     *   `AspectranActivity`: 프로그래밍적 호출을 위한 전용 경량 `Activity`.
 
 > 🔍 **관련 세부 메커니즘**\
@@ -161,7 +162,7 @@ Aspectran의 핵심 실행 엔진은 `com.aspectran.core.adapter` 패키지에 �
     *   `TransletRuleRegistry`: URL 및 요청 패턴에 매핑된 트랜슬릿 실행 정의서 저장소.
     *   `ScheduleRuleRegistry`, `TemplateRuleRegistry`: 작업 스케줄 및 템플릿 규칙 관리.
 *   **빌드 파이프라인 (`HybridActivityContextBuilder`)**:
-    1.  **설정 구성 (Configuration)**: 설정 파일 경로, 컴포넌트 스캔 대상 패키지, 활성 프로필(`ActiveProfiles`) 지정.
+    1.  **설정 구성 (Configuration)**: 설정 파일 경로, 컴포넌트 스캔 대상 패키지, 활성 프로필(`EnvironmentProfiles`) 지정.
     2.  **선언적 파싱 (Parsing)**: `HybridActivityContextRuleParser`를 통해 XML/APON 설정 파일을 읽어 순수 POJO 형태의 `Rule` 객체들로 변환.
     3.  **검증 및 생성 (Creation & Validation)**: 빈 순환 참조 검사(`BeanReferenceInspector`) 및 AOP 규칙 유효성 검증(`AspectRuleValidator`)을 거쳐 `DefaultActivityContext` 인스턴스화.
     4.  **초기화 (Initialization)**: 모든 Eager-init 싱글톤 빈 인스턴스화 및 의존성 주입 완료. 설정에 따라 `ContextReloadingTimer`를 통한 파일 감시 기반 핫 리로딩 활성화.
@@ -246,7 +247,7 @@ Aspectran의 AOP는 불필요한 프록시 오버헤드를 근본적으로 차�
 서블릿 컨테이너에 종속되지 않고 Netty, Undertow, Shell 등 모든 환경에서 일관된 상태 관리를 제공하는 고성능 분산 세션 엔진입니다:
 
 *   **핵심 구성 요소**: 세션 생명주기를 총괄하는 `SessionManager`, 메모리 캐시인 `SessionCache`, 영속 저장소인 `SessionStore`, 만료 세션을 자동 수거하는 `HouseKeeper`.
-*   **Redis 기반 클러스터링**: Lettuce 드라이버 기반의 `LettuceSessionStore`를 통해 무중단 분산 클러스터링을 완벽하게 지원합니다.
+*   **Redis 기반 클러스터링**: `aspectran-rss-lettuce` 모듈의 Lettuce 드라이버 기반 구현체(`DefaultLettuceSessionStore`, `ClusterLettuceSessionStore`, `PrimaryReplicaLettuceSessionStore`)를 통해 단일, 클러스터, Primary-Replica 환경에서 무중단 분산 세션 저장소를 완벽하게 지원합니다.
 *   **세분화된 영속화 제어**: `NonPersistent` 마커 인터페이스, `NonPersistentValue` 래퍼, `nonPersistentAttributes` 설정을 통해 민감 정보나 직렬화 불필요 객체의 영속화를 선택적으로 차단할 수 있습니다.
 
 ### 6.3. 동적 핫 리로딩 클래스로더: `SiblingClassLoader`

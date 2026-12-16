@@ -60,7 +60,7 @@ Aspectran's web architecture is cleanly bifurcated into a pure web abstraction m
 
 *   **Pure Web Abstraction Layer (`aspectran-web`)**:
     *   A pure web module completely independent of servlet APIs (`jakarta.servlet.*`).
-    *   Provides foundational infrastructure common to all web environments, including HTTP request parsing and parameter binding (`WebRequestBodyParser`, `RequestHeaderParser`), internationalization (`AcceptHeaderLocaleResolver`), standardized REST response encapsulation (`RestResponse`, `ResponsePayload`), and CORS processing (`DefaultCorsProcessor`).
+    *   Provides foundational infrastructure common to all web environments, including HTTP request parsing and parameter binding (`WebRequestBodyParser`, `RequestHeaderParser`), internationalization (`AcceptHeaderLocaleResolver`), standardized REST response encapsulation (`RestResponse`, `ResponsePayload`), CORS processing (`DefaultCorsProcessor`), container-agnostic SSE streaming (`SseEmitter`, `SseEmitterGroup`, `SseEmitterRegistry`), and WebSocket abstractions (`com.aspectran.web.websocket`).
 *   **Standard Servlet Integration Layer (`aspectran-web-servlet`)**:
     *   Integrates Aspectran into standard Java Servlet/Jakarta Servlet container environments (Tomcat, Jetty, external WAS deployments).
     *   **Primary Entry Points**: Servlet lifecycle listener `WebServiceListener` and HTTP routing servlet `WebActivityServlet`.
@@ -78,25 +78,26 @@ A servlet-free runtime engineered for modern high-performance microservices and 
 #### 2.2.3. Lightweight Embedded Web Server: Undertow (`with-undertow`)
 An execution environment based on JBoss Undertow, a high-performance, lightweight web server.
 
-*   **Purpose**: Delivers a high-throughput embedded web runtime allowing flexible composition of blocking and non-blocking handler chains.
+*   **Purpose**: Delivers a high-throughput embedded web runtime allowing flexible composition of blocking and non-blocking handler chains, supporting both native handlers and Jakarta Servlet integration (`TowServletContext`, `TowServlet`).
 *   **Key Components**:
+    *   `TowServer` (implemented by `DefaultTowServer`): Bootstraps and manages the lifecycle of the embedded Undertow server.
     *   `TowService` (implemented by `DefaultTowService`): Service governing the Undertow runtime.
     *   `TowActivity`: Directly wraps Undertow's native `HttpServerExchange` to dispatch requests at maximum speed.
 
 #### 2.2.4. Embedded Servlet Web Server: Jetty (`with-jetty`)
 Embeds a standard servlet container directly into the application for familiar and lightweight operations.
 
-*   **Purpose**: Bootstraps Eclipse Jetty as an embedded servlet engine, maintaining standard servlet compatibility within standalone (fat JAR) web deployments.
-*   **Key Components**: Configures `ServletContextHandler` via `JettyServer` and mounts `WebServiceListener` for bootstrapping.
+*   **Purpose**: Bootstraps Eclipse Jetty (Jakarta Servlet) as an embedded servlet engine, maintaining standard servlet compatibility within standalone (fat JAR) web deployments.
+*   **Key Components**: Configures `JettyWebAppContext` (a `WebAppContext` extension) inside `JettyServer`, maps `JettyServlet`, and performs deferred initialization of `ServletWebService` via `DefaultServletWebServiceBuilder` after the server starts.
 
 #### 2.2.5. Interactive Console (CLI) Environment: Shell (`aspectran-shell`)
 An interactive command-line interface environment interacting with users via terminal consoles.
 
-*   **Primary Entry Point**: `AspectranShell.main()`, which internally governs the console lifecycle via `DefaultShellCommander`.
+*   **Primary Entry Point**: `AspectranShell.main()` (or `JLineAspectranShell.main()` from `aspectran-shell-jline`), which governs the console lifecycle via `DefaultShellCommander` or `JLineShellCommander`.
 *   **Key Components**:
     *   `ShellService` (implemented by `DefaultShellService`)
     *   `ShellActivity`: Maps command-line arguments and standard I/O streams to activity executions.
-    *   `ShellConsole`: Abstraction layer managing JLine terminals and standard console I/O.
+    *   `ShellConsole`: Abstraction layer managing JLine terminals (`JLineShellConsole`) and standard console I/O (`DefaultShellConsole`).
 
 #### 2.2.6. Background Process Environment: Daemon (`aspectran-daemon`)
 A headless background server process environment designed for continuous execution without a direct user interface.
@@ -161,7 +162,7 @@ The table below illustrates how the four core contract interfaces are symmetrica
     *   `TransletRuleRegistry`: Maps request URL patterns to translet execution blueprints.
     *   `ScheduleRuleRegistry`, `TemplateRuleRegistry`: Manages task schedules and template rendering definitions.
 *   **Build Pipeline (`HybridActivityContextBuilder`)**:
-    1.  **Configuration**: Defines configuration paths, component scanning packages, and active profiles (`ActiveProfiles`).
+    1.  **Configuration**: Defines configuration paths, component scanning packages, and active profiles (`EnvironmentProfiles`).
     2.  **Declarative Parsing**: Employs `HybridActivityContextRuleParser` to parse XML/APON configurations into pure POJO `Rule` instances.
     3.  **Creation & Validation**: Instantiates `DefaultActivityContext` after verifying bean references (`BeanReferenceInspector`) and validating AOP rules (`AspectRuleValidator`).
     4.  **Initialization**: Instantiates and injects dependencies for all eager-init singleton beans, optionally activating file-watching hot reloads via `ContextReloadingTimer`.
@@ -246,7 +247,7 @@ Aspectran's AOP employs an intelligent proxy architecture that fundamentally eli
 A high-performance distributed session engine maintaining state across Servlet, Netty, Undertow, and Shell environments without servlet dependencies:
 
 *   **Core Components**: `SessionManager` (lifecycle management), `SessionCache` (in-memory caching), `SessionStore` (persistence), and `HouseKeeper` (automated eviction of expired sessions).
-*   **Redis-Based Clustering**: Fully supports non-disruptive clustered session synchronization via `LettuceSessionStore`.
+*   **Redis-Based Clustering**: Fully supports non-disruptive clustered session storage across standalone, cluster, and primary-replica Redis topologies via the Lettuce-based implementations in `aspectran-rss-lettuce` (`DefaultLettuceSessionStore`, `ClusterLettuceSessionStore`, `PrimaryReplicaLettuceSessionStore`).
 *   **Granular Persistence Control**: Selectively prevents sensitive or non-serializable objects from being persisted using the `NonPersistent` marker interface, `NonPersistentValue` wrappers, or `nonPersistentAttributes` configuration.
 
 ### 6.3. Dynamic Hot-Reloading ClassLoader: `SiblingClassLoader`
