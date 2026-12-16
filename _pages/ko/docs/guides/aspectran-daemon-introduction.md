@@ -12,14 +12,14 @@ Aspectran Daemon은 웹 인터페이스나 CLI 쉘(Shell) 터미널 접속 없�
 ## 2. 핵심 설계 철학 및 특징
 
 ### 통일된 Activity 아키텍처 (Unified Activity Architecture)
-Aspectran의 핵심 설계 사상에 따라 데몬 환경 역시 `DaemonActivity`를 통해 웹(`ServletWebActivity`, `NettyActivity`)이나 쉘(`ShellActivity`)과 동일한 트랜잭션, AOP 및 액션 실행 파이프라인을 공유합니다.
+Aspectran의 핵심 설계 사상에 따라 데몬 환경 역시 `DaemonActivity`를 통해 웹(`ServletWebActivity`, `TowActivity`, `NettyActivity`)이나 쉘(`ShellActivity`)과 동일한 트랜잭션, AOP 및 액션 실행 파이프라인을 공유합니다.
 * 파일 또는 스케줄러를 통해 주입된 명령은 `DaemonActivity` 인스턴스를 통해 처리되며, 기존 비즈니스 로직(Translet 및 Bean)을 코드 수정 없이 데몬 환경에서 그대로 재사용할 수 있습니다.
 
 ### 파일 기반 비대면 원격 제어 (File Commander)
-관리용 포트를 외부에 열거나 SSH로 접속할 필요 없이, 지정된 디렉토리(`cmd/incoming`)에 APON 형식의 명령어 파일을 생성하는 것만으로 실행 중인 데몬에 안전하게 작업을 지시할 수 있습니다.
-* **원자적 파일 이동(Atomic Move)**: 작업의 중복 실행과 유실을 원천 차단합니다.
-* **비동기 실행 및 자동 롤백(Rollback)**: 스레드 풀 포화 시 명령어를 대기열로 복구합니다.
-* **사후 분석 리포트(Post-mortem Report)**: 오류 발생 시 상세 스택트레이스를 포함한 리포트 파일을 자동 생성합니다.
+관리용 포트를 외부에 열거나 SSH로 접속할 필요 없이, 지정된 디렉토리(기본값 `<basePath>/cmd/incoming`)에 APON 형식의 명령어 파일을 생성하는 것만으로 실행 중인 데몬에 안전하게 작업을 지시할 수 있습니다.
+* **격리된 디렉토리 이동**: `incoming/`에서 `queued/`로 파일을 이동시켜 접수함으로써 작업의 중복 실행과 유실을 차단합니다.
+* **비동기 실행 및 자동 롤백(Rollback)**: 스레드 풀 포화 시 명령어를 대기열(`incoming/`)로 즉시 복구합니다.
+* **사후 분석 리포트(Post-mortem Report)**: 오류 발생 시 상세 스택트레이스를 포함한 리포트 파일을 `failed/` 디렉토리에 자동 기록합니다.
 
 ### 다양한 OS 서비스 통합 지원
 Apache Commons Daemon 연동을 통해 다양한 엔터프라이즈 운영 환경에 최적화된 실행 방식을 제공합니다.
@@ -40,7 +40,7 @@ Aspectran Daemon은 최상위 서비스 관리자인 `DaemonService`, 명령어 
 |           /app/cmd/incoming  -->  .apon command files       |
 +-------------------------------------------------------------+
                               |
-                              v (Polling & Atomic Move)
+                              v (Polling & Move to queued/)
 +-------------------------------------------------------------+
 |                     DefaultFileCommander                    |
 |          incoming/  -->  queued/  -->  completed/ failed/   |
@@ -69,11 +69,11 @@ Aspectran Daemon은 최상위 서비스 관리자인 `DaemonService`, 명령어 
 
 ### 주요 구성 컴포넌트
 * **`DaemonService` (`DefaultDaemonService`)**: Daemon의 생명주기(초기화, 시작, 일시중지, 재시작, 파기) 및 내부 스레드 풀, 백그라운드 리소스를 총괄 관리합니다.
-* **`FileCommander` (`DefaultFileCommander`)**: `incoming` 디렉토리를 주기적으로 감시하여 새로운 명령어 파일을 감지하고, 원자적 이동(Atomic Move)을 통해 작업을 접수합니다.
+* **`FileCommander` (`DefaultFileCommander`)**: 명령 디렉토리(기본값 `<basePath>/cmd`, `aspectran.commandsPath` 시스템 프로퍼티로 재정의 가능) 내의 `incoming/` 디렉토리를 주기적으로 감시하여 새로운 명령어 파일을 감지하고, `queued/` 디렉토리로 이동시켜 작업을 접수합니다.
 * **`AsyncCommandExecutor`**: 유입된 명령어를 백그라운드 워커 스레드에 비동기로 할당하여 처리합니다.
 * **`DaemonActivity`**: 데몬에서 1회 명령(Translet 또는 Action)을 실행하는 단위 컨텍스트입니다.
   * `DaemonRequestAdapter`: APON 파일의 인자 및 속성을 Translet 파라미터로 변환합니다.
-  * `DaemonResponseAdapter`: 실행 결과를 지정된 출력 파일이나 응답 파일에 기록합니다.
+  * `DaemonResponseAdapter`: Translet 실행 결과(`text/plain` 등)를 `Writer`(예: `OutputStringWriter`)에 기록하며, `TransletCommand`는 이 출력을 수집해 완료 파일의 `result` 필드에 저장합니다.
   * `DaemonSessionAdapter`: 데몬 실행 세션 상태를 관리합니다.
 
 ## 4. 실행 환경 및 런처 모드 (Execution Modes)
@@ -93,15 +93,14 @@ File Commander를 통해 주입할 수 있는 Aspectran Daemon의 표준 내장 
 
 | 명령어 | 설명 | 주요 파라미터 및 속성 |
 | :--- | :--- | :--- |
-| `invokeAction` | 특정 Bean의 메서드(Action)를 직접 호출합니다. | `bean`: Bean ID, `method`: 호출할 메서드명 |
-| `translet` | 등록된 Translet 비즈니스 로직을 실행합니다. | `translet`: 실행할 Translet 이름, `parameters`: 요청 파라미터 |
-| `template` | 특정 템플릿을 렌더링하여 결과를 파일로 생성합니다. | `template`: 템플릿 ID, `parameters`: 템플릿 토큰 값 |
-| `component` | Translet, Aspect, Job 등의 컴포넌트 목록과 상세 정보를 조회합니다. | `type`: `translet`/`aspect`/`job`, `mode`: `list`/`list-all`/`detail` |
-| `sysinfo` | JVM 메모리, 시스템 프로퍼티, OS 정보를 조회하여 파일로 기록합니다. | `arguments`: `mem`, `props` |
-| `pollingInterval` | File Commander의 폴링 주기(ms)를 실시간으로 변경합니다. | `arguments`: 새로운 폴링 간격(long) |
-| `netty` / `undertow` / `jetty` | 내장 웹 서버를 시작, 중지, 재시작하거나 상태를 확인합니다. | `mode`: `start`/`stop`/`restart`/`status`, `server`: 서버 Bean ID |
-| `restart` | Aspectran 애플리케이션 컨텍스트를 핫 리로드하여 재시작합니다. | `isolated`: `true` (단독 실행) |
-| `quit` | 데몬 프로세스를 안전하게 종료합니다. | `requeuable`: `false` (재기동 시 재실행 방지) |
+| `invokeAction` | 특정 Bean의 메서드(Action)를 직접 호출합니다. | `bean`: Bean ID(또는 `class:클래스명`), `method`: 호출할 메서드명, `arguments`: 인자, `properties`: 속성 |
+| `translet` | 등록된 Translet 비즈니스 로직(템플릿 렌더링 포함)을 실행합니다. | `translet`: 실행할 Translet 이름(메서드 접두어 지원), `parameters`: 요청 파라미터, `attributes`: 요청 속성 |
+| `component` | Translet, Aspect, Job, Schedule 등의 컴포넌트 목록 조회 및 제어를 수행합니다. | `type`: `aspect`/`translet`/`job`/`schedule`, `mode`: `list`/`list-all`/`detail`/`detail-all`/`enable`/`disable`, `targets`: 대상 목록 |
+| `sysinfo` | JVM 메모리, 클래스패스, 시스템 프로퍼티, GC 정보를 조회하여 결과(`result`)로 기록합니다. | `arguments`: `props`, `cp`, `mem`, `gc` |
+| `pollingInterval` | File Commander의 폴링 주기(ms)를 실시간으로 변경합니다. | `arguments`: 새로운 폴링 간격(`long`, 최소 `1000`ms) |
+| `netty` / `undertow` / `jetty` | 내장 웹 서버를 시작, 중지, 재시작하거나 상태를 확인합니다. | `mode`: `start`/`stop`/`restart`/`status`, `server`: 서버 Bean ID (예: `netty.server`) |
+| `restart` | Aspectran 애플리케이션 컨텍스트를 핫 리로드하여 재시작합니다 (`isolated` 명령어로 단독 실행). | `requeuable`: `false` (재실행 방지 시) 또는 `true` |
+| `quit` | 데몬 프로세스를 안전하게 종료합니다 (`isolated` 명령어로 단독 실행). | `requeuable`: `false` (재기동 시 재실행 방지) |
 
 ## 6. 파일 기반 원격 제어 메커니즘 (File Commander)
 
@@ -110,14 +109,14 @@ File Commander는 물리적으로 격리된 디렉토리 구조를 사용하여 
 ### 1) 디렉토리 구조 및 역할
 * **`incoming/` (대기열)**: 외부 시스템이나 관리자가 실행할 `.apon` 명령어 파일을 생성하는 관문입니다.
 * **`queued/` (처리 중)**: 데몬이 명령어를 접수하여 현재 실행 중인 상태입니다.
-* **`completed/` (성공 이력)**: 성공적으로 완료된 명령어 파일이 타임스탬프(`yyyyMMddTHHmmssSSS`)와 함께 보관됩니다.
-* **`failed/` (장애 리포트)**: 실행 중 오류나 문법 에러가 발생한 파일이 상세 예외 스택트레이스와 함께 기록됩니다.
+* **`completed/` (성공 이력)**: 성공적으로 완료된 명령어 파일이 타임스탬프 접두사(`yyyyMMdd'T'HHmmssSSS_`)와 함께 보관되며, 실행 결과는 파일 내 `result` 필드에 기록됩니다.
+* **`failed/` (장애 리포트)**: 실행 중 오류가 발생한 파일이 타임스탬프 접두사와 함께 보관되며(문법 파싱 실패 파일은 원본 파일명 유지), `error` 및 `source` 필드에 상세 예외 스택트레이스와 원본 내용이 기록됩니다.
 
 ### 2) 핵심 신뢰성 메커니즘
-* **원자적 접수 (Atomic Move)**: `StandardCopyOption.ATOMIC_MOVE`를 사용하여 OS 레벨에서 단일 연산으로 파일을 이동하므로 파일 손상이 없습니다.
-* **스레드 풀 포화 시 자동 롤백**: 워커 스레드가 부족하여 실행이 거절되면 `queued`의 파일을 즉시 `incoming`으로 되돌려 작업 유실을 방지합니다.
-* **고립된 명령어 (Isolated Command)**: `restart`나 `quit`처럼 시스템 전반에 영향을 주는 명령은 다른 비즈니스 로직이 모두 종료된 후 단독으로 실행됩니다.
-* **비정상 종료 복구 (Requeue)**: 데몬이 예기치 않게 다운된 후 재시작되면 `queued` 디렉토리에 남아 있던 미완료 작업을 자동으로 `incoming`으로 복구하여 재실행합니다.
+* **격리된 디렉토리 이동**: `Files.move()`를 통해 파일을 `incoming/`에서 `queued/`로 옮긴 뒤 처리하고, 완료 여부에 따라 `completed/` 또는 `failed/`로 이동시켜 명령의 생명주기를 물리적으로 격리합니다.
+* **스레드 풀 포화 시 자동 롤백**: 워커 스레드가 부족하여 실행이 거절되거나 다른 고립(Isolated) 명령어가 실행 중이면, `queued/`의 파일을 즉시 `incoming/`으로 되돌려(`StandardCopyOption.REPLACE_EXISTING`) 작업 유실을 방지합니다.
+* **고립된 명령어 (Isolated Command)**: `restart`나 `quit`처럼 시스템 전반에 영향을 주는 명령(`Command.isIsolated() == true`)은 현재 실행 중인 다른 모든 명령어가 종료된 후 단독으로 실행됩니다.
+* **비정상 종료 복구 (Requeue)**: 데몬 시작 시 `DefaultFileCommander`는 `incoming/`에 남아 있던 미처리 파일을 정리하고, `polling.requeuable: true` 및 명령어 파일의 `requeuable` 설정(기본값 `true`)이 모두 활성화된 경우에 한해 `queued/` 디렉토리에 남아 있던 미완료 작업을 `incoming/`으로 복구하여 재실행합니다.
 
 ## 7. 설정 가이드 (`aspectran-config.apon`)
 
@@ -131,10 +130,11 @@ daemon: {
     }
 
     # 파일 기반 명령어 폴링(File Commander) 설정
+    # 명령어 기본 경로는 <basePath>/cmd 이며, 변경 시 -Daspectran.commandsPath=... 시스템 프로퍼티를 사용합니다.
     polling: {
         pollingInterval: 5000       # 감시 주기 (밀리초)
+        maxThreads: 1               # File Commander 내부 실행 스레드 수 (선택)
         requeuable: true            # 미완료 작업 자동 복구 여부
-        incoming: /app/cmd/incoming # 감시 대상 디렉토리 (생략 시 기본 경로 사용)
         enabled: true               # File Commander 활성화 여부
     }
 
@@ -172,7 +172,7 @@ daemon: {
 
 ### 1) 시스템 정보 조회 (`11-sysinfo.apon`)
 ```apon
-command: sysinfo
+command: sysinfo 
 arguments: {
     item: {
         value: mem
@@ -224,18 +224,31 @@ requeuable: false
 ```java
 package com.aspectran.demo.daemon;
 
-import com.aspectran.core.component.bean.ItemHolderParameters;
+import com.aspectran.core.activity.request.ParameterMap;
 import com.aspectran.daemon.command.AbstractCommand;
 import com.aspectran.daemon.command.CommandParameters;
+import com.aspectran.daemon.command.CommandRegistry;
 import com.aspectran.daemon.command.CommandResult;
 
 public class CacheEvictCommand extends AbstractCommand {
 
+    private static final String NAMESPACE = "custom";
+    private static final String COMMAND_NAME = "cacheEvict";
+
+    private final Descriptor descriptor = new CommandDescriptor();
+
+    public CacheEvictCommand(CommandRegistry registry) {
+        super(registry);
+    }
+
     @Override
     public CommandResult execute(CommandParameters parameters) {
         try {
-            ItemHolderParameters itemHolder = parameters.getParameters();
-            String cacheName = (itemHolder != null ? itemHolder.getString("cacheName") : "all");
+            ParameterMap params = getParameterMap(parameters);
+            String cacheName = (params != null ? params.getParameter("cacheName") : null);
+            if (cacheName == null) {
+                cacheName = "all";
+            }
 
             // Application Context에서 캐시 관리 빈을 조회하여 실행
             CacheService cacheService = getDaemonService().getActivityContext()
@@ -250,7 +263,26 @@ public class CacheEvictCommand extends AbstractCommand {
 
     @Override
     public Descriptor getDescriptor() {
-        return new CommandDescriptor("custom", "cacheEvict", "Evicts specified application cache");
+        return descriptor;
+    }
+
+    private static class CommandDescriptor implements Descriptor {
+
+        @Override
+        public String getNamespace() {
+            return NAMESPACE;
+        }
+
+        @Override
+        public String getName() {
+            return COMMAND_NAME;
+        }
+
+        @Override
+        public String getDescription() {
+            return "Evicts specified application cache";
+        }
+
     }
 
 }
@@ -260,11 +292,12 @@ public class CacheEvictCommand extends AbstractCommand {
 
 ## 10. 개발 환경(IDE)에서의 런처 구성
 
-IDE 환경에서 데몬 서비스와 스케줄러를 디버깅 모드로 실행하기 위한 런처 클래스(`TestDaemon.java`)를 `src/test/java` 아래에 작성합니다.
+IDE 환경에서 데몬 서비스와 스케줄러를 디버깅 모드로 실행하기 위한 런처 클래스(`DemoDaemon.java`)를 `src/test/java` 아래에 작성합니다.
 
 ```java
 package com.aspectran.demo;
 
+import com.aspectran.core.context.env.EnvironmentProfiles;
 import com.aspectran.daemon.DefaultDaemon;
 import com.aspectran.utils.ResourceUtils;
 
@@ -273,9 +306,11 @@ import java.io.IOException;
 
 import static com.aspectran.core.context.config.AspectranConfig.BASE_PATH_PROPERTY;
 
-public class DemoTestDaemon {
+public class DemoDaemon {
 
     public static void main(String[] args) {
+        System.setProperty(EnvironmentProfiles.ACTIVE_PROFILES_PROPERTY, "daemon");
+
         try {
             File baseDir = new File(ResourceUtils.getResourceAsFile(""), "../../app");
             System.setProperty(BASE_PATH_PROPERTY, baseDir.getCanonicalPath()); // for logback
@@ -296,15 +331,15 @@ public class DemoTestDaemon {
 ## 11. 운영 환경 배포 및 서비스 등록 가이드
 
 ### 1) 범용 쉘 스크립트 (`daemon.sh` / `daemon.bat`)
-Linux/macOS 환경에서 표준 자바 백그라운드 프로세스로 관리합니다.
+Linux/macOS 환경에서 표준 자바 백그라운드 프로세스로 관리합니다. `--debug` 등의 옵션은 실행 명령(`start`, `stop`, `restart`, `status`, `version` 등) 앞에 지정합니다.
 
 ```bash
 $ cd app/bin
-$ ./daemon.sh start      # 데몬 백그라운드 시작
-$ ./daemon.sh status     # 프로세스 상태 점검
-$ ./daemon.sh --debug    # 상세 디버깅 로그 모드로 실행
-$ ./daemon.sh restart    # 데몬 재시작
-$ ./daemon.sh stop       # 데몬 정상 종료
+$ ./daemon.sh start          # 데몬 백그라운드 시작
+$ ./daemon.sh status         # 프로세스 상태 점검
+$ ./daemon.sh --debug start  # 상세 디버깅 로그 모드로 시작
+$ ./daemon.sh restart        # 데몬 재시작
+$ ./daemon.sh stop           # 데몬 정상 종료
 ```
 
 ### 2) Unix/Linux `jsvc` 기반 시스템 서비스 (`jsvc-daemon.sh`)
@@ -334,9 +369,9 @@ WantedBy=multi-user.target
 ```
 
 ### 3) Windows `Procrun` 서비스 등록
-`app/bin/procrun/` 내의 배치 스크립트를 사용하여 Windows 서비스 관리자에 등록합니다.
-* `install-service.bat`: Windows 서비스 등록 (`prunsrv //IS//AspectranDaemon`)
-* `uninstall-service.bat`: Windows 서비스 등록 해제
+`app/bin/procrun/` 내의 배치 스크립트와 `procrun.options` 설정을 사용하여 Windows 서비스 관리자에 등록합니다.
+* `install.bat`: `procrun.options`에 정의된 `SERVICE_NAME`(미지정 시 기본값 `AspectranService`) 이름으로 Windows 서비스 등록 (`prunsrv //IS//...`)
+* `uninstall.bat`: 등록된 Windows 서비스 등록 해제 (`prunsrv //DS//...`)
 
 ## 12. 실무 활용 시나리오
 

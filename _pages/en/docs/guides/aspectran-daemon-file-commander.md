@@ -17,38 +17,38 @@ File Commander starts from the simple concept that **"one file is one command."*
 
 ## 2. Internal Operation and Directory Structure
 
-File Commander uses a physically separated directory structure to manage the lifecycle of a command. All state transitions are performed via **Atomic Move**, which fundamentally prevents task loss or duplicate execution.
+File Commander uses a physically separated directory structure to manage the lifecycle of a command. All state transitions are performed via **file moves across isolated directories (`Files.move()`)**, which fundamentally prevents task loss or duplicate execution.
 
 ### Detailed Directory Roles
 1.  **`incoming/` (Input Queue)**
-    *   The gateway for external injection. When a user creates a `.apon` file containing a control command here, the processing begins.
+    *   The gateway for external injection. The default commands directory is `<basePath>/cmd` (overridable via the `aspectran.commandsPath` system property), and processing begins when a user creates a `.apon` command file inside `incoming/`.
     *   The poller monitors this directory at set intervals and ensures sequential processing by sorting files by name.
 2.  **`queued/` (Processing)**
     *   Indicates that the daemon has accepted the command and it is currently executing.
     *   The presence of a file in this directory is a critical status indicator meaning "task in progress or abnormally interrupted."
 3.  **`completed/` (Success History)**
     *   Stores the results of all successfully executed commands.
-    *   A timestamp in the format `yyyyMMddTHHmmssSSS` is added to the filename for accurate tracking of execution time.
+    *   A timestamp prefix in the format `yyyyMMdd'T'HHmmssSSS_` is prepended to the filename for accurate tracking of execution time.
 4.  **`failed/` (Failure Reports)**
-    *   Stores commands that failed to execute or had syntax errors.
-    *   Rather than just keeping the file, an integrated report is generated combining the error stack trace and the original content to aid in post-mortem analysis.
+    *   Stores commands that failed to execute or had syntax errors (execution failures receive the `yyyyMMdd'T'HHmmssSSS_` timestamp prefix, while malformed APON files retain their original filenames).
+    *   Rather than just keeping the file, an integrated report combining `result` (failure summary), `error` (stack trace), and `source` (original content) is recorded to aid in post-mortem analysis.
 
 ## 3. Core Mechanics: Stability and Reliability
 
 ### Step-by-Step Transaction Guarantee
-File Commander does not just read files; it goes through the following sophisticated transaction steps:
+File Commander does not just read files; it goes through the following transaction steps:
 
-1.  **Detection and Atomic Staging**: When moving a file from `incoming` to `queued`, it uses Java NIO's `StandardCopyOption.ATOMIC_MOVE`. Since this is performed as a single operation at the OS level, there is no risk of file corruption during copying.
-2.  **Asynchronous Execution and Immediate Rollback**: Commands are executed asynchronously in a separate thread pool. If execution is rejected because the thread pool is full, File Commander immediately returns the file from `queued` to `incoming`. This rollback mechanism solves the 'silent loss' problem where commands disappear without being executed.
-3.  **Automatic Error Reporting**: If an error occurs during the file parsing stage, an integrated APON file is created that preserves the original content in the `source` field and records the detailed exception in the `error` field.
+1.  **Detection and Isolated Staging**: When moving a file from `incoming/` to `queued/`, it uses Java NIO's `Files.move()` to immediately isolate the target file from the input queue under a unique path, preventing duplicate execution.
+2.  **Asynchronous Execution and Immediate Rollback**: Commands are executed asynchronously by `CommandExecutor` (for example, the `AsyncCommandExecutor` thread pool). If execution is rejected because the thread pool is saturated or another isolated command is running, File Commander immediately moves the file back from `queued/` to `incoming/` (`StandardCopyOption.REPLACE_EXISTING`). This rollback mechanism prevents the 'silent loss' problem where commands disappear without being executed.
+3.  **Automatic Error Reporting**: If an error occurs during the file parsing stage, an APON report file preserving the failure message in `result`, the detailed stack trace in `error`, and the original content in `source` is written to `failed/`.
 
 ### Isolated Command
 Commands such as system restart (`restart`) or shutdown (`quit`) can lead to unpredictable results if performed simultaneously with other business logic.
 *   Commands where `Command.isIsolated()` is `true` are guaranteed **exclusive execution** within the daemon.
-*   If an isolated command arrives while other general tasks are running, its execution is deferred or rolled back to wait for a safe point.
+*   If an isolated command arrives while other general tasks are running, it is rolled back to `incoming/` and retried once active tasks finish; similarly, incoming general tasks are rolled back and retried until the isolated command completes.
 
 ### Abnormal Termination Recovery (Requeue)
-Even if the daemon crashes unexpectedly, the files being processed remain in the `queued` directory. When the daemon restarts, the `requeue()` process runs and restores these files to `incoming`. This ensures that even in the event of a system failure, every injected control command is guaranteed to be executed at least once.
+Even if the daemon terminates abruptly, in-flight files remain in the `queued/` directory. When the daemon restarts and `DefaultFileCommander` initializes, it first cleans up leftover `.apon` files in `incoming/` and then runs `requeue()`. When both `daemon.polling.requeuable: true` and the command file's `requeuable` flag (default `true`) are enabled, pending files in `queued/` are restored to `incoming/` for re-execution (otherwise they are deleted). This ensures that essential control commands are not lost after an unexpected shutdown.
 
 ## 4. Creating and Registering Custom Commands
 
@@ -58,17 +58,31 @@ Users can define their own commands according to the characteristics of their se
 Inherit from `AbstractCommand` and write the control logic in the `execute` method. The following example implements a feature to switch a running server to maintenance mode.
 
 ```java
+package com.yourpackage;
+
+import com.aspectran.core.activity.request.ParameterMap;
+import com.aspectran.daemon.command.AbstractCommand;
+import com.aspectran.daemon.command.CommandParameters;
+import com.aspectran.daemon.command.CommandRegistry;
+import com.aspectran.daemon.command.CommandResult;
+
 public class MaintenanceModeCommand extends AbstractCommand {
+
+    private static final String NAMESPACE = "custom";
+    private static final String COMMAND_NAME = "maintenance";
+
+    private final Descriptor descriptor = new CommandDescriptor();
+
+    public MaintenanceModeCommand(CommandRegistry registry) {
+        super(registry, true); // Ensure exclusive execution (isolated=true) as it modifies state
+    }
 
     @Override
     public CommandResult execute(CommandParameters parameters) {
         try {
             // Extract mode (on/off) from injected parameters
-            String mode = null;
-            ItemHolderParameters itemHolder = parameters.getParameters();
-            if (itemHolder != null) {
-                mode = itemHolder.getString("mode");
-            }
+            ParameterMap params = getParameterMap(parameters);
+            String mode = (params != null ? params.getParameter("mode") : null);
 
             if (mode == null) {
                 return failed("The 'mode' parameter is required. (on/off)");
@@ -77,31 +91,47 @@ public class MaintenanceModeCommand extends AbstractCommand {
             boolean enable = "on".equalsIgnoreCase(mode);
 
             // Get a specific service bean from the application and change its state
-            MaintenanceService service = getDaemonService().getActivityContext().getBeanRegistry().getBean("maintenanceService");
+            MaintenanceService service = getDaemonService().getActivityContext()
+                    .getBeanRegistry().getBean(MaintenanceService.class, "maintenanceService");
             service.setMaintenanceMode(enable);
 
             String status = enable ? "enabled" : "disabled";
             return success("Service maintenance mode has been " + status + ".");
         } catch (Exception e) {
-            // Calling failed(e) automatically records the stack trace in the 'error' field.
+            // Calling failed(..., e) automatically records the stack trace in the 'error' field.
             return failed("Error changing maintenance mode", e);
         }
     }
 
     @Override
-    public boolean isIsolated() {
-        return true; // Ensure exclusive execution as it is a state-changing operation
+    public Descriptor getDescriptor() {
+        return descriptor;
     }
 
-    @Override
-    public Descriptor getDescriptor() {
-        return new CommandDescriptor("custom", "maintenance", "Control service maintenance mode");
+    private static class CommandDescriptor implements Descriptor {
+
+        @Override
+        public String getNamespace() {
+            return NAMESPACE;
+        }
+
+        @Override
+        public String getName() {
+            return COMMAND_NAME;
+        }
+
+        @Override
+        public String getDescription() {
+            return "Control service maintenance mode";
+        }
+
     }
+
 }
 ```
 
 ### Step 2: Registration
-Register the implemented class in the `aspectran-config.apon` file. For details on daemon configuration, please refer to the [Daemon Application Configuration (daemon)](/en/docs/guides/aspectran-configuration/) section.
+Register the implemented class in the `aspectran-config.apon` file. The default commands directory is `<basePath>/cmd`; to change it, pass `-Daspectran.commandsPath=/app/cmd` as a JVM system property. For details on daemon configuration, please refer to the [Daemon Application Configuration (daemon)](/en/docs/guides/aspectran-configuration/) section.
 
 ```apon
 daemon: {
@@ -110,8 +140,8 @@ daemon: {
     }
     polling: {
         pollingInterval: 1000
+        maxThreads: 1
         requeuable: true
-        incoming: /app/cmd/incoming
         enabled: true
     }
     commands: [
@@ -147,7 +177,7 @@ You can change the daemon's operational settings in real-time or query system in
     ```
 *   **Query System Information** (`11-sysinfo.apon`)
     ```apon
-    command: sysinfo
+    command: sysinfo 
     arguments: {
         item: {
             value: mem
@@ -192,8 +222,8 @@ Manage the state of the web server remotely.
     }
     ```
 
-### 5.3 Business Logic and Template Execution
-Directly call specific functions within the application.
+### 5.3 Business Logic and Translet Execution
+Directly invoke specific bean methods or registered Translets (including template-rendering Translets) within the application.
 
 *   **Call Bean Method** (`30-hello-action.apon`)
     ```apon
@@ -201,15 +231,10 @@ Directly call specific functions within the application.
     bean: helloActivity
     method: helloWorld
     ```
-*   **Execute Translet** (`31-hello-translet.apon`)
+*   **Execute Translet with Parameters** (`31-hello-translet.apon`)
     ```apon
     command: translet
     translet: hello
-    ```
-*   **Render Template** (`32-hello-template.apon`)
-    ```apon
-    command: template
-    template: hello
     parameters: {
         item: {
             name: what
@@ -271,7 +296,7 @@ Restart or shutdown the daemon itself.
 ## 6. Operational Considerations
 
 ### Preventing Restart Loops
-The `requeuable` property of `CommandParameters` is `true` by default. However, for the `quit` command that shuts down the system, if this value is `true`, the following situation may occur:
+The `requeuable` property of `CommandParameters` defaults to `true` when omitted (and applies when `daemon.polling.requeuable` is set to `true`). However, for the `quit` command that shuts down the system, if this value is `true`, the following situation may occur:
 1. `quit` command injected → Daemon is forced to close while attempting to shutdown.
 2. Daemon restarts → `requeue` restores the `quit` command to `incoming`.
 3. Daemon shuts down again immediately upon startup (infinite loop).
@@ -280,6 +305,6 @@ Therefore, it is safer to explicitly set `requeuable: false` when issuing shutdo
 
 ## 7. Conclusion and Future Extensibility
 
-Aspectran Daemon's File Commander provides a powerful and secure remote control environment through the most universal medium: the filesystem. The enhanced atomic transaction and detailed reporting features meet the high reliability requirements of enterprise environments.
+Aspectran Daemon's File Commander provides a powerful and secure remote control environment through the most universal medium: the filesystem. Isolated directory transitions, automatic rollback, and detailed failure reporting meet the high reliability requirements of enterprise environments.
 
 While maintaining this philosophy, File Commander is poised to evolve into a more professional distributed control system by extending the injection medium beyond the filesystem to **Database (DB)** or **Redis**-based queue services.

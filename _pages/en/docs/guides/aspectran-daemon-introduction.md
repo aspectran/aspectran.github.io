@@ -12,14 +12,14 @@ Aspectran Daemon is optimized for operating mission-critical, long-running backe
 ## 2. Core Architectural Philosophy & Features
 
 ### Unified Activity Architecture
-Following Aspectran's core architectural principle, the daemon environment shares the exact same transaction, AOP, and action execution pipeline via `DaemonActivity` as web environments (`ServletWebActivity`, `NettyActivity`) and the shell environment (`ShellActivity`).
+Following Aspectran's core architectural principle, the daemon environment shares the exact same transaction, AOP, and action execution pipeline via `DaemonActivity` as web environments (`ServletWebActivity`, `TowActivity`, `NettyActivity`) and the shell environment (`ShellActivity`).
 * Commands injected via files or background schedulers are executed inside a `DaemonActivity` instance, allowing existing business logic (Translets and Beans) to be reused in daemon environments without modifying a single line of code.
 
 ### Headless File-Based Remote Control (File Commander)
-Without exposing administrative HTTP ports or requiring SSH terminal sessions, operators can safely instruct and control the active daemon simply by placing APON-formatted command files into a designated directory (`cmd/incoming`).
-* **Atomic File Moves**: Eliminates race conditions, duplicate execution, and file corruption at the OS level.
-* **Asynchronous Execution & Automatic Rollback**: Requeues commands back to the incoming queue if thread pools are saturated.
-* **Post-Mortem Error Reporting**: Automatically captures complete exception stack traces alongside original inputs upon failure.
+Without exposing administrative HTTP ports or requiring SSH terminal sessions, operators can safely instruct and control the active daemon simply by placing APON-formatted command files into a designated directory (default `<basePath>/cmd/incoming`).
+* **Isolated Directory Transitions**: Moves command files from `incoming/` to `queued/` upon ingestion, preventing duplicate execution and silent job loss.
+* **Asynchronous Execution & Automatic Rollback**: Immediately returns commands back to `incoming/` if worker thread pools are saturated.
+* **Post-Mortem Error Reporting**: Automatically writes diagnostic report files containing detailed exception stack traces to `failed/` upon failure.
 
 ### Comprehensive OS Service Integration
 Integrates with Apache Commons Daemon to provide native service management across diverse enterprise operating environments:
@@ -40,7 +40,7 @@ Aspectran Daemon comprises the top-level service coordinator (`DaemonService`), 
 |           /app/cmd/incoming  -->  .apon command files       |
 +-------------------------------------------------------------+
                               |
-                              v (Polling & Atomic Move)
+                              v (Polling & Move to queued/)
 +-------------------------------------------------------------+
 |                     DefaultFileCommander                    |
 |          incoming/  -->  queued/  -->  completed/ failed/   |
@@ -69,11 +69,11 @@ Aspectran Daemon comprises the top-level service coordinator (`DaemonService`), 
 
 ### Key Components
 * **`DaemonService` (`DefaultDaemonService`)**: Manages the complete lifecycle of the daemon (initialize, start, pause, restart, destroy), internal thread pools, and background resources.
-* **`FileCommander` (`DefaultFileCommander`)**: Periodically monitors the `incoming` directory, detects new command files, and transitions them atomically for execution.
+* **`FileCommander` (`DefaultFileCommander`)**: Periodically monitors the `incoming/` subdirectory inside the commands directory (default `<basePath>/cmd`, overridable via the `aspectran.commandsPath` system property), detects new command files, and moves them to `queued/` for execution.
 * **`AsyncCommandExecutor`**: Dispatches ingested commands asynchronously to background worker threads.
 * **`DaemonActivity`**: The execution context for a single command invocation (Translet or Action).
   * `DaemonRequestAdapter`: Converts APON arguments and parameters into Translet request attributes.
-  * `DaemonResponseAdapter`: Writes execution results to specified target files or response logs.
+  * `DaemonResponseAdapter`: Writes Translet execution output (e.g., `text/plain`) to a provided `Writer` (such as `OutputStringWriter`), which `TransletCommand` captures into the `result` field of the completed command file.
   * `DaemonSessionAdapter`: Manages execution session state for daemon activities.
 
 ## 4. Execution Modes & Launcher Classes
@@ -93,15 +93,14 @@ Standard built-in commands available for injection via File Commander:
 
 | Command | Description | Key Parameters & Attributes |
 | :--- | :--- | :--- |
-| `invokeAction` | Directly invokes a specific bean method (Action). | `bean`: Bean ID, `method`: Method name |
-| `translet` | Executes a registered Translet business workflow. | `translet`: Translet name, `parameters`: Request parameters |
-| `template` | Renders a specified template and writes output to disk. | `template`: Template ID, `parameters`: Template token values |
-| `component` | Inspects registered Translets, Aspects, Jobs, and Beans. | `type`: `translet`/`aspect`/`job`, `mode`: `list`/`list-all`/`detail` |
-| `sysinfo` | Queries JVM memory, system properties, and OS statistics. | `arguments`: `mem`, `props` |
-| `pollingInterval` | Dynamically updates the File Commander polling interval (ms). | `arguments`: New interval in milliseconds (long) |
-| `netty` / `undertow` / `jetty` | Controls embedded web servers (start, stop, restart, status). | `mode`: `start`/`stop`/`restart`/`status`, `server`: Server bean ID |
-| `restart` | Hot-reloads all resources and restarts the Aspectran context. | `isolated`: `true` (executes in isolation) |
-| `quit` | Gracefully shuts down the daemon process. | `requeuable`: `false` (prevents restart loops) |
+| `invokeAction` | Directly invokes a specific bean method (Action). | `bean`: Bean ID (or `class:className`), `method`: Method name, `arguments`: Method arguments, `properties`: Bean properties |
+| `translet` | Executes a registered Translet workflow (including template rendering). | `translet`: Translet name (supports method prefixes), `parameters`: Request parameters, `attributes`: Request attributes |
+| `component` | Inspects and controls registered Aspects, Translets, Jobs, and Schedules. | `type`: `aspect`/`translet`/`job`/`schedule`, `mode`: `list`/`list-all`/`detail`/`detail-all`/`enable`/`disable`, `targets`: Target names |
+| `sysinfo` | Queries JVM memory, classpath, system properties, and GC information and writes it to `result`. | `arguments`: `props`, `cp`, `mem`, `gc` |
+| `pollingInterval` | Dynamically updates the File Commander polling interval (ms). | `arguments`: New interval in milliseconds (`long`, minimum `1000` ms) |
+| `netty` / `undertow` / `jetty` | Controls embedded web servers (start, stop, restart, status). | `mode`: `start`/`stop`/`restart`/`status`, `server`: Server bean ID (e.g., `netty.server`) |
+| `restart` | Hot-reloads all resources and restarts the Aspectran context (runs exclusively as an `isolated` command). | `requeuable`: `false` (to prevent re-execution) or `true` |
+| `quit` | Gracefully shuts down the daemon process (runs exclusively as an `isolated` command). | `requeuable`: `false` (prevents restart loops) |
 
 ## 6. Headless File-Based Remote Control (File Commander)
 
@@ -110,14 +109,14 @@ File Commander utilizes a physically segregated directory structure to manage co
 ### 1) Directory Structure and Responsibilities
 * **`incoming/` (Incoming Queue)**: The gateway where external systems or administrators drop `.apon` command files.
 * **`queued/` (Processing)**: Indicates that the command has been ingested and is currently executing in a worker thread.
-* **`completed/` (Success History)**: Successfully finished command files are archived here with execution timestamps (`yyyyMMddTHHmmssSSS`).
-* **`failed/` (Failure Reports)**: Failed or malformed commands are moved here alongside comprehensive exception stack traces.
+* **`completed/` (Success History)**: Successfully finished command files are archived here with a timestamp prefix (`yyyyMMdd'T'HHmmssSSS_`), and execution output is stored in the `result` field.
+* **`failed/` (Failure Reports)**: Failed commands are archived here with a timestamp prefix (malformed files keep their original filename), alongside detailed stack traces in `error` and original content in `source`.
 
 ### 2) Core Reliability Guarantees
-* **Atomic Ingestion (Atomic Move)**: Files are moved using `StandardCopyOption.ATOMIC_MOVE`, ensuring corruption-free, single-operation transitions at the filesystem level.
-* **Thread Pool Saturation Rollback**: If worker threads are exhausted, the file is immediately rolled back from `queued` to `incoming` to prevent silent job loss.
-* **Isolated Commands**: System-critical commands such as `restart` or `quit` are guaranteed isolated execution after active business jobs complete.
-* **Crash Recovery (Requeue)**: If the daemon terminates abruptly, uncompleted jobs left in `queued` are automatically restored to `incoming` upon restart.
+* **Isolated Directory Transitions**: Files are transitioned via `Files.move()` from `incoming/` to `queued/` for processing and then to `completed/` or `failed/`, physically isolating command states to prevent duplicate execution.
+* **Thread Pool Saturation Rollback**: If worker threads are exhausted or another isolated command is running, the file is immediately rolled back from `queued/` to `incoming/` (`StandardCopyOption.REPLACE_EXISTING`) to prevent silent job loss.
+* **Isolated Commands**: System-critical commands such as `restart` or `quit` (`Command.isIsolated() == true`) are guaranteed isolated execution after active commands complete.
+* **Crash Recovery (Requeue)**: At daemon startup, `DefaultFileCommander` cleans up leftover `.apon` files in `incoming/`, and moves uncompleted `.apon` files in `queued/` back to `incoming/` only when both `polling.requeuable: true` and the command file's `requeuable` flag (default `true`) are enabled.
 
 ## 7. Configuration Guide (`aspectran-config.apon`)
 
@@ -131,10 +130,11 @@ daemon: {
     }
 
     # File Commander polling configuration
+    # The default commands directory is <basePath>/cmd; override via -Daspectran.commandsPath=...
     polling: {
         pollingInterval: 5000       # Polling interval in milliseconds
+        maxThreads: 1               # Internal File Commander worker threads (optional)
         requeuable: true            # Automatic recovery of pending jobs on startup
-        incoming: /app/cmd/incoming # Target directory to watch (optional)
         enabled: true               # Enable File Commander
     }
 
@@ -172,7 +172,7 @@ Example APON command files ready to be placed into `cmd/incoming`:
 
 ### 1) Query System Statistics (`11-sysinfo.apon`)
 ```apon
-command: sysinfo
+command: sysinfo 
 arguments: {
     item: {
         value: mem
@@ -224,18 +224,31 @@ Create custom control commands for domain-specific operations (e.g., emergency c
 ```java
 package com.aspectran.demo.daemon;
 
-import com.aspectran.core.component.bean.ItemHolderParameters;
+import com.aspectran.core.activity.request.ParameterMap;
 import com.aspectran.daemon.command.AbstractCommand;
 import com.aspectran.daemon.command.CommandParameters;
+import com.aspectran.daemon.command.CommandRegistry;
 import com.aspectran.daemon.command.CommandResult;
 
 public class CacheEvictCommand extends AbstractCommand {
 
+    private static final String NAMESPACE = "custom";
+    private static final String COMMAND_NAME = "cacheEvict";
+
+    private final Descriptor descriptor = new CommandDescriptor();
+
+    public CacheEvictCommand(CommandRegistry registry) {
+        super(registry);
+    }
+
     @Override
     public CommandResult execute(CommandParameters parameters) {
         try {
-            ItemHolderParameters itemHolder = parameters.getParameters();
-            String cacheName = (itemHolder != null ? itemHolder.getString("cacheName") : "all");
+            ParameterMap params = getParameterMap(parameters);
+            String cacheName = (params != null ? params.getParameter("cacheName") : null);
+            if (cacheName == null) {
+                cacheName = "all";
+            }
 
             // Look up cache manager bean from Application Context
             CacheService cacheService = getDaemonService().getActivityContext()
@@ -250,7 +263,26 @@ public class CacheEvictCommand extends AbstractCommand {
 
     @Override
     public Descriptor getDescriptor() {
-        return new CommandDescriptor("custom", "cacheEvict", "Evicts specified application cache");
+        return descriptor;
+    }
+
+    private static class CommandDescriptor implements Descriptor {
+
+        @Override
+        public String getNamespace() {
+            return NAMESPACE;
+        }
+
+        @Override
+        public String getName() {
+            return COMMAND_NAME;
+        }
+
+        @Override
+        public String getDescription() {
+            return "Evicts specified application cache";
+        }
+
     }
 
 }
@@ -260,11 +292,12 @@ Register the custom command in `aspectran-config.apon` under `daemon.commands`.
 
 ## 10. Running in Development Environment (IDE)
 
-Create a test runner class (`DemoTestDaemon.java`) under `src/test/java` to launch and debug the daemon and scheduler directly in an IDE:
+Create a test runner class (`DemoDaemon.java`) under `src/test/java` to launch and debug the daemon and scheduler directly in an IDE:
 
 ```java
 package com.aspectran.demo;
 
+import com.aspectran.core.context.env.EnvironmentProfiles;
 import com.aspectran.daemon.DefaultDaemon;
 import com.aspectran.utils.ResourceUtils;
 
@@ -273,9 +306,11 @@ import java.io.IOException;
 
 import static com.aspectran.core.context.config.AspectranConfig.BASE_PATH_PROPERTY;
 
-public class DemoTestDaemon {
+public class DemoDaemon {
 
     public static void main(String[] args) {
+        System.setProperty(EnvironmentProfiles.ACTIVE_PROFILES_PROPERTY, "daemon");
+
         try {
             File baseDir = new File(ResourceUtils.getResourceAsFile(""), "../../app");
             System.setProperty(BASE_PATH_PROPERTY, baseDir.getCanonicalPath()); // for logback
@@ -296,15 +331,15 @@ public class DemoTestDaemon {
 ## 11. Production Deployment & Service Registration
 
 ### 1) Universal Shell Scripts (`daemon.sh` / `daemon.bat`)
-Manage background Java processes in Linux/macOS environments:
+Manage background Java processes in Linux/macOS environments. Options such as `--debug` must be passed before the command (`start`, `stop`, `restart`, `status`, `version`, etc.):
 
 ```bash
 $ cd app/bin
-$ ./daemon.sh start      # Start daemon in background
-$ ./daemon.sh status     # Check process status
-$ ./daemon.sh --debug    # Run with detailed debug logging
-$ ./daemon.sh restart    # Restart daemon
-$ ./daemon.sh stop       # Gracefully stop daemon
+$ ./daemon.sh start          # Start daemon in background
+$ ./daemon.sh status         # Check process status
+$ ./daemon.sh --debug start  # Start with detailed debug logging
+$ ./daemon.sh restart        # Restart daemon
+$ ./daemon.sh stop           # Gracefully stop daemon
 ```
 
 ### 2) Unix/Linux System Service via `jsvc` (`jsvc-daemon.sh`)
@@ -334,9 +369,9 @@ WantedBy=multi-user.target
 ```
 
 ### 3) Windows `Procrun` Service Registration
-Register as a native Windows service using the batch scripts in `app/bin/procrun/`:
-* `install-service.bat`: Registers the Windows Service (`prunsrv //IS//AspectranDaemon`)
-* `uninstall-service.bat`: Unregisters the service
+Register as a native Windows service using the batch scripts and `procrun.options` configuration in `app/bin/procrun/`:
+* `install.bat`: Registers the Windows Service under the `SERVICE_NAME` configured in `procrun.options` (defaults to `AspectranService` if unspecified; `prunsrv //IS//...`)
+* `uninstall.bat`: Unregisters the Windows Service (`prunsrv //DS//...`)
 
 ## 12. Practical Application Scenarios
 
