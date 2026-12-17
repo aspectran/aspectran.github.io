@@ -84,6 +84,8 @@ docs:
               items:
                 - title: Standard REST Response Handling Guide
                   url: /en/docs/guides/practical-guide-to-rest-response/
+                - title: Practical Guide to the Aspectran REST Request Client
+                  url: /en/docs/guides/practical-guide-to-rest-request/
                 - title: Practical Guide to Aspectran File Uploads
                   url: /en/docs/guides/practical-guide-to-file-upload/
                 - title: Guide to Applying Thymeleaf Layout in Aspectran

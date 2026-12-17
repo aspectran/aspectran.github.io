@@ -84,6 +84,8 @@ docs:
               items:
                 - title: Aspectran의 표준 REST 응답 처리 가이드
                   url: /ko/docs/guides/practical-guide-to-rest-response/
+                - title: Aspectran REST 요청 클라이언트 실전 가이드
+                  url: /ko/docs/guides/practical-guide-to-rest-request/
                 - title: Aspectran 파일 업로드 실용 가이드
                   url: /ko/docs/guides/practical-guide-to-file-upload/
                 - title: Aspectran에서 Thymeleaf 레이아웃 적용 가이드
