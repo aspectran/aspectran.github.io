@@ -18,9 +18,7 @@
 {% comment %}<link rel="stylesheet" type="text/css" href="https://assets.aspectran.com/bootstrap@5.3.9/css/aspectran.css"/>{% endcomment %}
 {% endif %}
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.13.2/font/bootstrap-icons.min.css" integrity="sha256-ecmcGh4Ok3+AilgWVyi37QCADwLvXvz80Q3+cUZOZ10=" crossorigin="anonymous">
-<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.9/dist/js/bootstrap.bundle.min.js" integrity="sha384-WyOxWvTyr1QaMPfiPJSv76iReVthorl5uWlFtZPyK0IEB0hGzo9y5Bp9mYanr8Bu" crossorigin="anonymous"></script>
-
-<script src="https://code.jquery.com/jquery-3.7.1.min.js" integrity="sha256-/JqT3SQfawRcv/BIHPThkBvs0OEvtFFmqPF/lYI/Cxo=" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.9/dist/js/bootstrap.bundle.min.js" integrity="sha384-WyOxWvTyr1QaMPfiPJSv76iReVthorl5uWlFtZPyK0IEB0hGzo9y5Bp9mYanr8Bu" crossorigin="anonymous" defer></script>
 
 {% if site.google_site_verification %}
 <meta name="google-site-verification" content="{{ site.google_site_verification }}">{% endif %}
@@ -75,7 +73,5 @@
     {% endif %}
   {% endfor %}
 {% endif %}
-
-<link type="text/plain" rel="author" href="{{ site.url }}/humans.txt">
 
 {% include _critical-style.html %}

@@ -1,27 +1,4 @@
-<script src="{{ '/assets/js/global.js' | relative_url }}?v={{ site.time | date: '%s' }}" defer></script>
-<script src="{{ '/assets/js/navigation.js' | relative_url }}?v={{ site.time | date: '%s' }}" defer></script>
-<script src="{{ '/assets/js/sidebar.js' | relative_url }}?v={{ site.time | date: '%s' }}" defer></script>
-
-{% if page.header.image_fullwidth or page.header.slide_images and page.header.slide_images[0] %}
-<script src="https://cdn.jsdelivr.net/gh/aspectran/aspectran-assets@main/assets/js/jquery.backstretch.min.js"></script>
-{% endif %}
-
-{% if page.header.image_fullwidth %}
-<script>
-  $("#masthead").backstretch("{{ site.urlimg }}{{ page.header.image_fullwidth }}", {fade: 900, bgcolor: '#2A2E31'});
-</script>
-{% endif %}
-
-{% if page.header.slide_images and page.header.slide_images[0] %}
-<script>
-  $("#masthead").backstretch([
-    "{{ site.urlimg }}{{ page.header.slide_images[0] }}"
-  {% for image in page.header.slide_images %}
-    {% if forloop.index > 1 %}, "{{ site.urlimg }}{{ image }}"{% endif %}
-  {% endfor %}
-  ], {duration: 2300, fade: 900});
-</script>
-{% endif %}
+<script src="{{ '/assets/js/aspectran.js' | relative_url }}?v={{ site.time | date: '%s' }}" defer></script>
 
 {% if page.mermaid %}
   {% include _mermaid.html %}

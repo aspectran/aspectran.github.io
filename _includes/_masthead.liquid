@@ -1,5 +1,5 @@
 {% if page.title or page.headline or page.subheadline or page.teaser %}
-  {% unless page.header.image_fullwidth or page.header.slide_images %}
+  {% unless page.header.image_fullwidth %}
 
     <div id="masthead">
       <div class="container">
@@ -42,7 +42,7 @@
 
   {% else %}
 
-    <div id="masthead" class="masthead-with-image">
+    <div id="masthead" class="masthead-with-image" data-bg-image="{{ site.urlimg }}{{ page.header.image_fullwidth }}" data-bg-color="#2A2E31" data-bg-fade="900">
       <div class="container">
         <header>
         {% if page.inside_heading != true %}

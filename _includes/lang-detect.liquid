@@ -1,7 +1,7 @@
 <!-- Language detection -->
 <script>
   (() => {
-    {% include _lang-detect.js %}
+    {% include js/_lang-detect.js %}
     const langCode = getPreferredLangCode();
     if (langCode) {
       window.location.href = "/" + langCode + "{% if include.permalink %}{{ include.permalink }}{% else %}/{% endif %}";

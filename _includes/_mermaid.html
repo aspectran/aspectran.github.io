@@ -1,6 +1,6 @@
 <style>
   code.language-mermaid,
-  .mermaid {
+  .mermaid-diagram {
     display: flex;
     justify-content: center;
     text-align: center;
@@ -11,11 +11,11 @@
     transition: opacity 0.15s ease-in-out;
   }
   code.language-mermaid:hover,
-  .mermaid:hover {
+  .mermaid-diagram:hover {
     opacity: 0.9;
   }
   code.language-mermaid svg,
-  .mermaid svg {
+  .mermaid-diagram svg {
     margin: 0 auto;
     max-width: 100%;
     height: auto;
@@ -149,21 +149,94 @@
   }
 </style>
 <script type="module">
-  import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@12.3.0/+esm';
-  mermaid.initialize({
-    startOnLoad: true,
-    theme: document.documentElement.getAttribute('data-bs-theme') === 'dark' ? 'dark' : 'redux-color',
-    darkMode: document.documentElement.getAttribute('data-bs-theme') === 'dark'
+  import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@13.0.0/dist/mermaid.esm.min.mjs';
+
+  const prepareMermaidContainers = () => {
+    document.querySelectorAll('pre > code.language-mermaid').forEach((code) => {
+      const pre = code.parentElement;
+      const div = document.createElement('div');
+      div.className = 'mermaid-diagram';
+      div.textContent = code.textContent;
+      pre.replaceWith(div);
+    });
+    document.querySelectorAll('.mermaid:not(svg)').forEach((el) => {
+      el.classList.remove('mermaid');
+      el.classList.add('mermaid-diagram');
+    });
+  };
+
+  const getMermaidNodes = () => Array.from(document.querySelectorAll('.mermaid-diagram, .language-mermaid'));
+
+  const renderDiagrams = async () => {
+    const isDark = document.documentElement.getAttribute('data-bs-theme') === 'dark';
+    mermaid.initialize({
+      startOnLoad: false,
+      theme: isDark ? 'redux-dark-color' : 'redux-color',
+      darkMode: isDark
+    });
+
+    const nodes = getMermaidNodes();
+    if (!nodes.length) {
+      return;
+    }
+
+    nodes.forEach((node) => {
+      if (!node.dataset.mermaidSrc) {
+        node.dataset.mermaidSrc = node.textContent;
+      } else {
+        node.removeAttribute('data-processed');
+        node.textContent = node.dataset.mermaidSrc;
+      }
+    });
+
+    try {
+      await mermaid.run({
+        querySelector: '.mermaid-diagram, .language-mermaid'
+      });
+    } catch (err) {
+      console.error('Mermaid render failed:', err);
+    }
+  };
+
+  prepareMermaidContainers();
+  await renderDiagrams();
+
+  let themeDebounceTimer = null;
+  const themeObserver = new MutationObserver(() => {
+    clearTimeout(themeDebounceTimer);
+    themeDebounceTimer = setTimeout(() => {
+      renderDiagrams();
+    }, 50);
   });
-  await mermaid.run({
-    querySelector: '.language-mermaid'
+  themeObserver.observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ['data-bs-theme']
   });
 
   /* Mermaid zoom modal logic */
-  document.querySelectorAll('.language-mermaid, .mermaid').forEach(container => {
-    container.addEventListener('click', () => {
-      const svg = container.querySelector('svg');
-      if (!svg) return;
+  let zoomRenderSeq = 0;
+  getMermaidNodes().forEach((container) => {
+    container.addEventListener('click', async () => {
+      if (document.getElementById('mermaid-zoom-overlay')) return;
+      const inlineSvg = container.querySelector('svg');
+      if (!inlineSvg) return;
+
+      let modalSvg = null;
+      const source = container.dataset.mermaidSrc;
+      if (source) {
+        try {
+          const { svg: renderedSvg } = await mermaid.render('mermaid-zoom-' + (++zoomRenderSeq), source);
+          const tmp = document.createElement('div');
+          tmp.innerHTML = renderedSvg;
+          modalSvg = tmp.querySelector('svg');
+        } catch (err) {
+          console.error('Mermaid modal render failed:', err);
+        }
+      }
+      if (!modalSvg) {
+        modalSvg = inlineSvg.cloneNode(true);
+      }
+      if (document.getElementById('mermaid-zoom-overlay')) return;
 
       const overlay = document.createElement('div');
       overlay.id = 'mermaid-zoom-overlay';
@@ -219,55 +292,54 @@
       const svgContainer = document.createElement('div');
       svgContainer.className = 'mermaid-svg-container';
 
-      const clonedSvg = svg.cloneNode(true);
-      clonedSvg.removeAttribute('style');
-      clonedSvg.removeAttribute('width');
-      clonedSvg.removeAttribute('height');
+      modalSvg.style.removeProperty('max-width');
+      modalSvg.removeAttribute('width');
+      modalSvg.removeAttribute('height');
 
-        const isMobile = window.innerWidth <= 768;
-        let vbWidth = 800;
-        let vbHeight = 600;
+      const isMobile = window.innerWidth <= 768;
+      let vbWidth = 800;
 
-        const viewBox = clonedSvg.getAttribute('viewBox');
-        if (viewBox) {
-          const parts = viewBox.split(/[\s,]+/).map(Number);
-          if (parts.length === 4 && parts[2] > 0) {
-            vbWidth = parts[2];
-            vbHeight = parts[3];
-          }
-        } else if (svg.clientWidth > 0) {
-          vbWidth = svg.clientWidth;
-          vbHeight = svg.clientHeight || 600;
+      const viewBox = modalSvg.getAttribute('viewBox');
+      if (viewBox) {
+        const parts = viewBox.split(/[\s,]+/).map(Number);
+        if (parts.length === 4 && parts[2] > 0) {
+          vbWidth = parts[2];
         }
+      } else if (inlineSvg.clientWidth > 0) {
+        vbWidth = inlineSvg.clientWidth;
+      }
 
-        if (isMobile) {
-          /* On mobile, fit diagram within available screen width with slight padding */
-          const availableWidth = Math.max(window.innerWidth - 32, 280);
-          baseWidth = Math.min(vbWidth, availableWidth);
+      if (isMobile) {
+        /* On mobile, fit diagram within available screen width with slight padding */
+        const availableWidth = Math.max(window.innerWidth - 32, 280);
+        baseWidth = Math.min(vbWidth, availableWidth);
+      } else {
+        /* On desktop, scale up small diagrams while bounding huge ones to dialog width */
+        const availableWidth = Math.min(window.innerWidth * 0.88, 1400);
+        if (vbWidth < 650) {
+          baseWidth = Math.min(Math.max(vbWidth * 1.4, 600), availableWidth);
         } else {
-          /* On desktop, scale up small diagrams while bounding huge ones to dialog width */
-          const availableWidth = Math.min(window.innerWidth * 0.88, 1400);
-          if (vbWidth < 650) {
-            baseWidth = Math.min(Math.max(vbWidth * 1.4, 600), availableWidth);
-          } else {
-            baseWidth = Math.min(vbWidth, availableWidth);
-          }
+          baseWidth = Math.min(vbWidth, availableWidth);
         }
+      }
 
-        const applyScale = () => {
-          const targetWidth = Math.round(baseWidth * currentScale);
-          clonedSvg.style.width = `${targetWidth}px`;
-          zoomResetBtn.textContent = `${Math.round(currentScale * 100)}%`;
-        };
+      const applyScale = () => {
+        const targetWidth = Math.round(baseWidth * currentScale);
+        modalSvg.style.width = `${targetWidth}px`;
+        zoomResetBtn.textContent = `${Math.round(currentScale * 100)}%`;
+      };
 
-        applyScale();
+      applyScale();
 
-      svgContainer.appendChild(clonedSvg);
+      svgContainer.appendChild(modalSvg);
       body.appendChild(svgContainer);
 
       dialog.appendChild(header);
       dialog.appendChild(body);
       overlay.appendChild(dialog);
+
+      const prevBodyOverflow = document.body.style.overflow;
+      document.body.style.overflow = 'hidden';
       document.body.appendChild(overlay);
 
       zoomInBtn.addEventListener('click', (e) => {
@@ -294,19 +366,15 @@
 
       /* Mouse Drag to Pan */
       let isDown = false;
-      let startX = 0;
-      let startY = 0;
-      let scrollLeft = 0;
-      let scrollTop = 0;
+      let lastX = 0;
+      let lastY = 0;
 
       body.addEventListener('mousedown', (e) => {
         if (e.target.closest('.mermaid-control-btn')) return;
         isDown = true;
         body.classList.add('is-dragging');
-        startX = e.pageX - body.offsetLeft;
-        startY = e.pageY - body.offsetTop;
-        scrollLeft = body.scrollLeft;
-        scrollTop = body.scrollTop;
+        lastX = e.clientX;
+        lastY = e.clientY;
       });
 
       const handleMouseUp = () => {
@@ -316,16 +384,17 @@
         }
       };
 
-      window.addEventListener('mouseup', handleMouseUp);
-
-      body.addEventListener('mousemove', (e) => {
+      const handleMouseMove = (e) => {
         if (!isDown) return;
         e.preventDefault();
-        const x = e.pageX - body.offsetLeft;
-        const y = e.pageY - body.offsetTop;
-        body.scrollLeft = scrollLeft - (x - startX);
-        body.scrollTop = scrollTop - (y - startY);
-      });
+        body.scrollLeft -= e.clientX - lastX;
+        body.scrollTop -= e.clientY - lastY;
+        lastX = e.clientX;
+        lastY = e.clientY;
+      };
+
+      window.addEventListener('mouseup', handleMouseUp);
+      window.addEventListener('mousemove', handleMouseMove);
 
       /* Wheel Zoom (Ctrl+Wheel or Meta+Wheel) */
       body.addEventListener('wheel', (e) => {
@@ -342,10 +411,30 @@
 
       requestAnimationFrame(() => overlay.classList.add('show'));
 
+      let isClosing = false;
+      const handleKeydown = (e) => {
+        if (e.key === 'Escape') {
+          closeOverlay();
+        }
+      };
+
       const closeOverlay = () => {
+        if (isClosing) return;
+        isClosing = true;
         window.removeEventListener('mouseup', handleMouseUp);
+        window.removeEventListener('mousemove', handleMouseMove);
+        document.removeEventListener('keydown', handleKeydown);
+        document.body.style.overflow = prevBodyOverflow;
         overlay.classList.remove('show');
-        setTimeout(() => overlay.remove(), 200);
+        let removed = false;
+        const removeOverlay = () => {
+          if (!removed) {
+            removed = true;
+            overlay.remove();
+          }
+        };
+        overlay.addEventListener('transitionend', removeOverlay, { once: true });
+        setTimeout(removeOverlay, 250);
       };
 
       closeBtn.addEventListener('click', (e) => {
@@ -359,12 +448,6 @@
         }
       });
 
-      const handleKeydown = (e) => {
-        if (e.key === 'Escape') {
-          closeOverlay();
-          document.removeEventListener('keydown', handleKeydown);
-        }
-      };
       document.addEventListener('keydown', handleKeydown);
     });
   });

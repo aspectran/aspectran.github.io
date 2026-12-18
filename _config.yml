@@ -70,6 +70,9 @@ exclude:
   - LICENSE
   - README.md
   - aspectran.github.io.iml
+  - jekyll.sh
+  - vendor/
+  - .bundle/
 
 
 # Theme works best with Kramdown (using the table of contents function)
