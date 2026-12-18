@@ -1,7 +1,7 @@
 ---
 title: AppMon 메시지 프로토콜 명세
 teaser:
-subheadline: Aspectow Aspectow AppMon
+subheadline: Aspectow AppMon
 ---
 
 AppMon 서버와 클라이언트 간의 실시간 데이터 통신 및 제어 패킷을 위한 메시지 형식과 프로토콜 규격을 정의합니다.
