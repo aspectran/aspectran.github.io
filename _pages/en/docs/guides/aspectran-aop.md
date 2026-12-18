@@ -113,7 +113,7 @@ The `<joinpoint>` element precisely specifies where and when advice should be tr
 Pointcuts are defined in APON format and follow this pattern:
 
 <div style="overflow-x: auto; overflow-y: hidden; scrollbar-width: none;">
-  <div style="display: inline-flex; align-items: center; gap: 6px; font-family: monospace; font-size: 0.95em; margin-bottom: 1rem;">
+  <div style="display: inline-flex; align-items: center; gap: 6px; font-family: var(--bs-font-monospace); font-size: 0.95em; margin-bottom: 1rem;">
     <span style="background: rgba(59, 130, 246, 0.12); border: 1px solid rgba(59, 130, 246, 0.35); padding: 3px 8px; border-radius: 4px;">transletPattern</span>
     <span style="color: #f87171; font-weight: bold; font-size: 1.15em;">@</span>
     <span style="background: rgba(245, 158, 11, 0.12); border: 1px solid rgba(245, 158, 11, 0.35); padding: 3px 8px; border-radius: 4px;">beanOrClassPattern</span>
