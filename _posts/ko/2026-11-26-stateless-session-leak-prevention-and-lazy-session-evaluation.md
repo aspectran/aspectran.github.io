@@ -79,7 +79,7 @@ Aspectran을 처음 설계할 당시 [SessionAdapter.java](https://github.com/as
 `ActivityEventAdvice`가 `before()`에서 세션을 미리 확보하려 했던 데에는 서블릿 표준 컨테이너의 구조적 제약이라는 나름의 이유가 있었습니다:
 
 ```
-[클라이언트 요청] 
+[클라이언트 요청]
       │
       ▼
 ┌───────────────┐
@@ -158,33 +158,33 @@ Aspectran은 이 복합적인 문제를 근본적으로 해결하기 위해 코�
 flowchart TD
     Req["HTTP 클라이언트 요청 (무상태 / 일반 세션)"] --> AdvBefore["ActivityEventAdvice.before()<br/>(startTime 기록, sessionAdapter.getId() 안전 확인)"]
     AdvBefore --> ExecTranslet["Translet Action / 비즈니스 로직 실행"]
-    
+
     ExecTranslet --> ViewDispatch["뷰 디스패칭 (JSP 포워딩)"]
     ViewDispatch --> ReqWrap["ActivityRequestWrapper.getSession(true) 가로채기"]
-    
+
     ReqWrap --> CheckReal{"실제 컨테이너 세션<br/>존재 여부"}
     CheckReal -->|"세션 이미 존재"| ReturnReal["실제 HttpSession 반환"]
     CheckReal -->|"세션 없음"| ReturnLazy["가상 래퍼 LazyHttpSession 반환"]
-    
+
     ReturnLazy --> CheckOp{"JSP 뷰 연산 성격"}
     CheckOp -->|"단순 속성 읽기 / getId()"| ZeroByte["컨테이너 세션 미생성 유지 (0 Byte)"]
     CheckOp -->|"setAttribute() 등 상태 변경"| RealizeSess["getRealSession(true) 호출<br/>(실제 컨테이너 세션 동적 승격)"]
-    
+
     ExecTranslet --> AdvAfter["ActivityEventAdvice.after()<br/>(최종 상태 단 1회 안전 관찰: Single Observation)"]
     AdvAfter --> EvalSess{"최종 세션 존재 여부<br/>(sessionId != null)"}
-    
+
     EvalSess -->|"Yes (정식 세션)"| EvtSess["AppMon 이벤트 JSON<br/>(sessionId, activityCount)"]
     EvalSess -->|"No (sessionId == null)"| CheckTerm{"로그아웃 파기 여부<br/>(previousSessionId != null)"}
-    
+
     CheckTerm -->|"Yes (방금 세션 만료)"| EvtTerm["임시 카드 미발행<br/>(기존 세션 카드 자연 소멸)"]
     CheckTerm -->|"No (순수 무상태 요청)"| GenAnon["clientKey = anon:md5(IP|UA) 생성<br/>국가 코드 추출"]
-    
+
     GenAnon --> EvtAnon["AppMon 이벤트 JSON<br/>(clientKey, IP, Country)"]
-    
+
     EvtSess --> Dash["AppMon 대시보드 브로드캐스트"]
     EvtTerm --> Dash
     EvtAnon --> Dash
-    
+
     Dash --> DashView{"대시보드 렌더링"}
     DashView -->|"sessionId"| DashSess["정식 세션 카드 표시<br/>(동일 IP의 기존 임시 카드 즉시 제거: Handover)"]
     DashView -->|"clientKey"| DashAnon["임시 상주 카드(tempResident) 집약<br/>(동일 봇 단일 카드 카운팅, 30초 자동 소멸)"]
@@ -465,7 +465,7 @@ public class LazyHttpSession implements HttpSession {
 2. **정식 세션 승격 시 카드 즉시 인계 (Handover)**:
    * 무상태로 탐색하던 일반 사용자가 로그인하여 정식 세션이 발급되면, 대시보드가 `session.created` 이벤트를 받을 때 동일한 IP(`data-user-key='i:${ipAddress}'`)를 가진 기존 임시 카드를 즉시 탐색하여 화면에서 제거합니다.
    * 이로써 임시 카드와 일반 카드가 화면에 중복으로 떠 있는 상태 왜곡이 완벽히 해결되었습니다.
-3. **프론트엔드 DOM 탐색 최적화 (`find` $\rightarrow$ `children`)**:
+3. **프론트엔드 DOM 탐색 최적화 (`find` &rarr; `children`)**:
    * 초당 수백 건의 이벤트 유입 시 브라우저가 버벅거리지 않도록, `dashboard-viewer.js` 전반의 깊은 하향 탐색(`find("li")`)을 직계 자식 탐색(`children("li")`) 및 스코핑으로 전면 교체하여 렌더링 성능을 극대화했습니다.
 
 ### 5.5 클러스터 아키텍처와 세션 스토어별 `savePeriodSecs` 최적화 원칙

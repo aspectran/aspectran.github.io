@@ -158,33 +158,33 @@ To address these interconnected challenges, Aspectran introduced a multi-layered
 flowchart TD
     Req["HTTP Inbound Request (Stateless / Authenticated)"] --> AdvBefore["ActivityEventAdvice.before()<br/>(Record startTime, safely check sessionAdapter.getId())"]
     AdvBefore --> ExecTranslet["Execute Translet Action / Business Logic"]
-    
+
     ExecTranslet --> ViewDispatch["View Dispatching (JSP Forward)"]
     ViewDispatch --> ReqWrap["Intercept ActivityRequestWrapper.getSession(true)"]
-    
+
     ReqWrap --> CheckReal{"Underlying Session<br/>Exists?"}
     CheckReal -->|"Session Exists"| ReturnReal["Return Actual HttpSession"]
     CheckReal -->|"No Session"| ReturnLazy["Return Virtual LazyHttpSession Wrapper"]
-    
+
     ReturnLazy --> CheckOp{"JSP View Operation"}
     CheckOp -->|"Read-only / getId()"| ZeroByte["Maintain Zero-Byte State (No Session Created)"]
     CheckOp -->|"State Mutation (setAttribute)"| RealizeSess["Invoke getRealSession(true)<br/>(Dynamic Session Realization)"]
-    
+
     ExecTranslet --> AdvAfter["ActivityEventAdvice.after()<br/>(Pure Single Observation of Final State)"]
     AdvAfter --> EvalSess{"Session Present?<br/>(sessionId != null)"}
-    
+
     EvalSess -->|"Yes (Active Session)"| EvtSess["AppMon Event JSON<br/>(sessionId, activityCount)"]
     EvalSess -->|"No (sessionId == null)"| CheckTerm{"Session Invalidated?<br/>(previousSessionId != null)"}
-    
+
     CheckTerm -->|"Yes (Recent Signoff)"| EvtTerm["Suppress Anonymous Card<br/>(Let session card expire)"]
     CheckTerm -->|"No (Stateless Request)"| GenAnon["Generate clientKey = anon:md5(IP|UA)<br/>Resolve Country Code"]
-    
+
     GenAnon --> EvtAnon["AppMon Event JSON<br/>(clientKey, IP, Country)"]
-    
+
     EvtSess --> Dash["Broadcast to AppMon Dashboard"]
     EvtTerm --> Dash
     EvtAnon --> Dash
-    
+
     Dash --> DashView{"Dashboard Rendering"}
     DashView -->|"sessionId"| DashSess["Display Authentic Session Card<br/>(Evict matching IP ephemeral card: Handover)"]
     DashView -->|"clientKey"| DashAnon["Aggregate Ephemeral Card (tempResident)<br/>(Increment count on single card, 30s TTL)"]
@@ -465,7 +465,7 @@ To visualize stateless activity without server-side storage overhead, the fronte
 2. **Automated Session Handover**:
    * When an anonymous visitor logs in and receives an authentic session, the dashboard intercepts the subsequent `session.created` event and removes any ephemeral card sharing the same IP (`data-user-key='i:${ipAddress}'`).
    * This handover mechanism prevents duplicate cards for the same visitor.
-3. **Frontend DOM Traversal Optimization (`find` $\rightarrow$ `children`)**:
+3. **Frontend DOM Traversal Optimization (`find` &rarr; `children`)**:
    * Deep recursive DOM queries (`find("li")`) across `dashboard-viewer.js` were replaced with shallow, scoped child lookups (`children("li")`), maintaining responsive UI rendering under high event throughput.
 
 ### 5.5 Cluster Architectures and Session Store `savePeriodSecs` Optimization Principles
