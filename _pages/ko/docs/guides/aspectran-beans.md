@@ -491,7 +491,8 @@ public class SystemConfigReporter implements EnvironmentAware, ApplicationAdapte
 * `getActivityContext()`: 주입된 `ActivityContext` 반환
 * `getApplicationAdapter()`, `getEnvironment()`, `getBeanRegistry()`: 주요 서브 컴포넌트에 대한 단축 접근자
 * `getEventPublisher()`: 애플리케이션 중앙 이벤트 발행자 반환
-* `instantActivity(InstantAction<V>)`: 독립된 `InstantActivity`를 즉시 생성하여 트랜잭션/액티비티 경계 내에서 안전하게 작업 실행
+* `executeInActivity(InstantAction<V>)`: 현재 스레드에 활성 `Activity`가 있으면 그 안에서 그대로 실행하고, 없으면 새로운 `InstantActivity`를 생성하여 작업 실행
+* `executeInNewActivity(InstantAction<V>)`, `executeInNewActivity(String)`: 현재 `Activity` 존재 여부와 무관하게 항상 독립된 `InstantActivity`를 새로 생성하여 트랜잭션/액티비티 경계 내에서 안전하게 작업 실행
 * `getCurrentActivity()`, `hasCurrentActivity()`: 현재 스레드의 활성 `Activity` 조회
 
 ```java
@@ -504,9 +505,15 @@ public class SystemBatchTask extends InstantActivitySupport {
         String basePath = getApplicationAdapter().getBasePathString();
         getBeanRegistry().getBean("auditLogger");
 
-        // 별도의 독립 Activity를 생성하여 로직 실행
-        instantActivity(activity -> {
-            System.out.println("Instant activity running on " + contextName + " (" + basePath + ")");
+        // 현재 Activity가 없으면 새 InstantActivity를 생성하여 실행 (있으면 기존 Activity 재사용)
+        executeInActivity(() -> {
+            System.out.println("Activity running on " + contextName + " (" + basePath + ")");
+            return null;
+        });
+
+        // 항상 별도의 독립된 새 InstantActivity를 생성하여 로직 실행
+        executeInNewActivity(() -> {
+            System.out.println("New instant activity running on " + contextName + " (" + basePath + ")");
             return null;
         });
     }

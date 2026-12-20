@@ -491,7 +491,8 @@ When a bean needs access to `ActivityContext` to perform ad-hoc programmatic act
 * `getActivityContext()`: Returns the injected `ActivityContext`
 * `getApplicationAdapter()`, `getEnvironment()`, `getBeanRegistry()`: Shortcuts to core subcomponents
 * `getEventPublisher()`: Accesses the central `EventPublisher`
-* `instantActivity(InstantAction<V>)`: Executes an action within a newly created `InstantActivity` boundary
+* `executeInActivity(InstantAction<V>)`: Executes the action within the current `Activity` if one is already active on the current thread, or within a newly created `InstantActivity` otherwise
+* `executeInNewActivity(InstantAction<V>)`, `executeInNewActivity(String)`: Always executes the action or request within a freshly created, independent `InstantActivity` boundary
 * `getCurrentActivity()`, `hasCurrentActivity()`: Accesses the current thread's active `Activity`
 
 ```java
@@ -504,9 +505,15 @@ public class SystemBatchTask extends InstantActivitySupport {
         String basePath = getApplicationAdapter().getBasePathString();
         getBeanRegistry().getBean("auditLogger");
 
-        // Execute logic within an instant activity boundary
-        instantActivity(activity -> {
-            System.out.println("Instant activity running on " + contextName + " (" + basePath + ")");
+        // Reuse current activity if present, or execute in a newly created InstantActivity
+        executeInActivity(() -> {
+            System.out.println("Activity running on " + contextName + " (" + basePath + ")");
+            return null;
+        });
+
+        // Always execute logic within a newly created, independent InstantActivity boundary
+        executeInNewActivity(() -> {
+            System.out.println("New instant activity running on " + contextName + " (" + basePath + ")");
             return null;
         });
     }

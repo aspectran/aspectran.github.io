@@ -442,7 +442,7 @@ public class MyAwareBean implements ActivityContextAware {
 ```
 
 > 💡 **Using `InstantActivitySupport`**\
-> Instead of implementing `ActivityContextAware` manually, extending `com.aspectran.core.activity.InstantActivitySupport` provides convenient shortcuts like `getEnvironment()`, `getApplicationAdapter()`, `getBeanRegistry()`, and `instantActivity(...)`.
+> Instead of implementing `ActivityContextAware` manually, extending `com.aspectran.core.activity.InstantActivitySupport` provides convenient shortcuts like `getEnvironment()`, `getApplicationAdapter()`, `getBeanRegistry()`, `executeInActivity(...)`, and `executeInNewActivity(...)`.
 
 ## 7. Bean-related Configuration
 
