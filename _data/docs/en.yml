@@ -57,6 +57,12 @@ docs:
                   url: /en/docs/guides/aspectran-scheduler/
                 - title: Servlet-based Web Application Configuration
                   url: /en/docs/guides/aspectran-servlet-configuration/
+            - title: Database & Transactions
+              items:
+                - title: MyBatis Transaction Management in Aspectran
+                  url: /en/docs/guides/aspectran-mybatis-transaction-management/
+                - title: JPA Transaction Management in Aspectran
+                  url: /en/docs/guides/aspectran-jpa-transaction-management/
             - title: "Runtime Environments: Shell & Daemon"
               items:
                 - title: Introduction to Aspectran Shell
@@ -98,12 +104,6 @@ docs:
                   url: /en/docs/guides/practical-guide-to-cors/
                 - title: Practical Guide to PBE Token-Based Authentication
                   url: /en/docs/guides/practical-guide-to-pbe-token-based-authentication/
-            - title: Database & Transactions
-              items:
-                - title: MyBatis Transaction Management in Aspectran
-                  url: /en/docs/guides/aspectran-mybatis-transaction-management/
-                - title: JPA Transaction Management in Aspectran
-                  url: /en/docs/guides/aspectran-jpa-transaction-management/
 
         - title: Architecture
           id: architecture

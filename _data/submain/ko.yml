@@ -50,6 +50,10 @@ aspectran:
           url: /ko/docs/guides/aspectran-sse-guide/
         - title: 서블릿 웹 구성
           url: /ko/docs/guides/aspectran-servlet-configuration/
+        - title: MyBatis 트랜잭션
+          url: /ko/docs/guides/aspectran-mybatis-transaction-management/
+        - title: JPA 트랜잭션
+          url: /ko/docs/guides/aspectran-jpa-transaction-management/
         - title: 프로파일
           url: /ko/docs/guides/aspectran-profiles/
         - title: 프로퍼티
@@ -99,10 +103,6 @@ aspectran:
           url: /ko/docs/guides/practical-guide-to-type-converter/
         - title: JSP 태그 라이브러리
           url: /ko/docs/guides/aspectran-jsp-tag-library/
-        - title: MyBatis 트랜잭션
-          url: /ko/docs/guides/aspectran-mybatis-transaction-management/
-        - title: JPA 트랜잭션
-          url: /ko/docs/guides/aspectran-jpa-transaction-management/
 
     - title: 아키텍처 및 메커니즘
       anchor: 아키텍처

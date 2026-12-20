@@ -57,6 +57,12 @@ docs:
                   url: /ko/docs/guides/aspectran-scheduler/
                 - title: 서블릿 기반 웹 애플리케이션 구성
                   url: /ko/docs/guides/aspectran-servlet-configuration/
+            - title: 데이터베이스 및 트랜잭션
+              items:
+                - title: Aspectran에서의 MyBatis 트랜잭션 관리 가이드
+                  url: /ko/docs/guides/aspectran-mybatis-transaction-management/
+                - title: Aspectran에서의 JPA 트랜잭션 관리 가이드
+                  url: /ko/docs/guides/aspectran-jpa-transaction-management/
             - title: "런타임 환경: Shell & Daemon"
               items:
                 - title: Aspectran Shell 소개
@@ -98,12 +104,6 @@ docs:
                   url: /ko/docs/guides/practical-guide-to-cors/
                 - title: PBE를 이용한 인증 토큰 활용 가이드
                   url: /ko/docs/guides/practical-guide-to-pbe-token-based-authentication/
-            - title: 데이터베이스 및 트랜잭션
-              items:
-                - title: Aspectran에서의 MyBatis 트랜잭션 관리 가이드
-                  url: /ko/docs/guides/aspectran-mybatis-transaction-management/
-                - title: Aspectran에서의 JPA 트랜잭션 관리 가이드
-                  url: /ko/docs/guides/aspectran-jpa-transaction-management/
 
         - title: 아키텍처
           id: 아키텍처

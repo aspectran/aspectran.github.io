@@ -50,6 +50,10 @@ aspectran:
           url: /en/docs/guides/aspectran-sse-guide/
         - title: Servlet Config
           url: /en/docs/guides/aspectran-servlet-configuration/
+        - title: MyBatis Transactions
+          url: /en/docs/guides/aspectran-mybatis-transaction-management/
+        - title: JPA Transactions
+          url: /en/docs/guides/aspectran-jpa-transaction-management/
         - title: Profiles
           url: /en/docs/guides/aspectran-profiles/
         - title: Properties
@@ -99,10 +103,6 @@ aspectran:
           url: /en/docs/guides/practical-guide-to-type-converter/
         - title: JSP Tag Library
           url: /en/docs/guides/aspectran-jsp-tag-library/
-        - title: MyBatis Transactions
-          url: /en/docs/guides/aspectran-mybatis-transaction-management/
-        - title: JPA Transactions
-          url: /en/docs/guides/aspectran-jpa-transaction-management/
 
     - title: Architecture & Mechanisms
       anchor: architecture
