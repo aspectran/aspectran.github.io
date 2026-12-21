@@ -654,7 +654,8 @@ public class MyAsyncTaskService {
 
 *   `@Async` 메소드가 호출될 때, 현재 스레드에 `Activity`가 없으면 어드바이스 실행을 위한 경량 컨텍스트인 **`ProxyActivity`가 새로 생성**됩니다.
 *   하나의 비동기 작업 내에서 여러 `@Advisable` 메소드가 연쇄적으로 호출될 경우, **최초에 생성된 `ProxyActivity` 인스턴스가 해당 스레드 내에서 계속 공유**됩니다. 이를 통해 작업 단위 내에서 일관된 컨텍스트를 유지할 수 있습니다.
-*   만약 기존 `Activity`가 존재하는 스레드에서 `@Async`가 호출되면, `ProxyActivity`는 기존 `Activity`를 **래핑(wrapping)**하여 생성됩니다. 이 경우, 원본 `Activity`의 데이터(`ActivityData`)를 공유하게 되어 비동기 작업과 호출자 간의 데이터 교환이 가능해집니다.
+*   만약 기존 `Activity`가 존재하는 스레드에서 `@Async`가 호출되면, `ProxyActivity`는 기존 `Activity`를 **래핑(wrapping)**하여 생성됩니다. 이 경우, 원본 `Activity`의 데이터(`ActivityData`)와 `SessionAdapter`, `LocaleResolver`, 설정 등을 공유하게 되어 비동기 작업과 호출자 간의 데이터 및 세션 빈(`SESSION` 스코프) 교환이 가능해집니다.
+*   **`@Async` 내 빈 스코프 제약사항**: `SINGLETON`, `PROTOTYPE`, 그리고(부모 `Activity`에 세션이 존재할 때) `SESSION` 스코프 빈은 `@Async` 메소드 내부에서도 정상 조회할 수 있습니다. 반면 **`REQUEST` 스코프 빈**은 부모 요청이 먼저 완료되어 `RequestScope`가 파괴되거나 서블릿 요청 객체가 재활용된 이후 비동기 작업이 접근하는 위험을 막기 위해 의도적으로 공유하지 않으며, 조회 시 `UnsupportedBeanScopeException`이 발생합니다. 요청 파라미터나 속성이 비동기 작업에 필요하다면 호출 시점에 메소드 인자로 전달해야 합니다.
 
 #### `CompletableFuture` 사용 시 주의사항
 

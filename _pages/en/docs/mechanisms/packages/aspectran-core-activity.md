@@ -157,9 +157,10 @@ Lightweight, specialized activity models designed for executing ad-hoc tasks (su
 
 ### `ProxyActivity` (Class)
 
-A proxy activity designed to propagate security and request contexts to worker threads during `@Async` asynchronous method invocations:
+A proxy activity designed to propagate execution context to worker threads during `@Async` asynchronous method invocations:
 
-*   Clones parent activity adapters and contexts in a thread-safe manner, enabling asynchronous code to safely invoke `ActivityContext.getCurrentActivity()`.
+*   When wrapping a parent activity, it selectively delegates thread-safe context state—such as `ActivityData`, `SessionAdapter`, `LocaleResolver`, context paths, and settings—enabling asynchronous code to safely invoke `ActivityContext.getCurrentActivity()` and access `SESSION`-scoped beans.
+*   To avoid lifecycle and concurrency hazards after the originating request finishes, `RequestAdapter` (`RequestScope`) is intentionally not shared and `getRequestAdapter()` returns `null`.
 
 ### `FlashMap` & `FlashMapManager`
 

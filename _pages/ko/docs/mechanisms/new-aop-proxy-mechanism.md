@@ -116,7 +116,8 @@ classDiagram
   - 자체적인 빈 [`ActivityData`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/activity/ActivityData.java)를 생성하여 완전히 독립된 컨텍스트에서 어드바이스를 실행합니다.
 - **래핑 모드 (`new ProxyActivity(actualActivity)`)**:
   - 호출자 스레드에 이미 활성 `Activity`(예: 웹 요청 처리 중인 `ServletWebActivity`)가 존재할 때 생성됩니다.
-  - 원본 활동([`actualActivity`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/activity/ProxyActivity.java#L35))을 감싸며, **원본 활동의 `ActivityData`와 환경을 그대로 공유**합니다. 이를 통해 AOP 어드바이스 내부에서도 현재 HTTP 요청의 파라미터나 세션에 자유롭게 접근할 수 있습니다.
+  - 원본 활동([`activity`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/activity/ProxyActivity.java#L41))을 감싸며, `ActivityData`, `SessionAdapter`(`SESSION` 스코프 빈 포함), `LocaleResolver`, 컨텍스트 경로, 설정(`getSetting`) 등 **스레드 간 안전하게 공유할 수 있는 상태만 선택적으로 위임**합니다.
+  - 반면 요청 스레드 수명에 종속된 **`RequestAdapter`(`RequestScope`)는 의도적으로 공유하지 않고 `getRequestAdapter()`가 `null`을 반환**하도록 격리합니다. 부모 요청이 응답을 완료하고 `RequestScope.destroy()`나 서블릿 요청 객체 재활용을 수행한 뒤에도 비동기 작업이 안전하게 실행되도록 보장하기 위함이며, `@Async` 내부에서 `REQUEST` 스코프 빈을 조회하면 `UnsupportedBeanScopeException`이 발생합니다.
 
 ### 2) 명확한 역할 제한과 경량화
 `ProxyActivity`는 요청 라우팅이나 뷰 렌더링을 직접 수행하지 않으므로, 불필요한 메서드(`getTranslet()`, `getDeclaredResponse()` 등) 호출 시 `UnsupportedOperationException`을 발생시켜 역할 경계를 엄격히 유지합니다.

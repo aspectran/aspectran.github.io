@@ -8,7 +8,7 @@ Aspectran의 IoC/DI 컨테이너는 빈(Bean) 객체의 생성 시점, 생명주
 
 스코프는 특정 컴포넌트가 애플리케이션 전역에서 단 하나만 공유되어야 하는지(Singleton), 매 요청 시점마다 새롭게 생성되어야 하는지(Prototype), 또는 단일 HTTP/CLI 요청(Request)이나 사용자 세션(Session) 단위로 격리되어야 하는지를 규정합니다.
 
-Aspectran은 [`ScopeType`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/rule/type/ScopeType.java) 열거형에 정의된 4대 표준 스코프를 제공하며, 내부적으로는 전용 스코프 전략 인터페이스인 [`Scope`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/component/bean/scope/Scope.java)와 [`AbstractScope`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/component/bean/scope/AbstractScope.java)를 통해 스레드 세이프티, 생성 역순 소멸, 지연 소멸(`lazy-destroy`), 그리고 분산 클러스터링 세션 지원에 이르는 고도화된 수명주기 파이프라인을 구동합니다.
+Aspectran은 [`ScopeType`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/rule/type/ScopeType.java) 열거형에 정의된 4대 표준 스코프를 제공하며, 내부적으로는 [`Scope`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/component/bean/scope/Scope.java), [`ConcurrentScope`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/component/bean/scope/ConcurrentScope.java), [`AbstractScope`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/component/bean/scope/AbstractScope.java), [`AbstractConcurrentScope`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/component/bean/scope/AbstractConcurrentScope.java)를 통해 락 없는(lock-free) 고속 조회, 빈 단위 생성 락 및 교차 스레드 데드락 탐지, 생성 역순 소멸, 지연 소멸(`lazy-destroy`), 그리고 분산 클러스터링 세션 지원에 이르는 고도화된 수명주기 파이프라인을 구동합니다.
 
 ## 1. 스코프 아키텍처 클래스 다이어그램
 
@@ -26,6 +26,13 @@ classDiagram
         +destroy(Object)
         +destroy()
     }
+    class ConcurrentScope {
+        <<interface>>
+        +getScopeLock() ReadWriteLock
+        +getBeanInstanceFast(BeanRule) BeanInstance
+        +publishBeanInstance(BeanRule, BeanInstance)
+        +lockForCreation(BeanRule) ReentrantLock
+    }
     class NonPersistent {
         <<interface>>
     }
@@ -35,18 +42,25 @@ classDiagram
         +destroy()
         #doDestroy(BeanRule, BeanInstance)
     }
-    class SingletonScope {
+    class AbstractConcurrentScope {
+        <<abstract>>
         -ReadWriteLock scopeLock
+        -ConcurrentMap fastLookupCache
+        -ConcurrentMap creationLocks
+        -ConcurrentMap waitingFor
+        #resolveLookupKey(BeanRule) Object
+    }
+    class SingletonScope {
         +getScopeType() ScopeType.SINGLETON
     }
     class RequestScope {
         +getScopeType() ScopeType.REQUEST
     }
     class SessionScope {
-        -ReadWriteLock scopeLock
+        -Map beanRuleIndex
         +getScopeType() ScopeType.SESSION
         +valueUnbound(Session, String, Object)
-        -findMatchingBeanRule(BeanRule) BeanRule
+        #resolveLookupKey(BeanRule) BeanRuleKey
     }
     class SessionBindingListener {
         <<interface>>
@@ -55,10 +69,13 @@ classDiagram
     }
 
     NonPersistent <|-- Scope
+    Scope <|-- ConcurrentScope
     Scope <|.. AbstractScope
-    AbstractScope <|-- SingletonScope
     AbstractScope <|-- RequestScope
-    AbstractScope <|-- SessionScope
+    AbstractScope <|-- AbstractConcurrentScope
+    ConcurrentScope <|.. AbstractConcurrentScope
+    AbstractConcurrentScope <|-- SingletonScope
+    AbstractConcurrentScope <|-- SessionScope
     SessionBindingListener <|.. SessionScope
 ```
 
@@ -71,7 +88,11 @@ Aspectran은 컴포넌트의 용도와 동시성 특성에 맞추어 4가지 스
   - `ActivityContext` 내에서 단 하나의 유일한 인스턴스만 생성되어 애플리케이션 전체에 공유됩니다.
   - 컨테이너 초기화(`initialize()`) 시점에 사전 인스턴스화(Eager Initialization)되거나, `lazy-init="true"` 설정 시 최초 조회 시점에 인스턴스화됩니다.
 - **동시성 및 스레드 안전성**:
-  - 내부적으로 [`ReentrantReadWriteLock`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/component/bean/scope/SingletonScope.java#L33)을 내장하여 멀티스레드 환경에서의 동시 접근을 안전하게 제어합니다.
+  - [`ConcurrentScope`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/component/bean/scope/ConcurrentScope.java) / [`AbstractConcurrentScope`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/component/bean/scope/AbstractConcurrentScope.java)를 기반으로 동작합니다.
+  - 이미 초기화 및 게시(`publishBeanInstance`)가 완료된 싱글톤 빈은 `ConcurrentHashMap` 기반의 `fastLookupCache`를 통해 **락 없이(lock-free) 조회**하여 멀티스레드 읽기 경합과 CAS 오버헤드를 제거합니다.
+  - 아직 생성되지 않은 지연(`lazy-init="true"`) 싱글톤을 초기화할 때는 전체 스코프가 아닌 **빈(`BeanRule`) 단위의 `CreationLock`(`ReentrantLock`)**만 획득하므로, 한 싱글톤의 초기화가 오래 걸려도 다른 싱글톤의 조회나 생성을 블로킹하지 않습니다.
+  - 여러 스레드가 서로 다른 싱글톤을 교차로 의존(`A ↔ B`)하며 대기하는 경우 `waitingFor` wait-for 그래프를 검사해 **AB-BA 데드락을 즉시 탐지**하고 [`BeanCreationException`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/component/bean/BeanCreationException.java)을 발생시킵니다.
+  - `ReentrantReadWriteLock`(`scopeLock`)은 내부 저장 맵 변이 보호에만 국한되어 사용되며, `publishBeanInstance()` 시에도 `containsBeanRule` 확인 후 게시하여 생성 중 파괴된 빈이 fast-path 캐시에 남지 않도록 보장합니다.
 - **적합한 사용처**:
   - 상태를 가지지 않는(Stateless) 서비스 클래스, DAO, 리포지토리, 공통 유틸리티, 팩토리 객체.
 - **주의사항**:
@@ -96,18 +117,23 @@ Aspectran은 컴포넌트의 용도와 동시성 특성에 맞추어 4가지 스
   - 요청 처리가 끝나고 `Activity.finish()`가 호출되면, `RequestScope.destroy()`가 연쇄 실행되어 해당 요청에서 생성된 모든 request-scoped 빈의 소멸 콜백이 호출되고 메모리가 정리됩니다.
 - **환경 제약 조건**:
   - `RequestAdapter`가 지원되는 웹 환경(`ServletWebActivity`, `NettyActivity`, `TowActivity`) 및 CLI 환경(`ShellActivity`)에서만 유효합니다. 환경이 지원되지 않는 곳에서 호출 시 [`UnsupportedBeanScopeException`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/component/bean/UnsupportedBeanScopeException.java)이 발생합니다.
+  - 특히 `@Async` 비동기 메서드를 실행하는 [`ProxyActivity`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/activity/ProxyActivity.java) 컨텍스트에서는 `getRequestAdapter()`가 의도적으로 `null`을 반환합니다. 부모 요청 스레드가 응답을 완료하고 `RequestScope.destroy()`나 서블릿 요청 객체 재활용이 일어난 뒤에도 백그라운드 작업이 계속 실행될 수 있으므로, 요청 스코프 빈 접근 시 `UnsupportedBeanScopeException`으로 차단하여 수명주기·동시성 오류를 방지합니다.
+  - 내부 맵이 동기화되지 않은 `LinkedHashMap`으로 동작하므로(`getScopeLock() == null`), 단일 요청 스레드 내부에서 수동으로 병렬 스레드를 파생해 동일한 `RequestScope`를 공유하지 않도록 주의해야 합니다.
 - **적합한 사용처**:
   - 요청 단위 보안 감사 토큰, 요청 추적자(Trace ID), 폼 파라미터 처리 커맨드 객체.
 
 ### 4) `SESSION` ([`SessionScope`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/component/bean/scope/SessionScope.java))
 - **생명주기 및 가시성**:
   - 단일 사용자 세션(Session)의 수명주기 동안 유효한 인스턴스를 유지합니다. 동일 사용자의 연속된 요청에서는 항상 같은 인스턴스가 공유됩니다.
+  - 부모 `Activity`가 유효한 `SessionAdapter`를 보유한 상태에서 호출된 `@Async` 메서드(`ProxyActivity`)에서도 위임을 통해 동일한 `SESSION` 스코프 빈에 안전하게 접근할 수 있습니다.
+- **동시성 및 스레드 안전성**:
+  - `SingletonScope`와 동일하게 `AbstractConcurrentScope`를 상속받아, 이미 게시된 세션 빈은 lock-free `fastLookupCache`로 즉시 조회하고, 생성 시에는 빈 단위 `CreationLock`과 교차 스레드 데드락 탐지를 적용합니다. 따라서 동일 사용자의 동시 요청이나 `@Async` 작업이 한 세션 빈을 생성하더라도 다른 세션 빈 조회나 다른 사용자의 세션을 블로킹하지 않습니다.
 - **세션 수명주기 결속 ([`SessionBindingListener`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/component/session/SessionBindingListener.java))**:
-  - 세션이 만료(Invalidate)되거나 타임아웃되어 언바인딩될 때 [`valueUnbound()`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/component/bean/scope/SessionScope.java#L62) 콜백이 트리거되어, 세션 내에 보관된 모든 session-scoped 빈의 소멸 메서드를 안전하게 호출합니다.
-- **분산 클러스터링 환경 지원 ([`findMatchingBeanRule`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/component/bean/scope/SessionScope.java#L95))**:
-  - 다중 서버 노드로 구성된 클러스터 환경에서 세션이 다른 JVM으로 직렬화/복제될 때, 메모리 주소(Hash)가 달라져도 빈 ID 또는 클래스명을 대조하여 일치하는 `BeanRule`을 찾아 인스턴스를 재매핑하는 정교한 클러스터 대응 로직을 내장하고 있습니다.
-- **직렬화 방어 ([`NonPersistent`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/component/session/NonPersistent.java))**:
-  - 세션 전체가 파일이나 외부 캐시(Redis 등)로 덤프될 때 프레임워크 인프라 스코프 객체가 불필요하게 직렬화되는 것을 방지합니다.
+  - 세션이 만료(Invalidate)되거나 타임아웃되어 언바인딩될 때 `valueUnbound()` 콜백이 트리거되어, 세션 내에 보관된 모든 session-scoped 빈의 소멸 메서드를 안전하게 호출합니다.
+- **분산 클러스터링 환경 지원 ([`resolveLookupKey`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/component/bean/scope/SessionScope.java))**:
+  - 다중 서버 노드로 구성된 클러스터 환경이나 컨텍스트 리로드 이후 `BeanRule` 인스턴스 참조(Hash)가 달라져도, 빈 ID 또는 클래스명 기반의 정규화 키(`BeanRuleKey`)와 보조 인덱스(`beanRuleIndex`)를 통해 **`O(1)` 시간 복잡도**로 기존 세션 빈을 매칭합니다. fast-path 캐시와 생성 락 역시 동일한 `BeanRuleKey`를 사용합니다.
+- **직렬화 방어 ([`NonPersistent`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/component/session/NonPersistent.java)) 및 서블릿 역직렬화**:
+  - `Scope`가 `NonPersistent` 마커를 상속하므로 Aspectran 세션 저장소(Redis 등)로 불필요하게 직렬화되는 것을 방지하며, 서블릿 컨테이너용 [`HttpSessionScope`](https://github.com/aspectran/aspectran/blob/master/web-servlet/src/main/java/com/aspectran/web/servlet/adapter/HttpSessionScope.java)가 Java 직렬화로 복원될 때는 비직렬화 상위 클래스의 기본 생성자를 통해 락·캐시·인덱스 구조가 자동으로 재초기화됩니다.
 - **적합한 사용처**:
   - 사용자 인증 상태 객체, 장바구니(Cart), 사용자 UI 개인화 환경 설정.
 
@@ -195,10 +221,10 @@ public class UserCart {
 
 | 스코프 | 기본 관리 클래스 | 인스턴스 공유 범위 | 스레드 안전성 | 컨테이너 소멸 관리 | 적합한 사용처 | 환경 제약 조건 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **`SINGLETON`** | [`SingletonScope`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/component/bean/scope/SingletonScope.java) | `ActivityContext` 전체 | 높음 (`ReadWriteLock`) | 완전 관리 (컨텍스트 종료 시) | 무상태 서비스, DAO, 설정 컴포넌트 | 제약 없음 |
-| **`PROTOTYPE`** | 없음 (생성 즉시 반환) | 공유되지 않음 (매번 생성) | 독립 (공유 없음) | 관리 안 함 (GC가 수거, 소멸 콜백 미호출) | 상태를 가지는 연산 객체, 단기 태스크 | 제약 없음 |
-| **`REQUEST`** | [`RequestScope`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/component/bean/scope/RequestScope.java) | 단일 요청 ([`Activity`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/activity/Activity.java)) | 단일 스레드 격리 | 완전 관리 (요청 완료 시) | 요청 단위 트레이서, 폼 데이터 커맨드 객체 | `RequestAdapter` 필수 |
-| **`SESSION`** | [`SessionScope`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/component/bean/scope/SessionScope.java) | 단일 사용자 세션 | 높음 (`ReadWriteLock`) | 완전 관리 (세션 언바인딩 시) | 로그인 세션 객체, 장바구니, 사용자 개인화 설정 | `SessionAdapter` 필수 |
+| **`SINGLETON`** | [`SingletonScope`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/component/bean/scope/SingletonScope.java) | `ActivityContext` 전체 | 매우 높음 (`ConcurrentScope`: lock-free fast-path + 빈 단위 락 + `ReadWriteLock`) | 완전 관리 (컨텍스트 종료 시) | 무상태 서비스, DAO, 설정 컴포넌트 | 제약 없음 (`@Async` 지원) |
+| **`PROTOTYPE`** | 없음 (생성 즉시 반환) | 공유되지 않음 (매번 생성) | 독립 (공유 없음) | 관리 안 함 (GC가 수거, 소멸 콜백 미호출) | 상태를 가지는 연산 객체, 단기 태스크 | 제약 없음 (`@Async` 지원) |
+| **`REQUEST`** | [`RequestScope`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/component/bean/scope/RequestScope.java) | 단일 요청 ([`Activity`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/activity/Activity.java)) | 단일 스레드 격리 (무잠금) | 완전 관리 (요청 완료 시) | 요청 단위 트레이서, 폼 데이터 커맨드 객체 | `RequestAdapter` 필수 (`@Async`/`ProxyActivity`에서는 차단) |
+| **`SESSION`** | [`SessionScope`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/component/bean/scope/SessionScope.java) | 단일 사용자 세션 | 매우 높음 (`ConcurrentScope`: lock-free fast-path + 빈 단위 락 + `ReadWriteLock`) | 완전 관리 (세션 언바인딩 시) | 로그인 세션 객체, 장바구니, 사용자 개인화 설정 | `SessionAdapter` 필수 (부모 세션 존재 시 `@Async`에서도 지원) |
 
 > 🔍 **관련 세부 메커니즘**
 > - 빈들이 등록되고 인스턴스화되는 전체 컨테이너 구조는 [ActivityContext: Aspectran 컨테이너의 심장부](/ko/docs/mechanisms/activity-context/) 문서를 참고하십시오.

@@ -116,7 +116,8 @@ classDiagram
   - Initializes its own isolated [`ActivityData`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/activity/ActivityData.java) frame, executing advice in complete isolation.
 - **Wrapping Mode (`new ProxyActivity(actualActivity)`)**:
   - Instantiated when an active `Activity` (e.g., `ServletWebActivity`) already exists on the caller thread.
-  - Wraps the active activity ([`actualActivity`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/activity/ProxyActivity.java#L35)) and **directly shares its `ActivityData` and execution context**. AOP advice methods can seamlessly inspect incoming HTTP request parameters, session attributes, or request scopes.
+  - Wraps the active activity ([`activity`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/activity/ProxyActivity.java#L41)) and **selectively delegates thread-safe context metadata and adapters**, including `ActivityData`, `SessionAdapter` (allowing access to `SESSION`-scoped beans), `LocaleResolver`, context paths, and settings (`getSetting`).
+  - Conversely, **`RequestAdapter` (`RequestScope`) is intentionally not shared and `getRequestAdapter()` always returns `null`**. Because request-scoped beans and native servlet requests may be destroyed or recycled when the originating request finishes, attempting to retrieve a `REQUEST`-scoped bean inside `@Async` raises `UnsupportedBeanScopeException`.
 
 ### 2) Explicit Role Boundaries
 Because `ProxyActivity` does not perform HTTP routing or template rendering, calls to irrelevant methods (`getTranslet()`, `getDeclaredResponse()`) immediately throw `UnsupportedOperationException`, strictly enforcing architectural boundaries.

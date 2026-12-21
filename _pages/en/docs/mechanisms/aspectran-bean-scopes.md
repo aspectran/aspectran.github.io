@@ -8,7 +8,7 @@ Aspectran's IoC/DI container supports a comprehensive **Bean Scopes** architectu
 
 Scopes define whether a component is shared globally across the entire application (Singleton), instantiated freshly upon every retrieval (Prototype), or strictly isolated to a single HTTP/CLI request (Request) or user session (Session).
 
-Aspectran provides four standard scopes defined in the [`ScopeType`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/rule/type/ScopeType.java) enumeration. Internally, the framework drives a sophisticated lifecycle pipeline through dedicated scope strategy contracts ([`Scope`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/component/bean/scope/Scope.java) and [`AbstractScope`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/component/bean/scope/AbstractScope.java)), delivering thread safety, reverse-order destruction, lazy destruction (`lazy-destroy`), and distributed session clustering support.
+Aspectran provides four standard scopes defined in the [`ScopeType`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/rule/type/ScopeType.java) enumeration. Internally, the framework drives a sophisticated lifecycle pipeline through dedicated scope contracts ([`Scope`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/component/bean/scope/Scope.java), [`ConcurrentScope`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/component/bean/scope/ConcurrentScope.java), [`AbstractScope`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/component/bean/scope/AbstractScope.java), and [`AbstractConcurrentScope`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/component/bean/scope/AbstractConcurrentScope.java)), delivering lock-free fast-path lookups, per-bean creation locks with cross-thread deadlock detection, reverse-order destruction, lazy destruction (`lazy-destroy`), and distributed session clustering support.
 
 ## 1. Scope Architecture Class Diagram
 
@@ -26,6 +26,13 @@ classDiagram
         +destroy(Object)
         +destroy()
     }
+    class ConcurrentScope {
+        <<interface>>
+        +getScopeLock() ReadWriteLock
+        +getBeanInstanceFast(BeanRule) BeanInstance
+        +publishBeanInstance(BeanRule, BeanInstance)
+        +lockForCreation(BeanRule) ReentrantLock
+    }
     class NonPersistent {
         <<interface>>
     }
@@ -35,18 +42,25 @@ classDiagram
         +destroy()
         #doDestroy(BeanRule, BeanInstance)
     }
-    class SingletonScope {
+    class AbstractConcurrentScope {
+        <<abstract>>
         -ReadWriteLock scopeLock
+        -ConcurrentMap fastLookupCache
+        -ConcurrentMap creationLocks
+        -ConcurrentMap waitingFor
+        #resolveLookupKey(BeanRule) Object
+    }
+    class SingletonScope {
         +getScopeType() ScopeType.SINGLETON
     }
     class RequestScope {
         +getScopeType() ScopeType.REQUEST
     }
     class SessionScope {
-        -ReadWriteLock scopeLock
+        -Map beanRuleIndex
         +getScopeType() ScopeType.SESSION
         +valueUnbound(Session, String, Object)
-        -findMatchingBeanRule(BeanRule) BeanRule
+        #resolveLookupKey(BeanRule) BeanRuleKey
     }
     class SessionBindingListener {
         <<interface>>
@@ -55,10 +69,13 @@ classDiagram
     }
 
     NonPersistent <|-- Scope
+    Scope <|-- ConcurrentScope
     Scope <|.. AbstractScope
-    AbstractScope <|-- SingletonScope
     AbstractScope <|-- RequestScope
-    AbstractScope <|-- SessionScope
+    AbstractScope <|-- AbstractConcurrentScope
+    ConcurrentScope <|.. AbstractConcurrentScope
+    AbstractConcurrentScope <|-- SingletonScope
+    AbstractConcurrentScope <|-- SessionScope
     SessionBindingListener <|.. SessionScope
 ```
 
@@ -71,7 +88,11 @@ Aspectran provides four distinct scopes tailored to component responsibilities a
   - Exactly one shared instance is created within the `ActivityContext` and reused application-wide.
   - Pre-instantiated (eager initialization) during container startup (`initialize()`), or deferred until first access if configured with `lazy-init="true"`.
 - **Concurrency and Thread Safety**:
-  - Incorporates an internal [`ReentrantReadWriteLock`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/component/bean/scope/SingletonScope.java#L33) to thread-safely coordinate concurrent access.
+  - Built on [`ConcurrentScope`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/component/bean/scope/ConcurrentScope.java) and [`AbstractConcurrentScope`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/component/bean/scope/AbstractConcurrentScope.java).
+  - Once initialized and published (`publishBeanInstance`), singleton beans are retrieved **lock-free** via a `ConcurrentHashMap`-backed `fastLookupCache`, eliminating read lock contention and CAS overhead.
+  - Lazy singleton creation (`lazy-init="true"`) acquires a **per-`BeanRule` `CreationLock` (`ReentrantLock`)** rather than locking the entire scope, so initializing one singleton never blocks unrelated singletons.
+  - Cross-thread `waitingFor` wait-for cycle detection catches concurrent AB-BA circular dependencies immediately and throws [`BeanCreationException`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/component/bean/BeanCreationException.java).
+  - The storage `ReentrantReadWriteLock` (`scopeLock`) protects only internal map mutations, and `publishBeanInstance()` verifies `containsBeanRule` before caching so concurrently destroyed beans are never published to the fast-path cache.
 - **Ideal Use Cases**:
   - Stateless service classes, DAOs, repositories, utility classes, and factory components.
 - **Operational Cautions**:
@@ -96,18 +117,23 @@ Aspectran provides four distinct scopes tailored to component responsibilities a
   - When request handling finishes and `Activity.finish()` is called, `RequestScope.destroy()` triggers sequentially, invoking destruction callbacks on all request-scoped beans and clearing memory.
 - **Environmental Constraints**:
   - Requires runtime environments supporting `RequestAdapter` (Web: `ServletWebActivity`, `NettyActivity`, `TowActivity`; CLI: `ShellActivity`). Invoking in unsupported environments raises an [`UnsupportedBeanScopeException`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/component/bean/UnsupportedBeanScopeException.java).
+  - In particular, inside [`ProxyActivity`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/activity/ProxyActivity.java) (used for `@Async` worker execution), `getRequestAdapter()` intentionally returns `null`. Because an asynchronous task can outlive the originating request thread's `RequestScope.destroy()` and servlet request object recycling, accessing `REQUEST`-scoped beans inside `@Async` is blocked with `UnsupportedBeanScopeException`.
+  - Because `RequestScope` uses an unsynchronized `LinkedHashMap` (`getScopeLock() == null`), user code must not share a single `RequestScope` concurrently across manually spawned parallel threads.
 - **Ideal Use Cases**:
   - Request audit tokens, distributed trace IDs, and form command binding objects.
 
 ### 4) `SESSION` ([`SessionScope`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/component/bean/scope/SessionScope.java))
 - **Lifecycle and Visibility**:
   - Valid throughout the lifetime of a single user session. Successive requests from the same authenticated user share the same instance.
+  - When an `@Async` method is invoked from a parent `Activity` that holds a `SessionAdapter`, `ProxyActivity` delegates session access so `SESSION`-scoped beans can also be shared safely in the async worker thread.
+- **Concurrency and Thread Safety**:
+  - Extends `AbstractConcurrentScope` alongside `SingletonScope`, providing lock-free `fastLookupCache` reads for published session beans, per-bean `CreationLock` isolation, and cross-thread deadlock detection. Concurrent requests from different users or initializing different session beans never block one another.
 - **Session Lifecycle Binding ([`SessionBindingListener`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/component/session/SessionBindingListener.java))**:
-  - When a session is invalidated or expires due to timeout, the [`valueUnbound()`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/component/bean/scope/SessionScope.java#L62) callback is triggered, executing destruction callbacks on all session-scoped beans stored in the session.
-- **Distributed Clustering Support ([`findMatchingBeanRule`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/component/bean/scope/SessionScope.java#L95))**:
-  - In clustered multi-node environments where sessions are serialized and replicated across different JVMs, memory hash addresses change. `SessionScope` incorporates cluster-aware matching logic that re-binds deserialized instances against local `BeanRule` definitions by bean ID or class name.
-- **Serialization Defense ([`NonPersistent`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/component/session/NonPersistent.java))**:
-  - Implements marker contract `NonPersistent` to prevent framework scope metadata from being needlessly dumped into external persistence stores (Redis, session databases) when sessions are replicated.
+  - When a session is invalidated or expires due to timeout, the `valueUnbound()` callback is triggered, executing destruction callbacks on all session-scoped beans stored in the session.
+- **Distributed Clustering Support ([`resolveLookupKey`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/component/bean/scope/SessionScope.java))**:
+  - In clustered multi-node environments or after context reloads where `BeanRule` object identities change, `SessionScope` resolves bean rules in **`O(1)` time** via a canonical `BeanRuleKey(id, className)` and `beanRuleIndex`. Both `fastLookupCache` and per-bean creation locks share the same normalized `BeanRuleKey`.
+- **Serialization Defense ([`NonPersistent`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/component/session/NonPersistent.java)) & Servlet Deserialization**:
+  - `Scope` extends `NonPersistent` to prevent framework scope metadata from being needlessly dumped into external Aspectran session stores (such as Redis). When [`HttpSessionScope`](https://github.com/aspectran/aspectran/blob/master/web-servlet/src/main/java/com/aspectran/web/servlet/adapter/HttpSessionScope.java) is deserialized by a servlet container via standard Java serialization, its non-serializable superclasses' no-arg constructors automatically re-initialize all locks, caches, and indexes.
 - **Ideal Use Cases**:
   - User authentication credentials, shopping carts, and personalized UI preference state.
 
@@ -195,10 +221,10 @@ public class UserCart {
 
 | Scope | Underlying Strategy Class | Instance Sharing Boundary | Thread Safety | Container Teardown Management | Ideal Use Cases | Environmental Constraints |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **`SINGLETON`** | [`SingletonScope`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/component/bean/scope/SingletonScope.java) | Entire `ActivityContext` | High (`ReadWriteLock`) | Fully Managed (Context shutdown) | Stateless services, DAOs, configuration beans | None |
-| **`PROTOTYPE`** | None (Returned immediately) | Not shared (Created on every lookup) | Independent (No sharing) | Unmanaged (Collected by GC, no destroy callback) | Stateful computing tasks, short-lived jobs | None |
-| **`REQUEST`** | [`RequestScope`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/component/bean/scope/RequestScope.java) | Single request ([`Activity`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/activity/Activity.java)) | Single-thread isolation | Fully Managed (Request completion) | Request tracers, form command binding objects | Requires `RequestAdapter` |
-| **`SESSION`** | [`SessionScope`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/component/bean/scope/SessionScope.java) | Single user session | High (`ReadWriteLock`) | Fully Managed (Session unbind / invalidation) | Login credentials, shopping carts, user preferences | Requires `SessionAdapter` |
+| **`SINGLETON`** | [`SingletonScope`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/component/bean/scope/SingletonScope.java) | Entire `ActivityContext` | Very High (`ConcurrentScope`: lock-free fast-path + per-bean lock + `ReadWriteLock`) | Fully Managed (Context shutdown) | Stateless services, DAOs, configuration beans | None (Supported in `@Async`) |
+| **`PROTOTYPE`** | None (Returned immediately) | Not shared (Created on every lookup) | Independent (No sharing) | Unmanaged (Collected by GC, no destroy callback) | Stateful computing tasks, short-lived jobs | None (Supported in `@Async`) |
+| **`REQUEST`** | [`RequestScope`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/component/bean/scope/RequestScope.java) | Single request ([`Activity`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/activity/Activity.java)) | Single-thread isolation (Lock-free) | Fully Managed (Request completion) | Request tracers, form command binding objects | Requires `RequestAdapter` (Blocked in `@Async`/`ProxyActivity`) |
+| **`SESSION`** | [`SessionScope`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/component/bean/scope/SessionScope.java) | Single user session | Very High (`ConcurrentScope`: lock-free fast-path + per-bean lock + `ReadWriteLock`) | Fully Managed (Session unbind / invalidation) | Login credentials, shopping carts, user preferences | Requires `SessionAdapter` (Supported in `@Async` when parent has session) |
 
 > 🔍 **Related Detailed Mechanisms**
 > - For the overarching IoC container model that manages bean registrations and lifecycles, see [ActivityContext: The Heart of the Aspectran Container](/en/docs/mechanisms/activity-context/).

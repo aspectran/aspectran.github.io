@@ -159,7 +159,8 @@ classDiagram
 
 `@Async` 비동기 메서드 호출 시 워커 스레드로 컨텍스트를 전파하거나, 외부 스레드 풀에서 트랜슬릿 컨텍스트를 시뮬레이션할 때 사용되는 프록시 활동 객체입니다.
 
-*   원본 활동 객체의 어댑터와 보안 컨텍스트를 스레드 안전하게 복제하여 비동기 스레드에서도 `ActivityContext.getCurrentActivity()`를 안전하게 호출할 수 있게 합니다.
+*   원본 활동 객체가 존재할 경우 `ActivityData`, `SessionAdapter`, `LocaleResolver`, 컨텍스트 경로, 설정 등 스레드 간 공유 가능한 컨텍스트를 선택적으로 위임하여 비동기 스레드에서도 `ActivityContext.getCurrentActivity()`와 `SESSION` 스코프 빈 조회를 안전하게 수행할 수 있게 합니다.
+*   단, 원본 요청 스레드의 수명주기에 종속된 `RequestAdapter`(`RequestScope`)는 의도적으로 공유하지 않고 `null`을 반환하여 요청 종료 후 리소스 파괴·재활용으로 인한 동시성 오류를 방지합니다.
 
 ### `FlashMap` 및 `FlashMapManager`
 

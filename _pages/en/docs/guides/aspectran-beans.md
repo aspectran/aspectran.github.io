@@ -654,7 +654,8 @@ public class MyAsyncTaskService {
 
 *   When an `@Async` method is called, if there is no `Activity` in the current thread, a new lightweight context for executing advice, a **`ProxyActivity`, is created**.
 *   If multiple `@Advisable` methods are called in a chain within a single asynchronous task, **the initially created `ProxyActivity` instance is continuously shared within that thread**. This allows for maintaining a consistent context within the unit of work.
-*   If `@Async` is called in a thread where an `Activity` already exists, the `ProxyActivity` is created by **wrapping** the existing `Activity`. In this case, it shares the original `Activity`'s data (`ActivityData`), enabling data exchange between the asynchronous task and the caller.
+*   If `@Async` is called in a thread where an `Activity` already exists, the `ProxyActivity` is created by **wrapping** the existing `Activity`. In this case, it delegates thread-safe context components such as `ActivityData`, `SessionAdapter`, `LocaleResolver`, and settings, enabling data exchange and `SESSION`-scoped bean sharing between the asynchronous task and the caller.
+*   **Bean Scope Availability Inside `@Async`**: `SINGLETON`, `PROTOTYPE`, and (when the parent `Activity` holds a session) `SESSION`-scoped beans can be resolved normally inside `@Async` methods. In contrast, **`REQUEST`-scoped beans** are intentionally blocked (`UnsupportedBeanScopeException`) because the originating request may complete and destroy or recycle its request-scoped resources while the async task is still running; pass any required request parameters or attributes explicitly as method arguments.
 
 #### Caution when using `CompletableFuture`
 
