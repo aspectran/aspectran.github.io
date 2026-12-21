@@ -1,48 +1,101 @@
 ---
 title: MyBatis Transaction Management in Aspectran
 subheadline: Core Guides
+mermaid: true
 ---
 
-Aspectran leverages **MyBatis** to efficiently map SQL queries to Java objects and automatically manages the entire transaction lifecycle—from start to finish—through **Aspect-Oriented Programming (AOP)**. In addition to declarative AOP transactions, `aspectran-with-mybatis` provides programmatic transaction boundary and propagation control (`SqlSessionTransactionTemplate`), read-write splitting with replica pooling and failover, N-datasource multi-tenancy routing, enhanced `SqlSessionFactoryBean` bootstrapping and mapper scanning, MyBatis auditing, vendor-neutral exception translation, SQL-injection-safe sorting and pagination, chunked batching and safe `Cursor` streaming, SQL query monitoring, and health checks in a single cohesive stack.
+Aspectran integrates **MyBatis** to map SQL queries to Java objects and **automatically manages the full transaction lifecycle** across each request execution unit (`Activity`). For typical application development, you do not need to write boilerplate code to manually call `openSession()`, `commit()`, `rollback()`, or `close()`; you can **focus solely on business logic and SQL**.
 
-This guide provides a detailed explanation of core MyBatis components such as **SqlSession** and **SqlSessionFactory**, Aspectran's **transaction advice**, **ExecutorType management**, and the complete suite of enterprise features and **dependencies**.
+Beyond simple single-database CRUD, `aspectran-with-mybatis` also provides a consistent, built-in architecture for enterprise requirements:
+*   Declarative AOP transactions (`DefaultSqlSessionAgent`, `SqlSessionAdvice`) and programmatic propagation control (`SqlSessionTransactionTemplate`)
+*   Read-Write splitting, multi-replica pooling, and automatic failover (`RoutingSqlSessionAgent`)
+*   Multi-datasource and multi-tenancy routing (`MultiDataSourceSqlSessionAgent`)
+*   `SqlSessionFactoryBean` unified bootstrapping and mapper scanning (`MapperScanner`, `MapperFactoryBean`)
+*   MyBatis Auditing, vendor-neutral exception translation, SQL-injection-safe sorting and pagination, chunked batching, cursor streaming, SQL observability, and health checks
 
-## 1. Background and How It Works
+> 📌 **Reading Roadmap (By Experience Level & Needs)**
+> *   **Getting Started / Standard Web Apps (`Sections 1 – 3`)**: Core mechanics, 5-minute Quick Start (dependencies + minimal configuration + CRUD example), and DAO/Mapper implementation. **Most single-database applications can get started after reading only Sections 1–3.**
+> *   **Fine-Grained Transaction Control (`Sections 4 – 6`)**: Auto-registered vs. explicit aspect definitions (`SqlSessionAdvice`), `@Hint` read-only guards, and `SqlSessionTransactionTemplate` (`REQUIRED` / `REQUIRES_NEW` propagation).
+> *   **Enterprise Scaling (`Sections 7 – 8`)**: Multiple `SqlSessionFactory` instances, Read-Write splitting and replica pooling, multi-tenancy, and `ExecutorType` (`SIMPLE`/`BATCH`/`REUSE`) mixing strategies.
+> *   **Productivity Utilities & Comparison (`Sections 9 – 12`)**: Exception translation, Auditing, pagination, sorting, batching, cursor streaming, query monitoring, health checks, and comparison with `mybatis-spring`.
+
+## 1. MyBatis Core Concepts and Aspectran Transaction Mechanics
 
 ### Overview of MyBatis
-MyBatis is a **SQL Mapper** framework that separates SQL queries from Java code, managing them via XML files or annotations. It provides full control over complex SQL queries while significantly reducing repetitive JDBC boilerplate code.
+MyBatis is a **SQL Mapper** framework that decouples SQL queries from Java code so they can be managed cleanly in XML files or annotations. It gives you complete control over complex SQL statements while drastically reducing repetitive JDBC boilerplate.
 
-### Roles of SqlSession and SqlSessionFactory
-*   **SqlSessionFactory**: Acts as a factory for creating `SqlSession` objects. It is created once during application startup based on database connection and MyBatis configuration.
-*   **SqlSession**: A single connection session for executing SQL commands. It serves as the unit of a transaction and must be closed after use to prevent resource leaks.
+### Roles of SqlSessionFactory and SqlSession
+*   **`SqlSessionFactory`**: Literally a factory that creates `SqlSession` instances. It is built once at application startup using your database connection details (`DataSource`) and MyBatis configuration.
+*   **`SqlSession`**: A single connection session used to execute SQL statements against the database. It represents a unit of work/transaction and must always be closed (`close()`) once completed to prevent connection leaks.
 
-**Integration with Aspectran**: Aspectran automates the opening/closing of `SqlSession` and the execution of `commit`/`rollback` using AOP. This allows developers to focus on business logic and SQL authoring without manual session management.
+**Aspectran's Role**: Aspectran automates when to open and close a `SqlSession` from `SqlSessionFactory` and when to `commit()` or `rollback()` via AOP.
+
+### How It Works at a Glance (`SqlSessionAgent` and `SqlSessionAdvice`)
+If you are familiar with `@Transactional` and `SqlSessionTemplate` in Spring, it helps to think of **`SqlSessionAgent` as the AOP proxy entry point** and **`SqlSessionAdvice` as the transaction manager**.
+
+```mermaid
+flowchart LR
+    A["Web Request / Translet (Activity)"] --> B["Service"]
+    B --> C["DAO / Mapper"]
+    C --> D["SqlSessionAgent (@Advisable proxy)"]
+    D -->|AOP interception| E["SqlSessionAdvice (open · commit · rollback · close)"]
+    E -->|Creates on demand| F["SqlSessionFactory / DataSource"]
+```
+
+1.  When application code invokes a DAO or Mapper method, it internally calls a method on the **`SqlSessionAgent`** bean (for example, `DefaultSqlSessionAgent`).
+2.  Because SQL execution methods on `SqlSessionAgent` are annotated with `@Advisable`, Aspectran's AOP proxy intercepts the call and runs **`SqlSessionAdvice`**.
+3.  `SqlSessionAdvice` opens a single `SqlSession` within the current request execution unit (`Activity`), reuses it across subsequent calls, commits on normal completion or rolls back on exception, and safely closes the session.
 
 ### Transaction Lifecycle and Activity Boundaries
-MyBatis transactions in Aspectran are integrated into the lifecycle of an execution unit called an **`Activity`** (`CoreActivity`, `InstantActivity`, etc.). An AOP proxy intercepts `@Advisable` method calls and performs the following steps:
-1.  **Initialization (Before)**: `SqlSessionAdvice` is called to set up the transaction environment on the current `Activity` context. It employs a **Lazy Opening** strategy by default, delaying the physical database connection until an actual SQL query is executed.
-2.  **Logic Execution (Logic)**: When the first SQL operation is requested via a Mapper or `SqlSession`, the `SqlSession` is activated and a physical transaction begins.
-3.  **Successful Completion (After)**: If logic succeeds and no exceptions occur during execution, the transaction is committed using `commit()` to finalize data changes.
-4.  **Exception Handling (Exception)**: If an exception occurs, a `rollback()` is performed immediately to maintain data consistency.
-5.  **Resource Cleanup (Finally)**: Regardless of success or failure, the used `SqlSession` is safely closed and resources are returned.
+Aspectran's MyBatis transaction management is integrated into the lifecycle of an **`Activity`** (`CoreActivity`, `InstantActivity`, etc.). When an AOP proxy intercepts an `@Advisable` method call, it performs the following steps:
+1.  **Initialization (Before)**: `SqlSessionAdvice` initializes the transaction context for the current `Activity`. By default, it uses a **Lazy Opening** strategy, deferring physical database connection acquisition until the first SQL statement actually runs. (Requests that finish without querying the database never waste a connection.)
+2.  **Business Logic Execution (Logic)**: When the first SQL operation is requested via a Mapper or `SqlSession`, the `SqlSession` is opened and the physical transaction begins.
+3.  **Successful Completion (After)**: If the logic succeeds without throwing an exception, `commit()` is invoked to persist the changes.
+4.  **Exception Handling (Exception)**: If an exception occurs, `rollback()` is immediately invoked to preserve data consistency.
+5.  **Resource Cleanup (Finally)**: Regardless of success or failure, the `SqlSession` is reliably closed and its underlying connection is returned to the pool.
 
-*   **Joinpoint Target Type (`JoinpointTargetType`)**: The default joinpoint target of `SqlSessionAdviceRegister` and `@Joinpoint` is `JoinpointTargetType.ACTIVITY`. Therefore, multiple mapper/DAO calls invoked sequentially within the same `Activity` (HTTP request or `InstantActivity`) share the same `SqlSession` and transaction, committing, rolling back, and closing together when the `Activity` ends. Conversely, using `JoinpointTargetType.METHOD` scopes the transaction boundary to each individual `@Advisable` method invocation.
-*   **Proxy Activity Constraint**: `DefaultSqlSessionAgent` and `RoutingSqlSessionAgent` cannot be called directly during a non-transactional `Activity.Mode.PROXY` activity (throwing `IllegalStateException`). When executing MyBatis operations in background threads or startup hooks, wrap execution in an `InstantActivity`.
+*   **Joinpoint Target Type (`JoinpointTargetType`)**: Both `SqlSessionAdviceRegister` and `@Joinpoint` default to `JoinpointTargetType.ACTIVITY`. Multiple mapper/DAO calls made within the same `Activity` (an HTTP request or an `InstantActivity`) share the same `SqlSession` and transaction, which is committed/rolled back and closed together when the `Activity` ends. Conversely, setting `JoinpointTargetType.METHOD` narrows the transaction boundary to each individual `@Advisable` method invocation.
+*   **Async / Proxy Context Restriction**: `DefaultSqlSessionAgent` and `RoutingSqlSessionAgent` reject direct invocations under `Activity.Mode.PROXY` (non-transactional proxy activities) by throwing `IllegalStateException`. To use MyBatis from background threads or startup hooks, wrap execution inside an `InstantActivity`.
 
-### Intelligent Session Reuse and @Hint
-*   **Consistency First**: If a write session is already open in the current `Activity`, subsequent read operations (`select*`) reuse it to ensure data consistency.
-*   **@Hint Write-Protection Guard**: Applying `@Hint(type = "transactional", value = "readOnly: true")` causes `AbstractSqlSessionAgent` to inspect the active hint at runtime and throw an `IllegalStateException` if any data modification operation (`insert`, `update`, `delete`) is attempted. *(Note: `@Hint` acts purely as a write-protection guard and does not itself perform session routing; read/write routing is controlled by `RoutingSqlSessionAgent` method patterns.)*
+### Intelligent Session Reuse and `@Hint` Overview
+*   **Consistency First**: If a write session has already been opened in the current `Activity`, subsequent read operations (`select*`) automatically reuse that write session to guarantee read-your-own-writes consistency.
+*   **`@Hint` Write-Protection Guard**: Annotating a service method with `@Hint(type = "transactional", value = "readOnly: true")` instructs `AbstractSqlSessionAgent` to inspect the active `Activity` hints at runtime, detect any write attempt (`insert`, `update`, `delete`), and immediately throw `IllegalStateException`. *(Note: `@Hint` acts as a write-blocking guard rather than directly routing sessions by itself; routing is handled by `RoutingSqlSessionAgent` naming rules and hint priority. See Section 5 for full examples.)*
 
-### Configuring DataSource and `SqlSessionFactoryBean`
-Define the `DataSource` and [`SqlSessionFactoryBean`](https://github.com/aspectran/aspectran/blob/master/with-mybatis/src/main/java/com/aspectran/mybatis/SqlSessionFactoryBean.java) beans referenced by session agents and advices. Beyond `configLocation` (path to the MyBatis XML configuration) and `environment` (ID, `JdbcTransactionFactory`, `DataSource`), `SqlSessionFactoryBean` supports comprehensive bootstrap properties:
+## 2. 5-Minute Quick Start: Dependencies and Minimal Setup
 
-*   **Connection & Environment**: `dataSource`, `transactionFactory` (defaults to `JdbcTransactionFactory` when omitted), `environmentId`, `databaseIdProvider`, and `variables`.
-*   **Mapper & Resource Auto-Discovery**: `mapperLocations` (supporting Ant/wildcard patterns such as `classpath*:com/example/mapper/**/*.xml`), `mapperPackages` (package scanning for mapper interfaces), and `mapperAnnotation`.
-*   **Aliases, TypeHandlers & Plugins**: `typeAliasesPackage`, `typeAliasesSuperType`, `typeHandlersPackage`, `typeHandlers`, and `plugins`.
-*   **Enterprise Auto-Wiring**: `autoConfigureAuditing` (defaults to `true`; auto-detects `AuditingHandler`, `AuditorAware`, or `DateTimeProvider` beans and registers `AuditingInterceptor`), `queryMonitorEnabled`, and `slowQueryThresholdMillis` (auto-registers `MyBatisQueryMonitorInterceptor`).
-*   **Programmatic Customization Hook**: Subclasses can override `configure(Configuration)` to fine-tune the `Configuration` right before building the `SqlSessionFactory`.
+Here is the fastest way to set up MyBatis and automatic transaction management for a single database. Without writing any custom `SqlSessionAdvice` or `<aspect>` rules, you can get up and running in four steps: **Add dependencies → Configure `DataSource` & `SqlSessionFactoryBean` → Register `DefaultSqlSessionAgent` → Wire Mapper/DAO/Service**.
+
+### Dependencies
+
+#### Core Integration Module
+`aspectran-with-mybatis` pulls in `mybatis` as a transitive dependency, so you do not need to declare `mybatis` separately unless you want to override its version.
+```xml
+<dependency>
+    <groupId>com.aspectran</groupId>
+    <artifactId>aspectran-with-mybatis</artifactId>
+    <version>9.9.0-SNAPSHOT</version>
+</dependency>
+```
+
+#### MyBatis and JDBC Libraries (When Pinning Versions or Adding a Connection Pool)
+```xml
+<dependency>
+    <groupId>org.mybatis</groupId>
+    <artifactId>mybatis</artifactId>
+    <version>3.6.0</version>
+</dependency>
+<dependency>
+    <groupId>com.zaxxer</groupId>
+    <artifactId>HikariCP</artifactId>
+    <version>7.1.0</version>
+</dependency>
+```
+
+### Step 1: Configure `DataSource` and `SqlSessionFactoryBean`
+Define your `SqlSessionFactory` bean using [`SqlSessionFactoryBean`](https://github.com/aspectran/aspectran/blob/master/with-mybatis/src/main/java/com/aspectran/mybatis/SqlSessionFactoryBean.java). Here is a standard single-database configuration:
 
 ```xml
+<!-- 1. Connection Pool (DataSource) -->
 <bean id="dataSource" class="com.zaxxer.hikari.HikariDataSource" destroyMethod="close">
     <argument>
         <bean class="com.zaxxer.hikari.HikariConfig">
@@ -54,106 +107,323 @@ Define the `DataSource` and [`SqlSessionFactoryBean`](https://github.com/aspectr
     </argument>
 </bean>
 
+<!-- 2. MyBatis SqlSessionFactory -->
 <bean id="sqlSessionFactory" class="com.aspectran.mybatis.SqlSessionFactoryBean">
     <property name="dataSource">#{dataSource}</property>
     <property name="environmentId">prod</property>
     <property name="mapperLocations" type="array">
-        <value>classpath*:com/example/mapper/**/*.xml</value>
+        <value>classpath:com/example/mapper/**/*.xml</value>
     </property>
     <property name="typeAliasesPackage" type="array">
         <value>com.example.domain</value>
     </property>
+    <!-- Optional: enable SQL execution monitoring and slow-query threshold (ms) -->
     <property name="queryMonitorEnabled" valueType="boolean">true</property>
     <property name="slowQueryThresholdMillis" valueType="long">500</property>
 </bean>
 ```
 
+#### `SqlSessionFactoryBean` Detailed Configuration Options
+In addition to `configLocation` (path to a MyBatis XML config file) or `environment` (`ID`, `JdbcTransactionFactory`, `DataSource`), you can declare all enterprise bootstrap properties in XML or Java:
+*   **Core Connection Settings**: `dataSource`, `transactionFactory` (defaults to `JdbcTransactionFactory` when omitted), `environmentId`, `databaseIdProvider`, `variables` (or `configurationProperties`)
+*   **Mapper & Resource Auto-Discovery**: `mapperLocations` (supports Ant/wildcard patterns such as `classpath:mapper/**/*.xml`), `mapperPackages` (automatic registration of mapper interfaces in packages), `mapperAnnotation` (when omitted, registers all interfaces under `mapperPackages`)
+*   **Aliases, Type Handlers, and Plugins**: `typeAliasesPackage`, `typeAliasesSuperType`, `typeHandlersPackage`, `typeHandlers`, `plugins`
+*   **Enterprise Auto-Configuration**: `autoConfigureAuditing` (default `true`; auto-detects `AuditingHandler`/`AuditorAware`/`DateTimeProvider` from the bean registry and registers `AuditingInterceptor`), `queryMonitorEnabled` and `slowQueryThresholdMillis` (auto-registers `MyBatisQueryMonitorInterceptor`)
+*   **Programmatic Customization Hook**: Subclasses can override `configure(Configuration)` to customize the MyBatis `Configuration` immediately before the `SqlSessionFactory` is built.
+
 > 💡 **Note**\
-> Existing `configLocation` and `environment` configurations remain fully compatible; when both `configLocation` and `mapperLocations`/`dataSource` are provided, XML configuration is parsed first and additional mappers and environment settings are merged.
+> Legacy injection via `configLocation` and `environment` remains fully supported. When combining `configLocation` with `mapperLocations` and `dataSource`, `SqlSessionFactoryBean` parses the XML config first and then merges the additional mappers and environment settings.
 
-## 2. Dynamic Routing (Read-Write Splitting and Replica Pooling)
+### Step 2: Register a Single-DB `DefaultSqlSessionAgent`
+Register a `DefaultSqlSessionAgent` bean using either a Java class or XML. When you pass a transaction aspect ID (such as `"singleTxAspect"`) to its constructor, Aspectran **automatically registers** that transaction aspect during initialization if no explicit aspect with that ID exists.
 
-To distribute database load between write and read workloads, Aspectran's [`RoutingSqlSessionAgent`](https://github.com/aspectran/aspectran/blob/master/with-mybatis/src/main/java/com/aspectran/mybatis/routing/RoutingSqlSessionAgent.java) automatically routes queries to the appropriate transactional aspect based on the `SqlSession` method name pattern and transactional hints.
-
+**Option A: Define in Java (Recommended)**
 ```java
+package com.example.db.tx;
+
+import com.aspectran.core.component.bean.annotation.Bean;
+import com.aspectran.core.component.bean.annotation.Component;
+import com.aspectran.mybatis.DefaultSqlSessionAgent;
+import org.apache.ibatis.session.TransactionIsolationLevel;
+
 @Component
-@Bean(id = "sqlSession", lazyDestroy = true)
-public class AppSqlSession extends RoutingSqlSessionAgent {
-    public AppSqlSession() {
-        // (Primary Aspect ID, Replica Aspect ID)
-        super("primaryTxAspect", "replicaTxAspect");
-        setSqlSessionFactoryBeanId("primarySqlSessionFactory");
-        // Configure a single replica or a pool of replicas for physical read splitting
-        setReplicaSqlSessionFactoryBeanIds("replica1SqlSessionFactory", "replica2SqlSessionFactory");
-        setFallbackToPrimaryOnReplicaUnavailable(true);
+@Bean(id = "singleSqlSession", lazyDestroy = true)
+public class SimpleSqlSession extends DefaultSqlSessionAgent {
+
+    public SimpleSqlSession() {
+        super("singleTxAspect");
+        // Optional when only one SqlSessionFactory exists in the context (required for multi-DB setups)
+        setSqlSessionFactoryBeanId("sqlSessionFactory");
+        // Optional default transaction isolation level
+        setIsolationLevel(TransactionIsolationLevel.READ_COMMITTED);
     }
+
 }
 ```
-*   **Read-Your-Own-Writes Consistency**: If a primary session (`primaryTxAspect`) is already open, subsequent read operations (`select*`) reuse it to avoid replication-lag inconsistencies and extra connections.
-*   **Read-Before-Write Promotion**: Even if a read operation opens the replica aspect first within an `Activity`, calling a subsequent write method (`insert*`, `update*`, `delete*`) promotes execution onto the primary aspect instead of failing on a read-only replica, and following reads in that same `Activity` continue using the open primary session.
-*   **Replica (Read-Only) & Custom Patterns**: By default, methods matching `select*` are routed to `replicaTxAspect` (`readOnly = true`), customizable via `setReadOnlyMethodPatterns(...)`. Management methods (`getMapper`, `getConfiguration`, `getConnection`, `commit`, `rollback`, `close`, `flushStatements`, `clearCache`) are excluded from the primary aspect pointcut.
-*   **Single/Multi-Replica Pool & Failover**:
-  * `replicaSqlSessionFactoryBeanId`: Assigns a single dedicated read-replica `SqlSessionFactory` bean ID.
-  * `replicaSqlSessionFactoryBeanIds`: Assigns multiple replica `SqlSessionFactory` bean IDs for **round-robin** load balancing across read activities.
-  * `fallbackToPrimaryOnReplicaUnavailable` (default `true`): Automatically detects unavailable or closed replica `DataSource` instances (via `isClosed()`) or bean resolution errors and fails over to the next healthy replica in the pool, falling back to the primary `SqlSessionFactory` if all replicas are unavailable.
+> 💡 If your application context has only a single `SqlSessionFactory` bean and uses the default isolation level, `super("singleTxAspect");` alone in the constructor is sufficient.
 
+**Option B: Define in XML**
 ```xml
-<bean id="routingSqlSession" class="com.aspectran.mybatis.routing.RoutingSqlSessionAgent">
-    <argument>primaryTxAspect</argument>
-    <argument>replicaTxAspect</argument>
-    <property name="targetBeanId">routingSqlSession</property>
-    <property name="sqlSessionFactoryBeanId">primarySqlSessionFactory</property>
-    <property name="replicaSqlSessionFactoryBeanIds" type="array">
-        <value>replica1SqlSessionFactory</value>
-        <value>replica2SqlSessionFactory</value>
-    </property>
-    <property name="fallbackToPrimaryOnReplicaUnavailable" valueType="boolean">true</property>
+<bean id="singleSqlSession" class="com.aspectran.mybatis.DefaultSqlSessionAgent">
+    <argument>singleTxAspect</argument>
+    <property name="targetBeanId">singleSqlSession</property>
+    <property name="sqlSessionFactoryBeanId">sqlSessionFactory</property>
     <property name="isolationLevelAsString">READ_COMMITTED</property>
-    <property name="readOnlyRollbackOnClose" valueType="boolean">true</property>
 </bean>
 ```
 
-## 3. Declarative Constraints via @Hint
-
-Aspectran's hint mechanism allows you to declare execution intent directly on service or DAO methods to prevent accidental writes within a read-only logical boundary.
+### Step 3: Connect Mapper, DAO, and Service to Run Queries
+Create your mapper interface, a DAO extending `SqlMapperAccess` (or use `MapperScanner`/`MapperFactoryBean`), and a service that calls it.
 
 ```java
+// 1. MyBatis mapper interface (backed by XML in the same package or @Select/@Insert annotations)
+package com.example.mapper;
+
+import org.apache.ibatis.annotations.Mapper;
+
+@Mapper
+public interface MemberMapper {
+    Member selectMember(Long id);
+    int insertMember(Member member);
+}
+```
+```java
+// 2. DAO implementation (injecting a single SqlSession directly requires no separate SqlMapperProvider bean)
+package com.example.dao;
+
+import com.aspectran.core.component.bean.annotation.Autowired;
+import com.aspectran.core.component.bean.annotation.Bean;
+import com.aspectran.core.component.bean.annotation.Component;
+import com.aspectran.mybatis.SqlMapperAccess;
+import com.example.mapper.MemberMapper;
+import org.apache.ibatis.session.SqlSession;
+
 @Component
-public class MemberService {
+@Bean("memberDao")
+public class SimpleMemberDao extends SqlMapperAccess<MemberMapper> implements MemberMapper {
 
     @Autowired
-    private MemberMapper memberMapper;
-
-    @Hint(type = "transactional", value = "readOnly: true")
-    public List<Member> getMembers() {
-        // Insert/update/delete calls are blocked inside this method.
-        // (With RoutingSqlSessionAgent, the replica aspect is also prioritized.)
-        // If memberMapper.insertMember(...) is accidentally called here, an IllegalStateException is thrown.
-        return memberMapper.selectMemberList();
+    public SimpleMemberDao(SqlSession sqlSession) {
+        super(sqlSession);
     }
 
-    @Hint(type = "transactional", value = "target: tenantB")
-    public void saveToTenantB(Member member) {
-        // Routes to the 'tenantB' datasource when using MultiDataSourceSqlSessionAgent.
-        memberMapper.insertMember(member);
+    @Override
+    public Member selectMember(Long id) {
+        return mapper().selectMember(id);
     }
 
-    @Hint(type = "routing", value = "key: tenantA")
-    public List<Member> findFromTenantA() {
-        // Dynamic routing keys can also be declared via the 'routing' hint.
-        return memberMapper.selectMemberList();
+    @Override
+    public int insertMember(Member member) {
+        return mapper().insertMember(member);
     }
 }
 ```
-*   `readOnly: true` in a `transactional` hint enforces write protection and prioritizes the replica aspect when paired with `RoutingSqlSessionAgent`.
-*   `target` / `tenant` in a `transactional` hint or `key` in a `routing` hint instructs `MultiDataSourceSqlSessionAgent` which target datasource to select at runtime.
+```java
+// 3. Call from Service / Translet: automatic commit/rollback per Activity without transaction boilerplate
+@Component
+public class MemberService {
 
-## 4. Automatic Registration vs. Explicit Aspect Definition
+    private final MemberMapper memberDao;
 
-Aspectran's MyBatis integration supports both **automatic aspect registration** (requiring no custom aspect class) and **explicit aspect definition** (via Java annotations or XML) for fine-grained control over `SqlSessionAdvice`.
+    @Autowired
+    public MemberService(SimpleMemberDao memberDao) {
+        this.memberDao = memberDao;
+    }
+
+    public Member registerAndFetch(Member newMember) {
+        memberDao.insertMember(newMember); // Opens session lazily on first SQL execution
+        return memberDao.selectMember(newMember.getId()); // Reuses the same session; auto-commits when Activity ends
+    }
+}
+```
+
+> 💡 **That's all you need for a standard setup!**\
+> Whenever a web request (`Translet`) or an `InstantActivity` invokes `MemberService.registerAndFetch()`, `SqlSessionAdvice` attached to `singleSqlSession` automatically opens the transaction, commits on success or rolls back on exception, and closes the session.
+
+## 3. DAO and Mapper Implementation Details
+
+Aspectran provides the `SqlMapperAccess` base class for clean DAO implementations, as well as `MapperFactoryBean` and `MapperScanner` if you prefer exposing mapper proxies directly without writing DAO wrapper classes.
+
+### Mapper Interface Definition and the Two `@Mapper` Annotations
+```java
+import org.apache.ibatis.annotations.Mapper;
+
+@Mapper
+public interface MemberMapper {
+    Member selectMember(Long id);
+    int insertMember(Member member);
+}
+```
+Two different `@Mapper` annotations may appear in Aspectran MyBatis integrations, so choose the one matching your registration mechanism:
+*   **`org.apache.ibatis.annotations.Mapper`** (MyBatis standard): Used with XML mappers (`mapperLocations`) or `SqlSessionFactoryBean.setMapperPackages(...)` (where `mapperAnnotation` defaults to `null`, registering all interfaces). If you want `MapperScanner` to filter by this annotation, set `annotationClass` to `org.apache.ibatis.annotations.Mapper`.
+*   **`com.aspectran.mybatis.mapper.Mapper`** (Aspectran marker annotation): The default filter annotation (`annotationClass`) for `MapperScanner`. It can be applied not only to interfaces, but also to methods, fields, and parameters, and can be used with `SqlSessionFactoryBean.setMapperAnnotation(...)`.
+
+### DAO Implementation Using `SqlMapperAccess`
+Extending `SqlMapperAccess` gives you immediate access to `mapper()`, `batchMapper()`, and `reuseMapper()` (as well as `session()`, `batchSession()`, and `reuseSession()` for direct `SqlSession` access). The mapper interface type is automatically inferred from the generic parameter (`SqlMapperAccess<MemberMapper>`). When complex inheritance prevents automatic resolution, specify it explicitly via `super(provider, MemberMapper.class)` or `super(sqlSession, MemberMapper.class)`.
+
+*   **Direct Single `SqlSession` Injection (Recommended for Simple Apps)**: Pass any `SqlSession` bean (`DefaultSqlSessionAgent`, `RoutingSqlSessionAgent`, `MultiDataSourceSqlSessionAgent`) directly via `super(sqlSession)` without needing a separate `SqlMapperProvider` bean. *(Calling `batchMapper()` or `reuseMapper()` throws `UnsupportedOperationException`; when an occasional batch block is needed, switch to `REQUIRES_NEW` + `ExecutorType.BATCH` using `SqlSessionTransactionTemplate` as shown in Section 6.)*
+*   **Multi-`ExecutorType` Injection (Using `SqlMapperProvider`)**: To mix `SIMPLE`, `BATCH`, and `REUSE` execution modes inside a single DAO, inject `MultiExecutorSqlMapperProvider` or a custom `SqlMapperProvider` via `super(provider)` (see Section 8).
+
+```java
+// 1. Direct single SqlSession injection (no SqlMapperProvider bean required)
+@Component
+@Bean("simpleMemberDao")
+public class SimpleMemberDao extends SqlMapperAccess<MemberMapper> implements MemberMapper {
+
+    @Autowired
+    public SimpleMemberDao(SqlSession sqlSession) {
+        super(sqlSession);
+    }
+
+    @Override
+    public Member selectMember(Long id) {
+        return mapper().selectMember(id);
+    }
+
+    @Override
+    public int insertMember(Member member) {
+        return mapper().insertMember(member);
+    }
+}
+
+// 2. Multi-ExecutorType injection via SqlMapperProvider
+@Component
+@Bean("memberDao")
+public class MemberDao extends SqlMapperAccess<MemberMapper> implements MemberMapper {
+
+    @Autowired
+    public MemberDao(SqlMapperProvider provider) {
+        super(provider);
+    }
+
+    @Override
+    public Member selectMember(Long id) {
+        // Standard query (SIMPLE mode)
+        return mapper().selectMember(id);
+    }
+
+    public void insertLargeVolume(List<Member> members) {
+        // Use BATCH mode mapper for bulk inserts
+        MemberMapper mapper = batchMapper();
+        for (Member m : members) {
+            mapper.insertMember(m);
+        }
+    }
+
+    @Override
+    public int insertMember(Member member) {
+        return mapper().insertMember(member);
+    }
+}
+```
+
+### Nested DAO Pattern
+Instead of creating a separate top-level `MemberDao.java` file for every MyBatis mapper, you can **declare `@Component class Dao extends SqlMapperAccess<...>` as a nested class inside the mapper interface itself**. (In Java, a class declared inside an interface is implicitly `public static`.)
+
+This keeps the **mapper contract (interface) and its execution implementation (DAO) together in a single cohesive file**, cutting file clutter in half. Aspectran's reference applications such as [`CategoryMapper`](https://github.com/aspectran/jpetstore/blob/master/src/main/java/app/jpetstore/common/db/mapper/CategoryMapper.java) use this pattern as a standard convention.
+
+```java
+// 1. Declare the nested Dao class directly inside the mapper interface
+package com.example.mapper;
+
+import com.aspectran.core.component.bean.annotation.Autowired;
+import com.aspectran.core.component.bean.annotation.Component;
+import com.aspectran.mybatis.SqlMapperAccess;
+import com.example.domain.Member;
+import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.session.SqlSession;
+
+@Mapper
+public interface MemberMapper {
+
+    Member selectMember(Long id);
+
+    int insertMember(Member member);
+
+    @Component
+    class Dao extends SqlMapperAccess<MemberMapper> implements MemberMapper {
+
+        // Inject SqlSession for single-executor apps, or SqlMapperProvider for multi-executor apps
+        @Autowired
+        public Dao(SqlSession sqlSession) {
+            super(sqlSession);
+        }
+
+        @Override
+        public Member selectMember(Long id) {
+            return mapper().selectMember(id);
+        }
+
+        @Override
+        public int insertMember(Member member) {
+            return mapper().insertMember(member);
+        }
+
+    }
+
+}
+```
+```java
+// 2. Inject MemberMapper.Dao (or MemberMapper) into your Service
+package com.example.service;
+
+import com.aspectran.core.component.bean.annotation.Autowired;
+import com.aspectran.core.component.bean.annotation.Component;
+import com.example.domain.Member;
+import com.example.mapper.MemberMapper;
+
+@Component
+public class MemberService {
+
+    private final MemberMapper.Dao memberDao;
+
+    @Autowired
+    public MemberService(MemberMapper.Dao memberDao) {
+        this.memberDao = memberDao;
+    }
+
+    public Member getMember(Long id) {
+        return memberDao.selectMember(id);
+    }
+
+    public void register(Member member) {
+        memberDao.insertMember(member);
+    }
+
+}
+```
+
+> 💡 **Note**: Injecting by interface type (`MemberMapper`) works equally well, but specifying **`MemberMapper.Dao` explicitly in service constructors clearly communicates that an Aspectran DAO bean—not a raw MyBatis proxy—is being injected.**
+
+### Declarative Mapper Proxy Registration via `MapperScanner` and `MapperFactoryBean`
+If you prefer not to write `SqlMapperAccess` DAO classes at all, you can expose mapper interfaces directly as beans or scan packages into a central mapper registry:
+*   **[`MapperFactoryBean`](https://github.com/aspectran/aspectran/blob/master/with-mybatis/src/main/java/com/aspectran/mybatis/mapper/MapperFactoryBean.java)**: Creates a thread-safe dynamic proxy for a single mapper interface backed by an Aspectran `SqlSessionProvider` (`sqlSessionProvider` property) and exposes it as a bean so services can inject `@Autowired private MemberMapper memberMapper;` directly.
+*   **[`MapperScanner`](https://github.com/aspectran/aspectran/blob/master/with-mybatis/src/main/java/com/aspectran/mybatis/mapper/MapperScanner.java)**: Scans `basePackages` for mapper interfaces (filtered by `@com.aspectran.mybatis.mapper.Mapper` or a custom `annotationClass`, or all interfaces when `null`), registers them in MyBatis `Configuration`, and caches Aspectran-advised mapper proxies in an internal registry (`sqlSessionProvider` or `sqlSessionProviderBeanId`). Components can inject `MapperScanner` and retrieve any mapper via `mapperScanner.getMapper(MemberMapper.class)`.
+
+```xml
+<!-- Package-wide mapper scanner registry -->
+<bean id="mapperScanner" class="com.aspectran.mybatis.mapper.MapperScanner">
+    <property name="sqlSessionProviderBeanId">singleSqlSession</property>
+    <property name="basePackages" type="array">
+        <value>com.example.mapper</value>
+    </property>
+    <!-- Specify if using standard MyBatis @Mapper (defaults to com.aspectran.mybatis.mapper.Mapper) -->
+    <!-- <property name="annotationClass">org.apache.ibatis.annotations.Mapper</property> -->
+</bean>
+
+<!-- Registering an individual mapper interface directly as a bean -->
+<bean id="memberMapper" class="com.aspectran.mybatis.mapper.MapperFactoryBean">
+    <argument>com.example.mapper.MemberMapper</argument>
+    <property name="sqlSessionProvider">#{singleSqlSession}</property>
+</bean>
+```
+
+## 4. Auto-Registration vs. Explicit Aspect Definition (`SqlSessionAdvice`)
+
+Aspectran supports both **automatic aspect registration** (no custom aspect class needed) and **explicit aspect definition** in Java or XML for full control over `SqlSessionAdvice`.
 
 ### Automatic Aspect Registration (`DefaultSqlSessionAgent` Standalone)
-When `DefaultSqlSessionAgent` is initialized and no aspect with `txAspectId` exists yet in the registry, `SqlSessionAdviceRegister` automatically creates and registers a transaction aspect (`order = 0`, `JoinpointTargetType.ACTIVITY`). This works with either a minimal Java subclass or a pure XML `<bean>` declaration:
+When `DefaultSqlSessionAgent` initializes, if no aspect matching the configured `txAspectId` exists in the context yet, `SqlSessionAdviceRegister` automatically creates and registers a transaction aspect (`order = 0`, `JoinpointTargetType.ACTIVITY`) for that `txAspectId`. Simply subclassing `DefaultSqlSessionAgent` or declaring a `<bean>` in XML is enough.
 
 ```xml
 <bean id="singleSqlSession" class="com.aspectran.mybatis.DefaultSqlSessionAgent">
@@ -165,25 +435,25 @@ When `DefaultSqlSessionAgent` is initialized and no aspect with `txAspectId` exi
 ```
 
 ### Explicit Aspect Definition
-If you need to control transaction behavior more precisely at the code level or in XML, define an Aspect class inheriting from `SqlSessionAdvice` or declare an `<aspect>` rule.
+When you need fine-grained control over transaction lifecycle hooks or custom pointcuts, subclass `SqlSessionAdvice` in Java or declare an `<aspect>` rule in XML.
 
-### Flexible Transaction Opening Strategies and Advice Options
-When defining an explicit Aspect, you can choose a transaction opening strategy that fits your needs. **Note that the `@Before` method must always be defined to activate the transaction context (binding the `AdviceBean` to the `Activity`), even when using Lazy Opening.**
+### Session Opening Strategies and Control Options
+When defining an explicit aspect, you can choose between lazy and eager session opening. **Note that even when using lazy opening, a `@Before` method must be defined so that the transaction context (`AdviceBean` registration on the `Activity`) is activated.**
 
-*   **Lazy Opening (Recommended)**: Omit the `super.open()` call in the `@Before` method. This activates the transaction context but delays the physical DB connection until the first SQL query execution (`getSqlSession()`).
-*   **Eager Opening**: You **must call `super.open()`** in the `@Before` method. Use this when you need to verify the DB connection status immediately (Fail-Fast) before executing business logic.
-*   **Key Options on `SqlSessionAdvice` / `AbstractSqlSessionProvider`**:
-  * `isolationLevel` / `isolationLevelAsString`: Configures `NONE`, `READ_UNCOMMITTED`, `READ_COMMITTED`, `REPEATABLE_READ`, or `SERIALIZABLE`.
-  * `autoCommit`: Auto-commit per statement (always forced to `false` when `readOnly = true`).
-  * `readOnly` & `readOnlyRollbackOnClose`: Sets `Connection.setReadOnly(true)`, optionally forces `rollback(true)` on close, and restores `Connection.setReadOnly(false)` before returning the connection to the pool.
-  * `rollbackOnly` & `timeoutSeconds`: Marks the current transaction as rollback-only via `SqlSessionAdvice.setRollbackOnly()` or enforces statement query timeout (`Statement.setQueryTimeout`) and transaction elapsed deadlines via `timeoutSeconds`.
-  * `commit(boolean force)` / `rollback(boolean force)`: Forces commit/rollback even when MyBatis does not detect dirty statements.
-  * `close(boolean arbitrarily)`: Marks the session as arbitrarily closed so subsequent lazy reopen attempts throw `IllegalStateException` (session fields and `opened` state are always cleaned up in `try-finally` even if underlying close fails).
-  * `autoParameters` (`AbstractSqlSessionAgent.setAutoParameters(true)`): Automatically passes current `ActivityData` as the parameter when parameterless query methods such as `selectOne("statement")` are called.
+*   **Lazy Opening (Recommended)**: Omit `super.open()` inside the `@Before` method. This activates the transaction context while deferring physical database connection acquisition until the first SQL execution (`getSqlSession()`).
+*   **Eager Opening**: Explicitly call **`super.open()`** inside the `@Before` method. Useful when fail-fast database connectivity verification is required before business logic starts.
+*   **Key `SqlSessionAdvice` / `AbstractSqlSessionProvider` Options**:
+    *   `isolationLevel` / `isolationLevelAsString`: Sets `NONE`, `READ_UNCOMMITTED`, `READ_COMMITTED`, `REPEATABLE_READ`, or `SERIALIZABLE`.
+    *   `autoCommit`: Controls auto-commit after each SQL statement (always behaves as `false` when `readOnly = true`).
+    *   `readOnly` and `readOnlyRollbackOnClose`: Applies JDBC `Connection.setReadOnly(true)` and forces `rollback(true)` when closing a read-only session, restoring `setReadOnly(false)` before returning the connection to the pool.
+    *   `rollbackOnly` and `timeoutSeconds`: Marks the transaction for rollback via `SqlSessionAdvice.setRollbackOnly()`, or enforces MyBatis statement timeouts (`Statement.setQueryTimeout`) and elapsed transaction deadlines via `timeoutSeconds`.
+    *   `commit(boolean force)` / `rollback(boolean force)`: Forces commit or rollback regardless of whether dirty writes were tracked.
+    *   `close(boolean arbitrarily)`: Throws `IllegalStateException` if user code prematurely closes `SqlSession` directly, preventing accidental lazy reopening within the same context (even if `SqlSession.close()` fails during internal cleanup, `sqlSession` and `opened` flags are reliably cleared in `try-finally`).
+    *   `autoParameters` (`AbstractSqlSessionAgent.setAutoParameters(true)`): Automatically passes the current `ActivityData` as the parameter when parameterless `SqlSession` methods (such as `selectOne("statement")`) are invoked.
 
-### Defining the SqlSession Class
-First, define a new `SampleSqlSession` class targeting `"sampleTxAspect"`. If an Aspect with the ID `"sampleTxAspect"` is not defined when `SampleSqlSession` is initialized, it will be created automatically.
-Note that even when `SampleTxAspect` is defined explicitly, retaining `setSqlSessionFactoryBeanId(...)` is still required in multi-factory contexts so `getConfiguration()` and `getMapper()` can resolve the target `SqlSessionFactory`.
+### Defining the `SqlSession` Bean (Java)
+First define a `SampleSqlSession` bean targeting `"sampleTxAspect"`.
+If `"sampleTxAspect"` does not exist when `SampleSqlSession` initializes, it will be auto-registered. Even when defining an explicit aspect separately, `getConfiguration()` and `getMapper()` resolve the `SqlSessionFactory` from the agent, so specify `setSqlSessionFactoryBeanId(...)` in multi-factory environments.
 ```java
 @Component
 @Bean(id = "sampleSqlSession", lazyDestroy = true)
@@ -195,8 +465,8 @@ public class SampleSqlSession extends DefaultSqlSessionAgent {
 }
 ```
 
-### Defining the Aspect Class (Java Annotations)
-Because `SqlSessionAdvice` holds per-request `SqlSession` state in instance fields, you **must annotate the aspect class with `@Scope(ScopeType.PROTOTYPE)`** so a fresh instance is created for each transaction. (Without it, `@Bean` defaults to `ScopeType.SINGLETON`, causing concurrent requests to corrupt each other's session state.)
+### Defining an Explicit `@Aspect` Class (Java Annotations)
+Because `SqlSessionAdvice` holds per-request `SqlSession` state in its instance fields, **you MUST declare `@Scope(ScopeType.PROTOTYPE)` on any custom `@Aspect` class extending `SqlSessionAdvice`** so each request receives an isolated advice instance. (Omitting `@Scope` defaults to `SINGLETON`, which would corrupt sessions across concurrent requests.)
 ```java
 @Component
 @Bean(lazyDestroy = true)
@@ -210,15 +480,15 @@ public class SampleTxAspect extends SqlSessionAdvice {
     @Autowired
     public SampleTxAspect(@Qualifier("sampleSqlSessionFactory") SqlSessionFactory factory) {
         super(factory);
-        // Additional settings like isolation level can be configured
+        // Optional configuration such as isolation level
         setIsolationLevel(TransactionIsolationLevel.READ_COMMITTED);
     }
 
     @Before
     public void before() {
-        // Required: Method must be defined to activate the transaction context.
-        // Option 1: Lazy Opening (Leave body empty)
-        // Option 2: Eager Opening (Call super.open())
+        // Required: activates the transaction context for the current Activity.
+        // Option 1: Lazy opening (leave body empty)
+        // Option 2: Eager opening (call super.open())
     }
 
     @After
@@ -238,8 +508,8 @@ public class SampleTxAspect extends SqlSessionAdvice {
 }
 ```
 
-### XML-Based Declarative Aspect Definition
-You can also declare the `SqlSessionAdvice` bean (`scope="prototype"`) and `<aspect>` rule separately in XML:
+### Declarative Aspect Definition in XML
+You can also separate the prototype-scoped advice bean and `<aspect>` rule into XML:
 ```xml
 <bean id="sampleSqlSessionTxAdvice" class="com.aspectran.mybatis.SqlSessionAdvice" scope="prototype">
     <argument>#{sampleSqlSessionFactory}</argument>
@@ -269,18 +539,145 @@ You can also declare the `SqlSessionAdvice` bean (`scope="prototype"`) and `<asp
 </aspect>
 ```
 
-### Pointcut Patterns
-Aspectran pointcuts follow the `transletPattern@beanOrClassPattern^methodPattern` syntax and use `+:` (include) and `-:` (exclude) prefixes.
-*   **Target specific Bean ID**: `+: **@sqlSession` (or `+: @sqlSession` to match regardless of translet name)
-*   **Target specific Class/Interface**: `+: **@class:com.example.db.*Dao`
-*   **Package & method scope**: `+: **@class:com.example.service.**^get*|find*`
+### Pointcut Pattern Examples
+Aspectran pointcuts follow the `transletPattern@beanOrClassPattern^methodPattern` syntax using `+:` (include) and `-:` (exclude) prefixes:
+*   **By Bean ID**: `+: **@sqlSession` (or `+: @sqlSession` to match the bean across all translets)
+*   **By Class/Interface**: `+: **@class:com.example.db.*Dao`
+*   **By Package and Method Name**: `+: **@class:com.example.service.**^get*|find*`
 
-> 💡 **Note**\
-> Aspectran's bean proxy AOP intercepts **only methods annotated with `@Advisable` (or `@Async`)** on target beans. `DefaultSqlSessionAgent` already annotates its SQL methods with `@Advisable`, whereas custom DAO or service classes targeted by bean/class pointcuts must annotate their target methods with `@Advisable` to be intercepted.
+> ⚠️ **Important**\
+> Aspectran bean-proxy AOP only intercepts methods annotated with **`@Advisable` (or `@Async`)**. `DefaultSqlSessionAgent` already annotates its SQL execution methods (`selectOne`, `insert`, etc.) with `@Advisable`, so it works out of the box. If you target a custom DAO or service class directly with a pointcut, make sure its intercepted methods carry `@Advisable`.
 
-## 5. Multi-SqlSessionFactory Environments
+## 5. Declarative Constraints with `@Hint`
 
-When integrating multiple database systems, specify which factory each session agent should use.
+Aspectran's hint mechanism lets you declare execution intent directly on service or DAO methods to block accidental writes within read-only boundaries or specify dynamic multi-datasource routing keys.
+
+```java
+@Component
+public class MemberService {
+
+    @Autowired
+    private MemberMapper memberMapper;
+
+    @Hint(type = "transactional", value = "readOnly: true")
+    public List<Member> getMembers() {
+        // insert/update/delete calls are blocked inside this method.
+        // (With RoutingSqlSessionAgent, this routes to replicaTxAspect.)
+        // Calling memberMapper.insertMember(...) here throws IllegalStateException.
+        return memberMapper.selectMemberList();
+    }
+
+    @Hint(type = "transactional", value = "target: tenantB")
+    public void saveToTenantB(Member member) {
+        // Routes to the 'tenantB' datasource when using MultiDataSourceSqlSessionAgent.
+        memberMapper.insertMember(member);
+    }
+
+    @Hint(type = "routing", value = "key: tenantA")
+    public List<Member> findFromTenantA() {
+        // Dynamic target keys can also be specified via a routing hint.
+        return memberMapper.selectMemberList();
+    }
+}
+```
+*   `readOnly: true` on a `transactional` hint both blocks write operations and prioritizes the replica (read-only) aspect when used with `RoutingSqlSessionAgent`.
+*   `target` / `tenant` on a `transactional` hint or `key` on a `routing` hint is inspected by `MultiDataSourceSqlSessionAgent` at runtime to select the target datasource.
+
+## 6. Programmatic Transaction Management (`SqlSessionTransactionTemplate`)
+
+Aspectran's default AOP transaction manages an entire `Activity` (such as an HTTP request) as one transaction boundary. However, when you need to **keep DB transactions short around external HTTP/API calls**, **commit audit logs independently regardless of whether the main transaction rolls back**, or **control propagation at method/block granularity**, use [`SqlSessionTransactionTemplate`](https://github.com/aspectran/aspectran/blob/master/with-mybatis/src/main/java/com/aspectran/mybatis/tx/SqlSessionTransactionTemplate.java).
+
+### Core Components (`com.aspectran.mybatis.tx`)
+*   **`SqlSessionTransactionTemplate`**: Built on `InstantActivitySupport`, managing `TransactionContext` and isolated `InstantActivity` boundaries according to the supplied `TransactionDefinition`. Optionally accepts a `MyBatisExceptionTranslator` to translate even commit-time exceptions consistently.
+*   **`TransactionDefinition`**: Immutable configuration built via `TransactionDefinition.defaults()`, `readOnly()`, `requiresNew()`, or `builder()`:
+    *   `propagation`: `TransactionPropagation` (`REQUIRED`, `REQUIRES_NEW`, `SUPPORTS`, `NOT_SUPPORTED`, `MANDATORY`, `NEVER`)
+    *   `readOnly`: When `true`, pushes a read-only hint frame onto the current thread's `Activity` to enforce write protection and replica routing
+    *   `timeoutSeconds`: Transaction timeout in seconds
+    *   `executorType` / `isolationLevel`: Optionally overrides MyBatis `ExecutorType` or `TransactionIsolationLevel` for the scope of that transaction block
+    *   `rollbackFor` / `noRollbackFor`: Custom rollback/commit rules including checked exceptions
+*   **`TransactionStatus`**: Passed into the callback, exposing `isNewTransaction()`, `isReadOnly()`, `setRollbackOnly()`, and `isRollbackOnly()`. Calling `setRollbackOnly()` inside a nested `REQUIRED` block propagates rollback to the enclosing outer transaction via `TransactionContext`.
+
+### Usage Example
+```java
+@Component
+public class OrderService {
+
+    private final SqlSessionTransactionTemplate txTemplate;
+    private final OrderMapper orderMapper;
+    private final AuditLogMapper auditLogMapper;
+
+    @Autowired
+    public OrderService(SqlSessionTransactionTemplate txTemplate,
+                        OrderMapper orderMapper,
+                        AuditLogMapper auditLogMapper) {
+        this.txTemplate = txTemplate;
+        this.orderMapper = orderMapper;
+        this.auditLogMapper = auditLogMapper;
+    }
+
+    public Long placeOrder(Order order) {
+        // 1. Record an audit log in an independent REQUIRES_NEW transaction.
+        //    Even if order processing fails later, the audit log remains committed.
+        txTemplate.executeWithoutResult(TransactionDefinition.requiresNew(), status -> {
+            auditLogMapper.insertAttempt(order.getOrderNo());
+        });
+
+        // 2. Apply custom timeout, executor type, isolation level, and rollback rules.
+        TransactionDefinition orderTxDef = TransactionDefinition.builder()
+                .propagation(TransactionPropagation.REQUIRED)
+                .timeoutSeconds(10)
+                .executorType(ExecutorType.SIMPLE)
+                .isolationLevel(TransactionIsolationLevel.READ_COMMITTED)
+                .rollbackFor(BusinessCheckException.class)
+                .build();
+
+        return txTemplate.execute(orderTxDef, status -> {
+            orderMapper.insertOrder(order);
+            return order.getId();
+        });
+    }
+}
+```
+
+### Practical Pitfalls: `REQUIRED` vs. `REQUIRES_NEW` and Switching to `BATCH`/`REUSE`
+
+Misunderstanding the difference between `REQUIRED` and `REQUIRES_NEW` in production can lead to unexpected **rollback propagation**, **`ExecutorType` switching failures**, or **connection pool exhaustion**.
+
+*   **`REQUIRED` (Default) — Joining Existing Transactions and Session Attribute Constraints**:
+    *   If no transaction is active in the current `Activity`, a new `InstantActivity` and transaction are started.
+    *   If an **outer `SqlSessionAdvice` (from a web request `Activity` or outer `REQUIRED` block) is already open**, the inner `REQUIRED` block joins it without creating a new session. Throwing an exception or calling `status.setRollbackOnly()` inside the inner block marks the outer transaction for rollback as well (`TransactionContext.markRollbackOnly`).
+    *   **Important (`ExecutorType`/`IsolationLevel` cannot be switched mid-session)**: When joining an already open `SIMPLE` `SqlSession`, specifying `executorType(ExecutorType.BATCH)` or `isolationLevel(...)` on an inner `REQUIRED` block cannot change the execution mode of the existing MyBatis `Executor` or JDBC `Connection`.
+*   **`REQUIRES_NEW` — Completely Isolated Session Boundary (Audit Logs & Executor Switching)**:
+    *   Regardless of any active transaction, `REQUIRES_NEW` **always starts a new isolated `InstantActivity` and `SqlSessionAdvice` (with a separate DB connection)** that commits and rolls back independently.
+    *   Therefore, whenever you need **audit logs/history that must persist even if the outer transaction fails**, or when you need to run a **bulk `ExecutorType.BATCH` (or `REUSE`) block with its own isolation level inside an existing `SIMPLE` request**, you must separate the boundary with `REQUIRES_NEW`.
+    *   **Operational Caution (Connection Pool Starvation & Read Isolation)**: While `REQUIRES_NEW` runs, **an additional DB connection is held concurrently** alongside the outer `Activity`'s connection. With a small `maximumPoolSize` under high concurrency, this can cause connection pool deadlock (starvation)—either invoke `REQUIRES_NEW` before starting the outer transaction or size the pool appropriately. Also note that uncommitted writes from the outer transaction are not visible inside `REQUIRES_NEW`.
+
+```java
+// Most apps can keep a single SimpleSqlSession (DefaultSqlSessionAgent) as the default,
+// and switch to REQUIRES_NEW + BATCH only inside blocks that need bulk processing.
+TransactionDefinition batchDef = TransactionDefinition.builder()
+        .propagation(TransactionPropagation.REQUIRES_NEW)
+        .executorType(ExecutorType.BATCH)
+        .timeoutSeconds(30)
+        .build();
+
+MyBatisBatchExecutor batchExecutor = new MyBatisBatchExecutor(500);
+txTemplate.executeWithoutResult(batchDef, status -> {
+    // Inside this block, the newly opened InstantActivity's BATCH SqlSessionAdvice takes precedence,
+    // so calling simpleSqlSession and memberMapper directly executes in BATCH mode.
+    batchExecutor.executeBatch(simpleSqlSession, items, (session, item) ->
+            memberMapper.insertMember(item)
+    );
+});
+```
+
+> 💡 **Tip**\
+> Keeping a single `SimpleSqlSession` as your default and switching only specific blocks via `REQUIRES_NEW` + `ExecutorType.BATCH` (paired with `MyBatisBatchExecutor` for large chunks) or `ExecutorType.REUSE` avoids maintaining separate `BatchSqlSession` and `ReuseSqlSession` beans across your entire application.
+
+## 7. Multiple `SqlSessionFactory` Instances and Enterprise Routing
+
+### Multiple `SqlSessionFactory` Setup
+When integrating two or more database systems, each `SqlSessionAgent` must explicitly declare which `SqlSessionFactory` bean it targets:
 
 ```java
 @Component
@@ -288,21 +685,93 @@ When integrating multiple database systems, specify which factory each session a
 public class AppMonSqlSession extends DefaultSqlSessionAgent {
     public AppMonSqlSession() {
         super("appmonTxAspect");
-        // Explicitly set the bean ID of the SqlSessionFactory to be linked
+        // Explicitly specify the target SqlSessionFactory bean ID
         setSqlSessionFactoryBeanId("appmonSqlSessionFactory");
     }
 }
 ```
-If not specified, an `IllegalStateException` will occur if there is more than one `SqlSessionFactory` in the context.
+If omitted when multiple `SqlSessionFactory` beans exist (or none exist), `IllegalStateException` is thrown.
 
-## 6. Transaction Management by ExecutorType
+### Dynamic Routing (Read-Write Splitting and Replica Pooling)
+In environments that separate write and read workloads for database scaling, Aspectran's [`RoutingSqlSessionAgent`](https://github.com/aspectran/aspectran/blob/master/with-mybatis/src/main/java/com/aspectran/mybatis/routing/RoutingSqlSessionAgent.java) automatically routes calls to the appropriate transaction aspect based on `SqlSession` method naming patterns and `@Hint` metadata.
 
-MyBatis supports three execution modes (`SIMPLE`, `BATCH`, `REUSE`). Aspectran allows you to define specialized `SqlSessionAgent` instances for each mode and integrate them via `SqlMapperProvider`.
-
-### Defining SqlSessionAgent for each ExecutorType
-Create `SqlSessionAgent` classes for each execution mode.
 ```java
-// SIMPLE mode (Default)
+@Component
+@Bean(id = "sqlSession", lazyDestroy = true)
+public class AppSqlSession extends RoutingSqlSessionAgent {
+    public AppSqlSession() {
+        // (Primary aspect ID, Replica aspect ID)
+        super("primaryTxAspect", "replicaTxAspect");
+        setSqlSessionFactoryBeanId("primarySqlSessionFactory");
+        // Specify a single replica factory ID or a multi-replica pool
+        setReplicaSqlSessionFactoryBeanIds("replica1SqlSessionFactory", "replica2SqlSessionFactory");
+        setFallbackToPrimaryOnReplicaUnavailable(true);
+    }
+}
+```
+*   **Read-Your-Own-Writes Consistency**: If the primary session (`primaryTxAspect`) is already open in the current `Activity`, subsequent read operations (`select*`) automatically reuse it to avoid replication-lag inconsistencies.
+*   **Automatic Read-before-Write Promotion**: Even if a `select*` call opened a replica session earlier in the same `Activity`, a subsequent write call (`insert*`, `update*`, `delete*`) promotes execution to the primary session, and any further reads stay on that primary session.
+*   **Replica (Read-Only) and Custom Patterns**: By default, `select*` methods route to `replicaTxAspect` (`readOnly = true`), and you can customize patterns via `setReadOnlyMethodPatterns(...)`. *(Management methods such as `getMapper`, `getConfiguration`, `getConnection`, `commit`, `rollback`, `close`, `flushStatements`, and `clearCache` are excluded from the primary aspect pointcut.)*
+*   **Single/Multi Physical Replica Separation & Failover**:
+    *   `replicaSqlSessionFactoryBeanId`: Specifies a single physical read-replica `SqlSessionFactory` bean ID.
+    *   `replicaSqlSessionFactoryBeanIds`: Distributes load across multiple replica `SqlSessionFactory` beans in **round-robin** order per `Activity`.
+    *   `fallbackToPrimaryOnReplicaUnavailable` (default `true`): If a selected replica's `DataSource` is closed (`isClosed()`) or lookup fails, automatically fails over to the next healthy replica in the pool and safely falls back to the primary `SqlSessionFactory` if all replicas are unavailable.
+
+```xml
+<bean id="routingSqlSession" class="com.aspectran.mybatis.routing.RoutingSqlSessionAgent">
+    <argument>primaryTxAspect</argument>
+    <argument>replicaTxAspect</argument>
+    <property name="targetBeanId">routingSqlSession</property>
+    <property name="sqlSessionFactoryBeanId">primarySqlSessionFactory</property>
+    <property name="replicaSqlSessionFactoryBeanIds" type="array">
+        <value>replica1SqlSessionFactory</value>
+        <value>replica2SqlSessionFactory</value>
+    </property>
+    <property name="fallbackToPrimaryOnReplicaUnavailable" valueType="boolean">true</property>
+    <property name="isolationLevelAsString">READ_COMMITTED</property>
+    <property name="readOnlyRollbackOnClose" valueType="boolean">true</property>
+</bean>
+```
+
+### N-Way Multi-Datasource and Multi-Tenancy Routing (`MultiDataSourceSqlSessionAgent`)
+For database-per-tenant architectures, horizontal sharding, or domain-partitioned databases beyond a single primary-replica pair, use [`MultiDataSourceSqlSessionAgent`](https://github.com/aspectran/aspectran/blob/master/with-mybatis/src/main/java/com/aspectran/mybatis/routing/MultiDataSourceSqlSessionAgent.java).
+
+#### Routing Key Resolution Priority
+The default strategy (`AbstractSqlSessionProvider::resolveDefaultRoutingKey`) resolves the current `Activity`'s routing key in the following order (or you can plug in a custom `RoutingKeyResolver` via `setRoutingKeyResolver(...)` for HTTP headers, sessions, or parameters):
+1. `@Hint(type = "transactional", value = "target: <key>")` or `tenant: <key>`
+2. `@Hint(type = "routing", value = "key: <key>")`
+3. [`TenantContext`](https://github.com/aspectran/aspectran/blob/master/with-mybatis/src/main/java/com/aspectran/mybatis/routing/TenantContext.java)`#getCurrentTenant()` (ThreadLocal binding)
+
+#### XML Configuration and Usage Example
+```xml
+<bean id="multiTenantSqlSession" class="com.aspectran.mybatis.routing.MultiDataSourceSqlSessionAgent">
+    <argument>multiTenantTxAspect</argument>
+    <property name="targetBeanId">multiTenantSqlSession</property>
+    <property name="sqlSessionFactoryBeanId">defaultSqlSessionFactory</property>
+    <property name="targetSqlSessionFactoryBeanIds" type="map">
+        <entry name="tenantA">tenantASqlSessionFactory</entry>
+        <entry name="tenantB">tenantBSqlSessionFactory</entry>
+    </property>
+    <!-- When false, throws IllegalStateException on unknown/null keys instead of falling back to default -->
+    <property name="lenientFallback" valueType="boolean">true</property>
+    <property name="isolationLevelAsString">READ_COMMITTED</property>
+</bean>
+```
+```java
+// Bind TenantContext around a service call or request filter (automatically restores previous tenant afterward)
+List<Member> members = TenantContext.executeWithTenant("tenantA", () ->
+        memberService.findAllMembers()
+);
+```
+
+## 8. Transaction Management by `ExecutorType`
+
+MyBatis supports three execution modes: `SIMPLE`, `BATCH`, and `REUSE`. In Aspectran, you can define dedicated `SqlSessionAgent` beans per mode and unify them via `SqlMapperProvider`. *(Note: For CRUD-centric apps that only occasionally run batch jobs, keeping a single `SimpleSqlSession` and switching via `SqlSessionTransactionTemplate` with `REQUIRES_NEW` + `ExecutorType.BATCH` as shown in Section 6 is often simpler.)*
+
+### Defining `SqlSessionAgent` Beans per `ExecutorType`
+Define subclasses of `SqlSessionAgent` tailored to the characteristics of each execution mode (`ExecutorType`).
+```java
+// SIMPLE mode (default)
 @Component
 @Bean(id = "simpleSqlSession", lazyDestroy = true)
 public class SimpleSqlSession extends DefaultSqlSessionAgent {
@@ -311,7 +780,7 @@ public class SimpleSqlSession extends DefaultSqlSessionAgent {
     }
 }
 
-// BATCH mode (Optimized for bulk data processing)
+// BATCH mode (optimized for bulk operations)
 @Component
 @Bean(id = "batchSqlSession", lazyDestroy = true)
 public class BatchSqlSession extends DefaultSqlSessionAgent {
@@ -321,7 +790,7 @@ public class BatchSqlSession extends DefaultSqlSessionAgent {
     }
 }
 
-// REUSE mode (Reuse PreparedStatements)
+// REUSE mode (reuses PreparedStatements)
 @Component
 @Bean(id = "reuseSqlSession", lazyDestroy = true)
 public class ReuseSqlSession extends DefaultSqlSessionAgent {
@@ -332,8 +801,8 @@ public class ReuseSqlSession extends DefaultSqlSessionAgent {
 }
 ```
 
-### Implementing SqlMapperProvider and `MultiExecutorSqlMapperProvider`
-To eliminate boilerplate when wiring multiple execution modes, `aspectran-with-mybatis` includes [`MultiExecutorSqlMapperProvider`](https://github.com/aspectran/aspectran/blob/master/with-mybatis/src/main/java/com/aspectran/mybatis/MultiExecutorSqlMapperProvider.java). Pass the `SIMPLE` session agent to the constructor and optionally configure `batchSqlSession` and `reuseSqlSession`:
+### `SqlMapperProvider` and `MultiExecutorSqlMapperProvider`
+To avoid boilerplate, Aspectran provides [`MultiExecutorSqlMapperProvider`](https://github.com/aspectran/aspectran/blob/master/with-mybatis/src/main/java/com/aspectran/mybatis/MultiExecutorSqlMapperProvider.java). Pass `simpleSqlSession` to its constructor and optionally wire `batchSqlSession` and `reuseSqlSession`:
 
 ```xml
 <bean id="sqlMapperProvider" class="com.aspectran.mybatis.MultiExecutorSqlMapperProvider">
@@ -343,7 +812,7 @@ To eliminate boilerplate when wiring multiple execution modes, `aspectran-with-m
 </bean>
 ```
 
-Alternatively, implement `SqlMapperProvider` directly when custom session selection logic is needed:
+If you need custom selection logic, implement `SqlMapperProvider` directly:
 ```java
 @Component
 @Bean("sqlMapperProvider")
@@ -380,237 +849,41 @@ public class AppSqlMapperProvider implements SqlMapperProvider {
 }
 ```
 
-## 7. DAO and Mapper Implementation Details
-
-Aspectran provides the `SqlMapperAccess` abstract class to keep mapper usage concise by automatically analyzing mapper interfaces.
-
-### Defining the Mapper Interface
-```java
-import org.apache.ibatis.annotations.Mapper;
-
-@Mapper
-public interface MemberMapper {
-    Member selectMember(Long id);
-    int insertMember(Member member);
-}
-```
-
-### DAO Implementation (Using `SqlMapperAccess`)
-Inheriting from `SqlMapperAccess` allows you to immediately invoke the appropriate execution mode via methods like `mapper()`, `batchMapper()`, and `reuseMapper()` (or access the underlying `SqlSession` directly via `session()`, `batchSession()`, and `reuseSession()`). The mapper interface type is automatically inferred from the generic type parameter (`SqlMapperAccess<MemberMapper>`); if inheritance makes automatic inference ambiguous, use the explicit `super(provider, MemberMapper.class)` or `super(sqlSession, MemberMapper.class)` constructor.
-
-*   **Direct `SqlSession` Injection (Recommended for Most Apps)**: Without declaring any `SqlMapperProvider` bean, inject a `SqlSession` agent (`DefaultSqlSessionAgent`, `RoutingSqlSessionAgent`, or `MultiDataSourceSqlSessionAgent`) directly via `super(sqlSession)` per DAO. (Calling `batchMapper()` or `reuseMapper()` throws `UnsupportedOperationException`; for occasional bulk writes, switch via `SqlSessionTransactionTemplate` with `REQUIRES_NEW` + `ExecutorType.BATCH` as shown in Section 8.)
-*   **Multi-Executor Injection (`SqlMapperProvider`)**: When a single DAO needs side-by-side `SIMPLE`, `BATCH`, and `REUSE` execution modes, inject `MultiExecutorSqlMapperProvider` or a custom `SqlMapperProvider` via `super(provider)`.
-
-```java
-// 1. Direct SqlSession injection (no SqlMapperProvider bean required)
-@Component
-@Bean("simpleMemberDao")
-public class SimpleMemberDao extends SqlMapperAccess<MemberMapper> implements MemberMapper {
-
-    @Autowired
-    public SimpleMemberDao(SqlSession sqlSession) {
-        super(sqlSession);
-    }
-
-    @Override
-    public Member selectMember(Long id) {
-        return mapper().selectMember(id);
-    }
-
-    @Override
-    public int insertMember(Member member) {
-        return mapper().insertMember(member);
-    }
-}
-
-// 2. Multi-Executor (SqlMapperProvider) injection
-@Component
-@Bean("memberDao")
-public class MemberDao extends SqlMapperAccess<MemberMapper> implements MemberMapper {
-
-    @Autowired
-    public MemberDao(SqlMapperProvider provider) {
-        super(provider);
-    }
-
-    @Override
-    public Member selectMember(Long id) {
-        // Standard retrieval (SIMPLE mode)
-        return mapper().selectMember(id);
-    }
-
-    public void insertLargeVolume(List<Member> members) {
-        // Use BATCH mode mapper for bulk processing
-        MemberMapper mapper = batchMapper();
-        for (Member m : members) {
-            mapper.insertMember(m);
-        }
-    }
-
-    @Override
-    public int insertMember(Member member) {
-        return mapper().insertMember(member);
-    }
-}
-```
-
-> **Tip (Nested DAO Pattern)**\
-> Instead of creating separate top-level DAO classes, you can declare a nested `@Component class Dao extends SqlMapperAccess<MemberMapper> implements MemberMapper` directly inside [`MemberMapper`](https://github.com/aspectran/jpetstore/blob/master/src/main/java/app/jpetstore/common/db/mapper/CategoryMapper.java) to keep the mapper contract and DAO implementation cohesive in a single file.
-
-### Declarative Mapper Registration via `MapperScanner` and `MapperFactoryBean`
-When you prefer avoiding `SqlMapperAccess` boilerplate for every mapper, you can expose individual mapper interfaces as beans or scan packages into a centralized mapper proxy registry:
-*   **[`MapperFactoryBean`](https://github.com/aspectran/aspectran/blob/master/with-mybatis/src/main/java/com/aspectran/mybatis/mapper/MapperFactoryBean.java)**: Creates a thread-safe dynamic proxy bean for a single mapper interface backed by an Aspectran `SqlSessionProvider` (`sqlSessionProvider` property).
-*   **[`MapperScanner`](https://github.com/aspectran/aspectran/blob/master/with-mybatis/src/main/java/com/aspectran/mybatis/mapper/MapperScanner.java)**: Scans configured `basePackages` for mapper interfaces (filtering by `@com.aspectran.mybatis.mapper.Mapper`, a custom annotation via `annotationClass`, or `null` for all interfaces), registers them with MyBatis `Configuration`, and caches advised mapper proxies (`sqlSessionProvider` or `sqlSessionProviderBeanId` supported). Services inject the `MapperScanner` bean and retrieve any mapper via `mapperScanner.getMapper(MemberMapper.class)`.
-
-```xml
-<bean id="mapperScanner" class="com.aspectran.mybatis.mapper.MapperScanner">
-    <property name="sqlSessionProviderBeanId">singleSqlSession</property>
-    <property name="basePackages" type="array">
-        <value>com.example.mapper</value>
-    </property>
-</bean>
-
-<!-- Registering an individual mapper interface directly as a bean -->
-<bean id="memberMapper" class="com.aspectran.mybatis.mapper.MapperFactoryBean">
-    <argument>com.example.mapper.MemberMapper</argument>
-    <property name="sqlSessionProvider">#{singleSqlSession}</property>
-</bean>
-```
-
-## 8. Programmatic Transaction Management (`SqlSessionTransactionTemplate`)
-
-Aspectran's default AOP advice binds transactions to the entire `Activity` lifecycle. When you need **short-lived transactions before external HTTP/API I/O**, **an independent `REQUIRES_NEW` transaction for audit logging that commits even if the outer transaction rolls back**, or **fine-grained programmatic propagation control**, use [`SqlSessionTransactionTemplate`](https://github.com/aspectran/aspectran/blob/master/with-mybatis/src/main/java/com/aspectran/mybatis/tx/SqlSessionTransactionTemplate.java).
-
-### Core Components (`com.aspectran.mybatis.tx`)
-*   **`SqlSessionTransactionTemplate`**: Extends `InstantActivitySupport` to manage isolated `InstantActivity` boundaries and `TransactionContext` state according to a `TransactionDefinition`. Optionally accepts a `MyBatisExceptionTranslator` so both execution errors and commit-time failures are translated consistently.
-*   **`TransactionDefinition`**: Immutable configuration created via `defaults()`, `readOnly()`, `requiresNew()`, or `builder()`:
-  * `propagation`: `TransactionPropagation` (`REQUIRED`, `REQUIRES_NEW`, `SUPPORTS`, `NOT_SUPPORTED`, `MANDATORY`, `NEVER`)
-  * `readOnly`: When `true`, pushes a read-only hint onto the active `Activity` to enforce write guards and route reads to replicas
-  * `timeoutSeconds`: Transaction timeout in seconds
-  * `executorType` / `isolationLevel`: Per-transaction overrides for MyBatis `ExecutorType` and `TransactionIsolationLevel`
-  * `rollbackFor` / `noRollbackFor`: Custom rollback/commit exception rules (including checked exceptions)
-*   **`TransactionStatus`**: Passed to callbacks to inspect `isNewTransaction()` / `isReadOnly()` and request rollback via `setRollbackOnly()` (which also marks enclosing `REQUIRED` transactions via `TransactionContext`).
-
-### Example Usage
-```java
-@Component
-public class OrderService {
-
-    private final SqlSessionTransactionTemplate txTemplate;
-    private final OrderMapper orderMapper;
-    private final AuditLogMapper auditLogMapper;
-
-    @Autowired
-    public OrderService(SqlSessionTransactionTemplate txTemplate,
-                        OrderMapper orderMapper,
-                        AuditLogMapper auditLogMapper) {
-        this.txTemplate = txTemplate;
-        this.orderMapper = orderMapper;
-        this.auditLogMapper = auditLogMapper;
-    }
-
-    public void placeOrder(Order order) {
-        // 1. Independent transaction (REQUIRES_NEW):
-        //    stays committed even if order creation fails
-        txTemplate.executeWithoutResult(TransactionDefinition.requiresNew(), status -> {
-            auditLogMapper.insertAttempt(order.getOrderNo());
-        });
-
-        // 2. Custom definition with timeout, executor type, isolation level, and checked-exception rollback
-        TransactionDefinition orderTxDef = TransactionDefinition.builder()
-                .propagation(TransactionPropagation.REQUIRED)
-                .timeoutSeconds(10)
-                .executorType(ExecutorType.SIMPLE)
-                .isolationLevel(TransactionIsolationLevel.READ_COMMITTED)
-                .rollbackFor(BusinessCheckException.class)
-                .build();
-
-        txTemplate.execute(orderTxDef, status -> {
-            orderMapper.insertOrder(order);
-            return order.getId();
-        });
-    }
-}
-```
-
-### Practical Pitfalls: `REQUIRED` vs `REQUIRES_NEW` & `BATCH`/`REUSE` Switching
-
-Understanding the behavioral boundary between `REQUIRED` and `REQUIRES_NEW` prevents subtle bugs involving rollback scope, `ExecutorType` overrides, and connection pool exhaustion:
-
-*   **`REQUIRED` (Default) — Joining Active Transactions and Session Constraints**:
-    *   If no transaction is currently active on the `Activity`, `REQUIRED` opens a fresh `InstantActivity` and starts a new transaction.
-    *   If an outer `SqlSessionAdvice` is **already active** (for example, an enclosing web request `Activity` or outer `REQUIRED` block), `REQUIRED` joins the existing transaction without opening a new session. Marking `status.setRollbackOnly()` or throwing an exception marks the entire enclosing transaction for rollback (`TransactionContext.markRollbackOnly`).
-    *   **Important (`ExecutorType` / `IsolationLevel` Constraint)**: When joining an already-open `SIMPLE` `SqlSession`, specifying `executorType(ExecutorType.BATCH)` or a different `isolationLevel(...)` on the inner `REQUIRED` definition **cannot** alter the MyBatis `Executor` or JDBC `Connection` isolation level of the session that is already open.
-*   **`REQUIRES_NEW` — Isolated Session Boundary for Audit Logs and Executor Switching**:
-    *   Always starts an independent `InstantActivity` with its own `SqlSessionAdvice` and physical JDBC connection, committing or rolling back independently of any outer transaction.
-    *   Use `REQUIRES_NEW` whenever **audit/failure records must persist regardless of outer rollback**, or when **a specific bulk block inside an active `SIMPLE` request must execute with `ExecutorType.BATCH` (or specialized `REUSE`) or a different isolation level**.
-    *   **Operational Caveat (Connection Pool & Read Isolation)**: While a `REQUIRES_NEW` block is running inside an active outer transaction, **two physical connections are held concurrently** for the same thread. Keep `maximumPoolSize` large enough to avoid connection pool starvation under high concurrency, or invoke `REQUIRES_NEW` outside the outer transaction when possible. Note also that uncommitted changes made by the outer transaction are not visible inside `REQUIRES_NEW`.
-
-```java
-// Most applications only need a single SimpleSqlSession bean by default and can
-// switch to REQUIRES_NEW + BATCH inside specific blocks when bulk writes are needed.
-TransactionDefinition batchDef = TransactionDefinition.builder()
-        .propagation(TransactionPropagation.REQUIRES_NEW)
-        .executorType(ExecutorType.BATCH)
-        .timeoutSeconds(30)
-        .build();
-
-txTemplate.executeWithoutResult(batchDef, status -> {
-    batchExecutor.executeBatch(simpleSqlSession, items, (session, item) ->
-            memberMapper.insertMember(item)
-    );
-});
-```
-
-> 💡 **Tip**\
-> Relying on a single `SimpleSqlSession` bean by default and switching to `REQUIRES_NEW` + `ExecutorType.BATCH` (paired with `MyBatisBatchExecutor` for chunked flushes) or `ExecutorType.REUSE` on demand eliminates the need to declare separate `BatchSqlSession` and `ReuseSqlSession` beans across most applications.
-
-## 9. N-DataSource & Multi-Tenancy Routing (`MultiDataSourceSqlSessionAgent`)
-
-For database-per-tenant multi-tenancy, sharding, or domain-based database separation beyond primary-replica pairs, use [`MultiDataSourceSqlSessionAgent`](https://github.com/aspectran/aspectran/blob/master/with-mybatis/src/main/java/com/aspectran/mybatis/routing/MultiDataSourceSqlSessionAgent.java).
-
-### Routing Key Resolution Order
-The default strategy (`AbstractSqlSessionProvider::resolveDefaultRoutingKey`) resolves the target key in the following order (customizable via `setRoutingKeyResolver(RoutingKeyResolver)`):
-1. `@Hint(type = "transactional", value = "target: <key>")` or `tenant: <key>`
-2. `@Hint(type = "routing", value = "key: <key>")`
-3. [`TenantContext`](https://github.com/aspectran/aspectran/blob/master/with-mybatis/src/main/java/com/aspectran/mybatis/routing/TenantContext.java)`#getCurrentTenant()` (thread-bound tenant ID)
-
-### XML Configuration & Usage
-```xml
-<bean id="multiTenantSqlSession" class="com.aspectran.mybatis.routing.MultiDataSourceSqlSessionAgent">
-    <argument>multiTenantTxAspect</argument>
-    <property name="targetBeanId">multiTenantSqlSession</property>
-    <property name="sqlSessionFactoryBeanId">defaultSqlSessionFactory</property>
-    <property name="targetSqlSessionFactoryBeanIds" type="map">
-        <entry name="tenantA">tenantASqlSessionFactory</entry>
-        <entry name="tenantB">tenantBSqlSessionFactory</entry>
-    </property>
-    <!-- Set to false to throw IllegalStateException for unmapped or null routing keys -->
-    <property name="lenientFallback" valueType="boolean">true</property>
-    <property name="isolationLevelAsString">READ_COMMITTED</property>
-</bean>
-```
-```java
-// Bind TenantContext in a service filter or request boundary (automatically restores previous tenant)
-List<Member> members = TenantContext.executeWithTenant("tenantA", () ->
-        memberService.findAllMembers()
-);
-```
-
-## 10. Data Access Exception Translation and MyBatis Auditing
+## 9. Data Access Exception Translation and MyBatis Auditing
 
 ### Vendor-Neutral Exception Translation (`com.aspectran.mybatis.exception`)
-To decouple business services from MyBatis `PersistenceException` and driver-specific `SQLException` details, `aspectran-with-mybatis` provides a unified unchecked exception hierarchy:
-*   **Hierarchy**: Rooted at [`MyBatisDataAccessException`](https://github.com/aspectran/aspectran/blob/master/with-mybatis/src/main/java/com/aspectran/mybatis/exception/MyBatisDataAccessException.java), with concrete subclasses `MyBatisDataIntegrityViolationException` (SQLState `23*` / constraint violations), `MyBatisOptimisticLockingException`, `MyBatisPessimisticLockingException` (SQLState `40*` / deadlocks), `MyBatisQueryTimeoutException`, `MyBatisTooManyResultsException`, and `MyBatisSystemException`.
-*   **[`DefaultMyBatisExceptionTranslator`](https://github.com/aspectran/aspectran/blob/master/with-mybatis/src/main/java/com/aspectran/mybatis/exception/DefaultMyBatisExceptionTranslator.java)**: Integrates directly with `SqlSessionTransactionTemplate.setExceptionTranslator(...)` (translating both execution and commit-time failures) or can be invoked directly via `DefaultMyBatisExceptionTranslator.INSTANCE.execute(...)`.
-
-### MyBatis Auditing (`com.aspectran.mybatis.auditing`)
-[`AuditingInterceptor`](https://github.com/aspectran/aspectran/blob/master/with-mybatis/src/main/java/com/aspectran/mybatis/auditing/AuditingInterceptor.java) intercepts MyBatis `Executor.update` (`INSERT` and `UPDATE`) statements and populates auditing fields automatically:
-*   **Annotations**: `@CreatedDate`, `@LastModifiedDate`, `@CreatedBy`, and `@LastModifiedBy` (supporting `Instant`, `LocalDateTime`, `LocalDate`, `OffsetDateTime`, `ZonedDateTime`, `java.util.Date`, `Long`, etc.).
-*   **Parameter Support**: Handles single POJOs, `Collection`s, arrays, and MyBatis `@Param` parameter maps (deduplicating alias entries such as `param1`).
-*   **Auto-Configuration**: When `AuditorAware<?>` or `DateTimeProvider` (or `AuditingHandler`) beans are present in the context, `SqlSessionFactoryBean` (`autoConfigureAuditing = true`) registers `AuditingInterceptor` automatically.
+MyBatis wraps low-level JDBC errors in `PersistenceException` or raw `SQLException`, which easily couples business services to vendor-specific drivers or MyBatis internals. `aspectran-with-mybatis` translates these into a consistent unchecked exception hierarchy:
+*   **Exception Hierarchy**: Rooted at [`MyBatisDataAccessException`](https://github.com/aspectran/aspectran/blob/master/with-mybatis/src/main/java/com/aspectran/mybatis/exception/MyBatisDataAccessException.java), including `MyBatisDataIntegrityViolationException` (SQLState `23*` and constraint violations), `MyBatisOptimisticLockingException`, `MyBatisPessimisticLockingException` (SQLState `40*` / deadlocks), `MyBatisQueryTimeoutException`, `MyBatisTooManyResultsException`, and `MyBatisSystemException`.
+*   **[`DefaultMyBatisExceptionTranslator`](https://github.com/aspectran/aspectran/blob/master/with-mybatis/src/main/java/com/aspectran/mybatis/exception/DefaultMyBatisExceptionTranslator.java)**: Inject into `SqlSessionTransactionTemplate.setExceptionTranslator(...)` to automatically translate exceptions thrown during both execution and **commit**, or invoke `DefaultMyBatisExceptionTranslator.INSTANCE.execute(...)` directly.
 
 ```java
+// 1. Wrap a standalone call in vendor-neutral exception translation
+try {
+    DefaultMyBatisExceptionTranslator.INSTANCE.execute(() -> {
+        memberMapper.insertMember(member);
+        return null;
+    });
+} catch (MyBatisDataIntegrityViolationException ex) {
+    // Handle UNIQUE constraint or SQLState 23* violations consistently
+    throw new DuplicateEmailException("Email is already registered.", ex);
+}
+
+// 2. Configure globally on SqlSessionTransactionTemplate (translates commit-time exceptions too)
+txTemplate.setExceptionTranslator(DefaultMyBatisExceptionTranslator.INSTANCE);
+```
+
+### MyBatis Auditing (`com.aspectran.mybatis.auditing`)
+Instead of manually setting common **`created_at`, `created_by`, `updated_at`, and `updated_by`** fields in every service method, [`AuditingInterceptor`](https://github.com/aspectran/aspectran/blob/master/with-mybatis/src/main/java/com/aspectran/mybatis/auditing/AuditingInterceptor.java) intercepts MyBatis `INSERT` and `UPDATE` statements right before execution and automatically populates annotated auditing fields on your parameter objects.
+
+*   **Annotations**: `@CreatedDate`, `@LastModifiedDate`, `@CreatedBy`, `@LastModifiedBy` (supports `Instant`, `LocalDateTime`, `LocalDate`, `LocalTime`, `OffsetDateTime`, `ZonedDateTime`, `java.util.Date`, `java.sql.Timestamp`, `java.sql.Date`, `Long`, etc.). Fields declared on superclasses (such as a shared `BaseAuditEntity`) are discovered automatically as well.
+*   **Supported Parameter Shapes**: Single POJOs, `Collection`s, arrays, and MyBatis `@Param` parameter maps (with identity-based deduplication for alias entries like `param1`).
+*   **Auto-Configuration**: Registering any `AuditorAware<?>`, `DateTimeProvider`, or `AuditingHandler` bean causes `SqlSessionFactoryBean` (`autoConfigureAuditing = true` by default) to register `AuditingInterceptor` automatically on the MyBatis `Configuration`. *(Note: Even if you only need timestamps without user tracking, register either a `DateTimeProvider` bean or an `AuditingHandler` bean so auto-detection enables auditing.)*
+
+#### Step-by-Step Usage Example
+
+**1) Define the Domain Object and `AuditorAware` Bean**
+```java
+// 1. Audited domain object (populated via reflection, so setters are not strictly required)
 public class AuditedDocument {
     private Long id;
     private String title;
@@ -624,24 +897,236 @@ public class AuditedDocument {
     private String updatedBy;
     // getters & setters ...
 }
+
+// 2. Register an AuditorAware bean (SqlSessionFactoryBean auto-detects it at startup)
+@Component
+@Bean("auditorAware")
+public class CurrentUserAuditorAware implements AuditorAware<String> {
+    @Override
+    public Optional<String> getCurrentAuditor() {
+        return Optional.ofNullable(UserContext.getCurrentUsername());
+    }
+}
 ```
 
-## 11. Enterprise Data Access Utilities (Pagination, Safe Sorting, Batching, Streaming)
+**2) Bind Auditing Columns in Your MyBatis Mapper XML (Important)**\
+Unlike JPA, MyBatis requires you to write SQL statements explicitly, so your `INSERT` and `UPDATE` statements must bind `#{createdAt}`, `#{updatedAt}`, `#{createdBy}`, and `#{updatedBy}` for the populated values to be persisted.
+```xml
+<insert id="insertDocument" parameterType="AuditedDocument" useGeneratedKeys="true" keyProperty="id">
+    INSERT INTO audited_document (title, created_at, updated_at, created_by, updated_by)
+    VALUES (#{title}, #{createdAt}, #{updatedAt}, #{createdBy}, #{updatedBy})
+</insert>
+
+<update id="updateDocument" parameterType="AuditedDocument">
+    UPDATE audited_document
+    SET title = #{title},
+        updated_at = #{updatedAt},
+        updated_by = #{updatedBy}
+    WHERE id = #{id}
+</update>
+```
+
+**3) Use Naturally in Service Code**
+```java
+// On insert: createdAt, createdBy, updatedAt, and updatedBy are populated automatically before SQL runs
+AuditedDocument doc = new AuditedDocument();
+doc.setTitle("New Document");
+documentMapper.insertDocument(doc);
+
+// On update: updatedAt and updatedBy are refreshed automatically before SQL runs
+doc.setTitle("Updated Document");
+documentMapper.updateDocument(doc);
+```
+
+*   **Practical Notes (`modifyOnCreation` & Pre-Populated Values)**: `AuditingHandler.modifyOnCreation` defaults to `true`, so `updatedAt` and `updatedBy` are also populated on initial `INSERT`. If you prefer keeping modification fields `null` upon creation, register an `AuditingHandler` bean with `modifyOnCreation = false`. Additionally, if `@CreatedDate` or `@CreatedBy` already holds a non-null value before `INSERT`, `AuditingHandler` preserves it rather than overwriting it.
+
+## 10. Enterprise Data Access Utilities (Pagination · Sorting · Batching · Streaming)
+
+`aspectran-with-mybatis` includes ready-to-use utilities for **SQL-injection-safe dynamic sorting and pagination**, **OOM-free chunked batching**, and **leak-free cursor streaming**.
 
 ### Pagination and SQL-Injection-Safe Sorting (`com.aspectran.mybatis.pagination`)
-*   **Core Types**: `Sort`, `Pageable`, `PageRequest`, `Slice`, and `Page`. Calling `PageRequest.of(page, size, sort)` with `MyBatisPageSupport.fetchPage(pageable, contentFetcher, totalSupplier)` automatically omits the `COUNT(*)` query when the total count can be inferred from a partial first or last page. For infinite-scroll UIs, `Slice` with `sliceLimit` (`pageSize + 1`) avoids count queries altogether.
-*   **SQL Injection Protection (`MyBatisSortSupport`)**: Passing raw user input into `${orderByClause}` in dynamic MyBatis SQL introduces SQL injection risks. `MyBatisSortSupport.toOrderByClause(sort, allowedColumns)` and `columnMappings` validate every requested sort property against an explicit allowlist or column mapping and a strict identifier regex (`^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*$`) before producing a safe `ORDER BY` expression.
-*   **`MyBatisPageSupport.applyPaginationParameters(params, pageable, allowedColumns)`**: Populates `offset`, `limit`, `sliceLimit`, `pageNumber`, `pageSize`, and validated `orderByClause` into a MyBatis parameter map in one call.
+Depending on your application architecture, `aspectran-with-mybatis` provides **two complementary pagination styles (`PageQuery` vs. `PageRequest`/`Page`/`Slice`)** that you can choose between or convert between freely.
+
+*   **Web-Centric All-in-One Context (`PageQuery`)**:
+    *   `PageQuery.of(translet, 10)` safely parses one-based `page` and `size` parameters directly from the `Translet` (falling back gracefully on non-numeric or invalid inputs).
+    *   Chain `withParam("name", value)` to carry search filters straight into MyBatis XML (`#{params.name}`, `#{offset}`, `#{size}`/`#{limit}`, `#{orderByClause}`).
+    *   Attach SQL-injection-safe sorting with `withSort(sort, allowedColumns)`, and call `pageQuery.fetch(contentFetcher, totalSupplier)` to skip unnecessary `COUNT(*)` queries on partial pages, populate `totalElements`/`totalPages`, and return `List<T>`. *(Also converts to zero-based `Page<T>` via `toPageable()`, `toPage(content)`, or `fetchPage(...)`.)*
+*   **Immutable Zero-Based Domain Models (`Sort`, `Pageable`, `PageRequest`, `Slice`, `Page`)**: Build requests with `PageRequest.of(page, size, sort)` and call `MyBatisPageSupport.fetchPage(pageable, contentFetcher, totalSupplier)` to **skip unnecessary `COUNT(*)` queries** when a partial first or last page reveals the total count. For infinite-scroll UIs, use `Slice` and `sliceLimit` (`pageSize + 1`) to detect whether a next page exists without running any count query.
+*   **SQL Injection Prevention (`MyBatisSortSupport`)**: Interpolating raw user input into `${orderByClause}` creates a SQL injection vulnerability. `MyBatisSortSupport.toOrderByClause(sort, allowedColumns)` and `columnMappings` validate every requested sort property against an explicit allowlist or mapping table and a strict SQL identifier regex (`^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*$`), returning a safe comma-separated expression list (without the `ORDER BY` keyword) and throwing `IllegalArgumentException` on any unpermitted or unsafe input.
+*   **`MyBatisPageSupport.applyPaginationParameters(params, pageable, allowedColumns)`**: Populates `offset`, `limit`, `sliceLimit`, `pageNumber`, `pageSize`, and the validated `orderByClause` into a MyBatis parameter `Map` in one call.
+
+#### Comparison and When to Use Each Style
+
+| Aspect | `PageQuery` Style | `PageRequest` + `Page` / `Slice` Style |
+| :--- | :--- | :--- |
+| **Page Numbering** | **1-based** (`1, 2, ...`, matches web UI directly) | **0-based** (`0, 1, ...`, matches Spring Data & `with-jpa`) |
+| **Mutability** | **Mutable context** (holds `params` + result totals together) | **Immutable models** (separates `Pageable` request from `Page`/`Slice` result) |
+| **`Translet` Parsing** | Built-in `PageQuery.of(translet, 10)` | Parsed in controller to construct `PageRequest.of(...)` |
+| **Filter Parameters** | Passed directly inside `PageQuery` via `withParam(...)` | Passed via a separate `Map<String, Object>` populated by `applyPaginationParameters(...)` |
+| **Service Return Type** | Usually `List<T>` (updates `totalElements`/`totalPages` on `PageQuery`) | `Page<T>` or `Slice<T>` (bundles content and metadata together) |
+| **Best Fit** | **Server-rendered web pages** (JSP/Thymeleaf) & rapid CRUD | **REST APIs (JSON responses)**, **infinite scroll (`Slice`)**, JPA-consistent domain layers |
+
+> 💡 **Tip**\
+> Even when accepting input via `PageQuery`, you can call `pageQuery.toPageable()` or `pageQuery.fetchPage(...)` anytime to convert to an immutable `Page<T>` model—the two styles interoperate seamlessly.
+
+#### Complete Pagination & Safe Sorting Examples
+
+**1) Web Request (`Translet`) + `PageQuery` Style (Most Concise for Web UIs)**
+```java
+// Controller / Activity
+@Request("/order/listOrders")
+@Dispatch("order/ListOrders")
+@Action("orderList")
+public List<Order> listOrders(Translet translet, String startDate) {
+    PageQuery pageQuery = PageQuery.of(translet, 10)
+            .withParam("username", currentUsername)
+            .withSort(Sort.by(Sort.Direction.DESC, "orderDate"), Map.of("orderDate", "ORDERDATE"));
+    if (StringUtils.hasText(startDate)) {
+        pageQuery.withParam("orderDateFrom", Timestamp.valueOf(LocalDate.parse(startDate).atStartOfDay()));
+    }
+    translet.setAttribute("pageInfo", pageQuery); // View reads ${pageInfo.number} (1-based) and ${pageInfo.totalPages} directly
+    return orderService.getOrdersByUsername(pageQuery);
+}
+
+// Service
+public List<Order> getOrdersByUsername(PageQuery pageQuery) {
+    return pageQuery.fetch(
+            orderDao::getOrdersByUsername,
+            () -> orderDao.getTotalOfOrdersByUsername(pageQuery)
+    );
+}
+```
+```xml
+<!-- OrderMapper.xml (receiving PageQuery directly) -->
+<select id="getOrdersByUsername" resultType="Order">
+    SELECT * FROM ORDERS
+    WHERE USERID = #{params.username}
+    <if test="params.orderDateFrom != null">
+        AND ORDERDATE &gt;= #{params.orderDateFrom}
+    </if>
+    <if test="orderByClause != null">
+        ORDER BY ${orderByClause}
+    </if>
+    LIMIT #{size} OFFSET #{offset}
+</select>
+```
+
+**2) `PageRequest` + `MyBatisPageSupport` Style (Returning `Page` / `Slice`)**
+```xml
+<!-- MyBatis Mapper XML (MemberMapper.xml) -->
+<!-- Paginated list query using parameters populated by MyBatisPageSupport.applyPaginationParameters -->
+<select id="selectMemberPage" parameterType="map" resultType="Member">
+    SELECT m.id, m.name, m.email, m.created_at
+    FROM member m
+    <if test="keyword != null and keyword != ''">
+        WHERE m.name LIKE CONCAT('%', #{keyword}, '%')
+    </if>
+    <if test="orderByClause != null">
+        ORDER BY ${orderByClause}
+    </if>
+    LIMIT #{limit} OFFSET #{offset}
+</select>
+
+<!-- Infinite scroll (Slice) query: fetches pageSize + 1 rows (sliceLimit) without a COUNT(*) query -->
+<select id="selectMemberSlice" parameterType="map" resultType="Member">
+    SELECT m.id, m.name, m.email, m.created_at
+    FROM member m
+    <if test="orderByClause != null">
+        ORDER BY ${orderByClause}
+    </if>
+    LIMIT #{sliceLimit} OFFSET #{offset}
+</select>
+
+<select id="countMembers" parameterType="map" resultType="long">
+    SELECT COUNT(*)
+    FROM member m
+    <if test="keyword != null and keyword != ''">
+        WHERE m.name LIKE CONCAT('%', #{keyword}, '%')
+    </if>
+</select>
+```
+
+```java
+// Using Page, Slice, and column mappings in Service / DAO
+// Map API field names ("createdAt", "memberName") to SQL column identifiers ("m.created_at", "m.name")
+private static final Map<String, String> SORT_COLUMN_MAPPINGS = Map.of(
+        "id", "m.id",
+        "memberName", "m.name",
+        "createdAt", "m.created_at"
+);
+
+// 1. Page query: automatically skips COUNT(*) on partial first/last pages
+public Page<Member> searchMembers(String keyword, int pageNumber, int pageSize, String sortField) {
+    Sort sort = Sort.by(
+            Sort.Order.desc(sortField).with(Sort.NullHandling.NULLS_LAST),
+            Sort.Order.asc("id")
+    );
+    Pageable pageable = PageRequest.of(pageNumber, pageSize, sort);
+
+    Map<String, Object> params = new HashMap<>();
+    params.put("keyword", keyword);
+    // Throws IllegalArgumentException if an unmapped/malicious sortField (e.g., "id; DROP TABLE member") is supplied
+    MyBatisPageSupport.applyPaginationParameters(params, pageable, SORT_COLUMN_MAPPINGS);
+
+    return MyBatisPageSupport.fetchPage(
+            pageable,
+            p -> memberMapper.selectMemberPage(params),
+            () -> memberMapper.countMembers(params)
+    );
+}
+
+// 2. Infinite scroll (Slice) query: detects hasNext via sliceLimit (pageSize + 1) without COUNT(*)
+public Slice<Member> getMemberFeed(int pageNumber, int pageSize) {
+    Pageable pageable = PageRequest.of(pageNumber, pageSize, Sort.by(Sort.Direction.DESC, "created_at"));
+
+    Map<String, Object> params = new HashMap<>();
+    // Pass allowed column names directly as varargs when no alias translation is needed
+    MyBatisPageSupport.applyPaginationParameters(params, pageable, "id", "name", "created_at");
+
+    List<Member> fetchedRows = memberMapper.selectMemberSlice(params);
+    return MyBatisPageSupport.toSlice(fetchedRows, pageable);
+}
+```
 
 ### Chunked Batching and Safe Cursor Streaming (`com.aspectran.mybatis.batch`)
-*   **[`MyBatisBatchExecutor`](https://github.com/aspectran/aspectran/blob/master/with-mybatis/src/main/java/com/aspectran/mybatis/batch/MyBatisBatchExecutor.java)**: Prevents JDBC batch buffer bloat and 1st-level cache memory exhaustion during bulk writes by flushing statements every `batchSize` items (default `500`), aggregating affected row counts, and optionally invoking `clearCache()` (`clearCacheOnFlush = true`). Supports both active `SqlSession` operations (`insert`, `update`, `delete`, `executeBatch`) and standalone `executeInNewBatchTransaction(...)`.
-*   **[`MyBatisStreamSupport`](https://github.com/aspectran/aspectran/blob/master/with-mybatis/src/main/java/com/aspectran/mybatis/batch/MyBatisStreamSupport.java)**: Ensures deterministic `try-with-resources` closure of MyBatis `Cursor<T>` and `Stream<T>` instances via `consumeCursor`, `mapCursor`, `consumeStream`, and `mapStream`.
+For ordinary web requests (a few to dozens of rows), standard mappers and `PageQuery`/`Page` are all you need. However, when **inserting thousands to hundreds of thousands of rows at once (e.g., bulk CSV/Excel uploads)** or **exporting large datasets without loading the entire result set into heap memory**, you need chunked flushing and streaming cursor consumption.
+*   **[`MyBatisBatchExecutor`](https://github.com/aspectran/aspectran/blob/master/with-mybatis/src/main/java/com/aspectran/mybatis/batch/MyBatisBatchExecutor.java)**: Prevents OOM errors caused by unbounded JDBC batch buffers and first-level session caches during bulk `INSERT`/`UPDATE`/`DELETE` operations. Flushes statements every `batchSize` items (default `500`), sums affected row counts, and optionally clears the local cache (`clearCacheOnFlush = true`). Provides methods for both active `SqlSession` instances (`insert`, `update`, `delete`, `executeBatch`) and standalone `SqlSessionFactory` batch transactions.
+*   **[`MyBatisStreamSupport`](https://github.com/aspectran/aspectran/blob/master/with-mybatis/src/main/java/com/aspectran/mybatis/batch/MyBatisStreamSupport.java)**: Unlike `selectList()`, which materializes every row into an in-memory `List`, a MyBatis `Cursor<T>` streams rows incrementally from the database. Because a `Cursor` holds an open JDBC `ResultSet`/connection, it **must be consumed while the transaction (`Activity` or `SqlSessionTransactionTemplate`) remains open**, and forgetting `close()` leaks connections. `consumeCursor`, `mapCursor`, `consumeStream`, and `mapStream` wrap consumption in `try-with-resources` to guarantee safe closure.
 
-## 12. SQL Query Monitoring and Health Checks (`com.aspectran.mybatis.metrics`)
+#### Chunked Batching and Cursor Streaming Examples
 
-### Thread-Scoped SQL Monitoring & N+1 / Slow-Query Detection
-*   **[`MyBatisQueryMonitorInterceptor`](https://github.com/aspectran/aspectran/blob/master/with-mybatis/src/main/java/com/aspectran/mybatis/metrics/MyBatisQueryMonitorInterceptor.java)**: Registered automatically by `SqlSessionFactoryBean` when `queryMonitorEnabled = true` or `slowQueryThresholdMillis > 0`, adding minimal overhead when inactive.
-*   **[`MyBatisQueryMonitor`](https://github.com/aspectran/aspectran/blob/master/with-mybatis/src/main/java/com/aspectran/mybatis/metrics/MyBatisQueryMonitor.java) & [`MyBatisQueryStatistics`](https://github.com/aspectran/aspectran/blob/master/with-mybatis/src/main/java/com/aspectran/mybatis/metrics/MyBatisQueryStatistics.java)**: Captures `SELECT`/`INSERT`/`UPDATE`/`DELETE` counts, total elapsed time (ms), slow query counts, and optional SQL strings / statement IDs inside a closable `Scope`. Provides test assertions (`assertSelectCountAtMost`, `assertTotalCountAtMost`, `assertNoSlowQueries`) to catch N+1 query regressions early.
+**1) Using `MyBatisBatchExecutor` (Active Session & Standalone Factory)**
+```java
+MyBatisBatchExecutor batchExecutor = new MyBatisBatchExecutor(500);
+
+// Option A: Execute on an active BATCH SqlSession (or inside a REQUIRES_NEW + ExecutorType.BATCH block)
+long insertedCount = batchExecutor.executeBatch(batchSession, members, (session, member) ->
+        session.getMapper(MemberMapper.class).insertMember(member)
+);
+
+// Option B: Open a standalone BATCH transaction on SqlSessionFactory, flush in chunks, commit, and close
+long savedCount = batchExecutor.executeBatch(sqlSessionFactory, MemberMapper.class, members,
+        MemberMapper::insertMember);
+```
+
+**2) Using `MyBatisStreamSupport` (Safe Streaming of Large Result Sets)**
+```java
+// Mapper method: Cursor<Member> selectAllAsCursor();
+// A Cursor must be consumed while the DB connection/transaction remains open.
+long activeUserCount = MyBatisStreamSupport.mapStream(
+        memberMapper.selectAllAsCursor(),
+        stream -> stream
+                .filter(Member::isActive)
+                .peek(this::exportToCsvRow)
+                .count()
+); // MyBatisStreamSupport guarantees the Cursor and ResultSet are closed when the block exits
+```
+
+## 11. SQL Execution Monitoring and Health Checks (`com.aspectran.mybatis.metrics`)
+
+### Thread-Scoped SQL Monitoring, N+1 Detection, and Slow-Query Tracking
+*   **[`MyBatisQueryMonitorInterceptor`](https://github.com/aspectran/aspectran/blob/master/with-mybatis/src/main/java/com/aspectran/mybatis/metrics/MyBatisQueryMonitorInterceptor.java)**: Automatically registered when `queryMonitorEnabled = true` (or `slowQueryThresholdMillis > 0`) is configured on `SqlSessionFactoryBean`. Passes through with zero overhead when no monitor scope is active and no global slow-query threshold is set.
+*   **[`MyBatisQueryMonitor`](https://github.com/aspectran/aspectran/blob/master/with-mybatis/src/main/java/com/aspectran/mybatis/metrics/MyBatisQueryMonitor.java) and [`MyBatisQueryStatistics`](https://github.com/aspectran/aspectran/blob/master/with-mybatis/src/main/java/com/aspectran/mybatis/metrics/MyBatisQueryStatistics.java)**: Captures `SELECT`, `INSERT`, `UPDATE`, and `DELETE` counts, total elapsed time (ms), slow-query counts, SQL text, and statement IDs within `try (MyBatisQueryMonitor.Scope scope = MyBatisQueryMonitor.start(warningThreshold, captureSql, slowThresholdMillis))`. Integration tests can assert N+1 regression limits using `assertSelectCountAtMost(...)`, `assertTotalCountAtMost(...)`, and `assertNoSlowQueries()`.
 
 ```java
 try (MyBatisQueryMonitor.Scope scope = MyBatisQueryMonitor.start(10, true, 100L)) {
@@ -653,70 +1138,55 @@ try (MyBatisQueryMonitor.Scope scope = MyBatisQueryMonitor.start(10, true, 100L)
 ```
 
 ### DataSource / `SqlSessionFactory` Health Checks
-[`MyBatisHealthCheck`](https://github.com/aspectran/aspectran/blob/master/with-mybatis/src/main/java/com/aspectran/mybatis/metrics/MyBatisHealthCheck.java) validates connectivity and collects configuration metrics into a [`MyBatisHealthStatus`](https://github.com/aspectran/aspectran/blob/master/with-mybatis/src/main/java/com/aspectran/mybatis/metrics/MyBatisHealthStatus.java) snapshot:
-*   `check(sqlSessionFactory)` / `check(sqlSessionFactory, validationQuery)`: Checks `DataSource.isClosed()`, runs the validation query (`SELECT 1` by default), measures `latencyMillis`, and reports configuration details (`environmentId`, `databaseId`, `defaultExecutorType`, `cacheEnabled`, `mappedStatementCount`, `mapperCount`, `interceptorCount`).
-*   `checkAll(activityContext)`: Checks all `SqlSessionFactory` beans registered in the `ActivityContext`.
+[`MyBatisHealthCheck`](https://github.com/aspectran/aspectran/blob/master/with-mybatis/src/main/java/com/aspectran/mybatis/metrics/MyBatisHealthCheck.java) verifies database round-trip health and inspects MyBatis configuration for operational monitoring endpoints or startup checks, returning a [`MyBatisHealthStatus`](https://github.com/aspectran/aspectran/blob/master/with-mybatis/src/main/java/com/aspectran/mybatis/metrics/MyBatisHealthStatus.java) snapshot.
+*   `MyBatisHealthCheck.check(sqlSessionFactory)` / `check(sqlSessionFactory, validationQuery)`: Checks `DataSource.isClosed()` proactively, executes the validation query (`SELECT 1` by default), and returns `healthy`, `latencyMillis`, and configuration metadata (`environmentId`, `databaseId`, `defaultExecutorType`, `cacheEnabled`, `mappedStatementCount`, `mapperCount`, `interceptorCount`).
+*   `MyBatisHealthCheck.checkAll(activityContext)`: Checks all `SqlSessionFactory` beans registered in the `ActivityContext` and returns them as a map.
 
-## 13. Comparison with Spring (`mybatis-spring` / `mybatis-spring-boot-starter`)
+```java
+// Check a single factory
+MyBatisHealthStatus status = MyBatisHealthCheck.check(sqlSessionFactory);
+if (!status.isHealthy()) {
+    logger.warn("DB health check failed: {}", status.getErrorMessage());
+}
 
-When evaluating Aspectran's MyBatis integration against the Spring ecosystem, understanding how capabilities map 1:1—and where design philosophies diverge—helps teams choose the right stack. Rather than replicating Spring Boot's heavyweight auto-configuration ecosystem, `aspectran-with-mybatis` focuses on **delivering essential enterprise persistence features with minimal dependencies and a transparent execution lifecycle**.
+// Check all registered SqlSessionFactory beans (e.g., for an operational health endpoint)
+Map<String, MyBatisHealthStatus> allStatuses = MyBatisHealthCheck.checkAll(activityContext);
+```
 
-### 1:1 Core Capability Mapping
+## 12. Comparison with Spring (`mybatis-spring` / `mybatis-spring-boot-starter`)
+
+For developers familiar with the Spring ecosystem, understanding how `aspectran-with-mybatis` compares with `mybatis-spring` and Spring's transaction infrastructure clarifies its design philosophy and trade-offs. Rather than replicating Spring Boot's massive auto-configuration starter ecosystem, `aspectran-with-mybatis` focuses on **delivering the core capabilities needed by SQL-centric enterprise backends with minimal overhead and a transparent lifecycle**.
+
+### 1:1 Feature Comparison
 
 | Area | Spring (`mybatis-spring` + Spring Tx) | Aspectran (`aspectran-with-mybatis`) | Notes |
 | :--- | :--- | :--- | :--- |
-| **Declarative Transactions** | Method proxy (`@Transactional`) + `SqlSessionHolder` synchronization | `Activity`-scoped AOP (`SqlSessionAdvice`) + `@Hint(type = "transactional", ...)` | Shares a `SqlSession` across an `Activity` while delaying connection acquisition until the first SQL statement (Lazy Opening) |
-| **Propagation & Boundary Control** | `@Transactional(propagation = ...)`, `TransactionTemplate` | `SqlSessionTransactionTemplate` + `TransactionDefinition` + `TransactionPropagation` (6 modes) | Supports `REQUIRES_NEW`, `NOT_SUPPORTED`, `MANDATORY`, `NEVER`, per-block `executorType`/`isolationLevel` overrides, `rollbackFor`/`noRollbackFor`, `timeoutSeconds` |
-| **Bootstrap & Mapper Scanning** | `SqlSessionFactoryBean`, `@MapperScan` / `MapperFactoryBean`, `mybatis-spring-boot-starter` | `SqlSessionFactoryBean`, `MapperScanner`, `MapperFactoryBean`, `@Mapper` | Built-in wildcard `mapperLocations`, `mapperPackages`, `typeAliasesPackage`, `typeHandlersPackage`, `plugins`, plus `Auditing`/`QueryMonitor` auto-wiring |
-| **Read-Write Splitting & Failover** | Manual `AbstractRoutingDataSource` + `LazyConnectionDataSourceProxy` wiring | `RoutingSqlSessionAgent` pattern routing + **Read-before-Write promotion** + replica pooling (round-robin) + failover/primary fallback | Built-in HA read scaling without custom `DataSource` wrapper chains |
-| **Multi-DataSource & Multi-Tenancy** | Custom `TenantContext` + `AbstractRoutingDataSource` | `MultiDataSourceSqlSessionAgent` + `TenantContext` + declarative `@Hint` key precedence | Clean N-database tenant routing and `lenientFallback` validation configurable via XML, Java, or hints |
-| **Mixing `ExecutorType`s** | Requires separate `SqlSessionTemplate` instances and careful coordination when mixing `SIMPLE` and `BATCH` | `Simple`/`Batch`/`Reuse` agents + `MultiExecutorSqlMapperProvider` + `SqlMapperAccess` (`mapper()`, `batchMapper()`, `reuseMapper()`) | Combines single-row and batch execution cleanly inside a single DAO contract |
-| **Pagination & Safe Sorting** | External Spring Data (`Page`/`Pageable`/`Sort`) or MyBatis PageHelper plugin | Built-in `Page`/`Slice`/`Pageable`/`Sort`, `MyBatisPageSupport` (count-skipping optimization), `MyBatisSortSupport` | Allowlist and column-mapping validation prevent SQL injection in `${orderByClause}` |
-| **MyBatis Auditing** | Spring Data JDBC or custom MyBatis `Interceptor` | `AuditingInterceptor`, `AuditingHandler`, `@CreatedDate`/`@LastModifiedDate`/`@CreatedBy`/`@LastModifiedBy`, `AuditorAware`, `DateTimeProvider` | Populates POJOs, collections, arrays, and MyBatis `@Param` maps (deduplicating alias entries) |
-| **Exception Translation** | `@Repository` AOP + `MyBatisExceptionTranslator` → Spring `DataAccessException` | `DefaultMyBatisExceptionTranslator` → `MyBatisDataAccessException` hierarchy | Also translates delayed commit-time constraint and rollback exceptions in `SqlSessionTransactionTemplate` |
-| **Bulk Batching & Streaming** | Manual batch `SqlSession` control or Spring Batch `MyBatisBatchItemWriter` / `MyBatisCursorItemReader` | `MyBatisBatchExecutor` (chunk flush + `clearCache`), `MyBatisStreamSupport` (safe `Cursor`/`Stream` consumption) | Prevents OOM and leaked `ResultSet` handles without an external batch framework |
-| **Observability & Health Checks** | Spring Boot Actuator + Micrometer + external SQL loggers (e.g., p6spy) | `MyBatisQueryMonitor` (`MyBatisQueryStatistics`), `MyBatisQueryMonitorInterceptor`, `MyBatisHealthCheck` (`MyBatisHealthStatus`) | Built-in per-test/per-request N+1 `SELECT` assertions, slow-query tracking, and bulk `SqlSessionFactory` health checks |
+| **Default Declarative Transactions** | Service/method-level `@Transactional` + `SqlSessionHolder` synchronization | `Activity`-scoped AOP (`SqlSessionAdvice`) + `@Hint(type = "transactional", ...)` | Shares a `SqlSession` across the entire `Activity` and defers opening until the first SQL execution (Lazy Opening) |
+| **Transaction Propagation & Boundaries** | `@Transactional(propagation = ...)`, `TransactionTemplate` | `SqlSessionTransactionTemplate` + `TransactionDefinition` + `TransactionPropagation` (6 modes) | Supports `REQUIRES_NEW`, `NOT_SUPPORTED`, `MANDATORY`, `NEVER`, `executorType`/`isolationLevel` overrides, `rollbackFor`/`noRollbackFor`, and `timeoutSeconds` |
+| **Bootstrap & Mapper Scanning** | `SqlSessionFactoryBean`, `@MapperScan` / `MapperFactoryBean`, `mybatis-spring-boot-starter` | `SqlSessionFactoryBean`, `MapperScanner`, `MapperFactoryBean`, `@Mapper` | Built-in wildcard `mapperLocations`, `mapperPackages`, `typeAliasesPackage`, `typeHandlersPackage`, `plugins`, and auto-detected Auditing/QueryMonitor |
+| **Read-Write Splitting & Failover** | Manual wiring of `AbstractRoutingDataSource` + `LazyConnectionDataSourceProxy` | Built-in `RoutingSqlSessionAgent` pattern routing + **Read-before-Write promotion** + round-robin replica pool + failover/primary fallback | High-availability read scaling configured via the agent without DataSource wrapper chains |
+| **Multi-Datasource & Multi-Tenancy** | `AbstractRoutingDataSource` manually combined with a custom `TenantContext` | Built-in `MultiDataSourceSqlSessionAgent` + `TenantContext` + `@Hint` routing key priority | Consistent N-way DB separation and `lenientFallback` validation via XML, Java, or hints |
+| **Mixing `ExecutorType` Modes** | Separate `SqlSessionTemplate` beans with care to avoid `ExecutorType` mismatch exceptions in one transaction | `Simple`/`Batch`/`Reuse` agents + `MultiExecutorSqlMapperProvider` + `SqlMapperAccess` (`mapper()`, `batchMapper()`, `reuseMapper()`) | Combines single-row CRUD and bulk batching cleanly under one DAO interface |
+| **Pagination & Safe Sorting** | Spring Data (`Page`/`Pageable`/`Sort`) or external plugins like MyBatis PageHelper | Built-in `PageQuery` (1-based), `Page`/`Slice`/`Pageable`/`Sort`, `MyBatisPageSupport` (count-skip optimization), `MyBatisSortSupport` | Allowlist and column-mapping validation prevents `${orderByClause}` SQL injection |
+| **MyBatis Auditing** | Spring Data JDBC or custom MyBatis `Interceptor` | `AuditingInterceptor`, `AuditingHandler`, `@CreatedDate`/`@LastModifiedDate`/`@CreatedBy`/`@LastModifiedBy`, `AuditorAware`, `DateTimeProvider` | Populates POJOs, collections, arrays, and `@Param` maps (including alias deduplication) |
+| **Exception Translation** | `@Repository` AOP + `MyBatisExceptionTranslator` → Spring `DataAccessException` | `DefaultMyBatisExceptionTranslator` → `MyBatisDataAccessException` hierarchy | `SqlSessionTransactionTemplate` translates exceptions consistently through commit time |
+| **Bulk Batching & Streaming** | Manual batch `SqlSession` control or Spring Batch `MyBatisBatchItemWriter` / `MyBatisCursorItemReader` | `MyBatisBatchExecutor` (chunked flush + `clearCache`), `MyBatisStreamSupport` (safe `Cursor`/`Stream` consumption) | Prevents OOM and `ResultSet` leaks without requiring an external batch framework |
+| **Observability & Health Checks** | Spring Boot Actuator + Micrometer + external SQL loggers (e.g., p6spy) | `MyBatisQueryMonitor` (`MyBatisQueryStatistics`), `MyBatisQueryMonitorInterceptor`, `MyBatisHealthCheck` (`MyBatisHealthStatus`) | Built-in per-test/request N+1 `SELECT` count assertions, slow-query tracking, and bulk `SqlSessionFactory` health checks |
 
-### Design Philosophy and Aspectran Strengths
+### Architectural Philosophy & Aspectran's Strengths
 
-1.  **Transparent `Activity` Lifecycle Without Self-Invocation Traps**: In Spring, internal method calls (`this.innerMethod()`) bypass `@Transactional` proxies, and mixing `SIMPLE` and `BATCH` templates inside one transaction requires careful coordination. Aspectran anchors session management to the `Activity`-scoped `SqlSessionAdvice` by default and uses explicit `SqlSessionTransactionTemplate` blocks whenever an isolated boundary (such as `REQUIRES_NEW`) is needed.
-2.  **Unified Multi-Executor DAOs via `SqlMapperAccess`**: Pairing `MultiExecutorSqlMapperProvider` with `SqlMapperAccess` lets a single DAO call `mapper()` for regular queries, `batchMapper()` for bulk inserts, and `reuseMapper()` for repeated statements side by side.
-3.  **Built-In HA Routing and SQL-Injection-Safe Pagination**: `RoutingSqlSessionAgent` handles read-before-write promotion, round-robin replica load balancing, pool closure detection (`isClosed()`), and primary fallback natively, while `MyBatisSortSupport` protects dynamic `ORDER BY` clauses without third-party plugins.
-4.  **Lightweight Bootstrap & Minimal Footprint**: Relying solely on `aspectran-core` and `mybatis`, applications start fast with low memory overhead while keeping mapper scanning, auditing, query monitoring, and health diagnostics out of the box.
+1.  **Transparent `Activity` Lifecycle Without Self-Invocation Pitfalls**: In Spring, calling `this.innerMethod()` bypasses `@Transactional` proxies, and mixing `SIMPLE` and `BATCH` executors in the same transaction often causes `ExecutorType` mismatch errors. Aspectran defaults to `Activity`-scoped `SqlSessionAdvice` and makes independent boundaries (`REQUIRES_NEW`, etc.) explicit via `SqlSessionTransactionTemplate`.
+2.  **Unified Multi-`ExecutorType` Access via `SqlMapperAccess`**: Combining `MultiExecutorSqlMapperProvider` and `SqlMapperAccess` lets one DAO class naturally mix normal CRUD (`mapper()`), bulk batching (`batchMapper()`), and `PreparedStatement` reuse (`reuseMapper()`).
+3.  **Wrapper-Free HA Routing and SQL Injection Defense**: `RoutingSqlSessionAgent` includes read-before-write promotion, multi-replica round-robin pooling, closed-pool detection failover, and primary fallback, while `MyBatisSortSupport` validates dynamic sort keys against allowlists—providing production resilience with zero extra libraries.
+4.  **Lightweight Bootstrap and Minimal Dependencies**: Run mapper scanning, auditing, query monitoring, and health checks with only `aspectran-core` and `mybatis`, avoiding heavy auto-configuration startup overhead.
 
-### Unsupported Capabilities or Manual Integration Points Compared to Spring
+### Areas Unsupported or Requiring Direct Integration Compared to Spring
 
-Depending on project needs, the following areas differ from the Spring ecosystem or require custom wiring at the application level:
+Compared to the Spring ecosystem, the following areas differ in scope or require application-level wiring:
 
-*   **Annotation-Driven Propagation Attributes**: Aspectran does not declare per-method propagation/rollback metadata like `@Transactional(propagation = Propagation.REQUIRES_NEW, rollbackFor = ...)` via annotations; instead, use programmatic `SqlSessionTransactionTemplate` blocks with `TransactionDefinition`.
-*   **JTA / XA 2PC Distributed Transactions**: `aspectran-with-mybatis` optimizes single-database and dynamically routed `JdbcTransactionFactory` resource-local transactions and does not bundle an Atomikos/Narayana-style 2-phase commit (2PC) global transaction coordinator (container-managed JTA requires configuring `ManagedTransactionFactory` separately).
-*   **External Spring Ecosystem Auto-Bindings**: Auto-configuration properties in `application.yml`, Spring Batch Job/Step metadata orchestration, automatic `SecurityContextHolder` integration for `AuditorAware`, and Micrometer/OpenTelemetry auto-registries are not built in. Register an application-specific `AuditorAware` bean or expose `MyBatisHealthCheck` and `MyBatisQueryMonitor` metrics through your operational endpoints directly.
+*   **No Method-Annotation Transaction Propagation Attributes**: Instead of declaring `@Transactional(propagation = Propagation.REQUIRES_NEW, rollbackFor = ...)` on methods, define programmatic transaction boundaries explicitly with `SqlSessionTransactionTemplate` and `TransactionDefinition`.
+*   **No Built-in JTA / XA Two-Phase Commit (2PC) Global Transactions**: `aspectran-with-mybatis` is optimized for single-DB or routed-DB `JdbcTransactionFactory` (`Connection`) transactions and does not bundle a JTA 2PC manager (such as Atomikos or Narayana). *(Container-managed JTA requires configuring `ManagedTransactionFactory` separately.)*
+*   **No Built-in Third-Party Ecosystem Starters (Spring Boot Starter / MyBatis-Plus / PageHelper / Spring Batch / Micrometer Auto-Wiring)**: Extensive `application.yml` starter properties, Spring Batch job metadata tables, Spring Security `SecurityContextHolder` binding for `AuditorAware`, and automatic Micrometer/OpenTelemetry metric export are not bundled. Register an `AuditorAware` bean matching your authentication context and wire `MyBatisHealthCheck` or `MyBatisQueryMonitor` results into your own operational endpoints or metrics exporter.
 
 > 📌 **Summary**\
-> Teams deeply invested in Spring Boot starters, Spring Batch, and Spring Security auto-configuration will find the Spring stack natural. Conversely, teams seeking **low runtime overhead, deterministic `Activity`-based session lifecycles**, and built-in **read-write failover, multi-tenancy, unified multi-executor DAOs, injection-safe sorting, and N+1/slow-query monitoring** without heavy external dependencies will find `aspectran-with-mybatis` well-suited for enterprise workloads.
-
-## 14. Dependencies
-
-### Core Integration Module
-`aspectran-with-mybatis` brings in `mybatis` as a transitive dependency, so you do not need to declare `mybatis` separately unless overriding its version.
-```xml
-<dependency>
-    <groupId>com.aspectran</groupId>
-    <artifactId>aspectran-with-mybatis</artifactId>
-    <version>9.9.0-SNAPSHOT</version>
-</dependency>
-```
-
-### MyBatis and JDBC Libraries (Optional Override or Connection Pool)
-```xml
-<dependency>
-    <groupId>org.mybatis</groupId>
-    <artifactId>mybatis</artifactId>
-    <version>3.6.0</version>
-</dependency>
-<dependency>
-    <groupId>com.zaxxer</groupId>
-    <artifactId>HikariCP</artifactId>
-    <version>7.1.0</version>
-</dependency>
-```
+> If your team relies heavily on Spring Boot starters, Spring Batch, and Spring Security auto-wiring, staying on the Spring stack is a natural fit. Conversely, if you value **low runtime overhead, clear `Activity` lifecycle control, and built-in Read-Write splitting, replica failover, multi-tenancy, `SqlMapperAccess` multi-executor integration, SQL-injection-safe sorting/pagination, and N+1/slow-query observability** without assembling external plugins, `aspectran-with-mybatis` provides a practical and cohesive enterprise alternative.
