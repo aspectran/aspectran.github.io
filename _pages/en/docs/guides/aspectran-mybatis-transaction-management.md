@@ -393,7 +393,8 @@ public class MemberService {
 }
 ```
 
-> 💡 **Note**: Injecting by interface type (`MemberMapper`) works equally well, but specifying **`MemberMapper.Dao` explicitly in service constructors clearly communicates that an Aspectran DAO bean—not a raw MyBatis proxy—is being injected.**
+> 💡 **Note**\
+> Injecting by interface type (`MemberMapper`) works equally well, but specifying **`MemberMapper.Dao` explicitly in service constructors clearly communicates that an Aspectran DAO bean—not a raw MyBatis proxy—is being injected.**
 
 ### Declarative Mapper Proxy Registration via `MapperScanner` and `MapperFactoryBean`
 If you prefer not to write `SqlMapperAccess` DAO classes at all, you can expose mapper interfaces directly as beans or scan packages into a central mapper registry:

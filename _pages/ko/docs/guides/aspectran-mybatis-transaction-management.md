@@ -393,7 +393,8 @@ public class MemberService {
 }
 ```
 
-> 💡 **참고**: 서비스에서 `MemberMapper.Dao` 대신 `MemberMapper` 타입으로 직접 주입받아도 동일하게 동작하지만, 여러 매퍼 DAO가 나열된 생성자에서 **`MemberMapper.Dao`처럼 타입명을 명시하면 "MyBatis 프록시가 아니라 Aspectran DAO 빈이 주입된다"는 의도가 코드에 분명하게 드러납니다.**
+> 💡 **참고**\
+> 서비스에서 `MemberMapper.Dao` 대신 `MemberMapper` 타입으로 직접 주입받아도 동일하게 동작하지만, 여러 매퍼 DAO가 나열된 생성자에서 **`MemberMapper.Dao`처럼 타입명을 명시하면 "MyBatis 프록시가 아니라 Aspectran DAO 빈이 주입된다"는 의도가 코드에 분명하게 드러납니다.**
 
 ### `MapperScanner`와 `MapperFactoryBean`을 통한 선언적 매퍼 프록시 등록
 `SqlMapperAccess`를 상속한 DAO를 일일이 작성하지 않고, 매퍼 인터페이스 자체를 빈으로 노출하거나 패키지 단위로 일괄 스캔해 중앙 레지스트리로 사용할 수 있습니다.
