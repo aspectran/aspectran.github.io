@@ -73,7 +73,7 @@ Aspectran의 MyBatis 트랜잭션은 **`Activity`**라고 불리는 요청 처�
 <dependency>
     <groupId>com.aspectran</groupId>
     <artifactId>aspectran-with-mybatis</artifactId>
-    <version>9.9.0-SNAPSHOT</version>
+    <version>9.9.0</version>
 </dependency>
 ```
 

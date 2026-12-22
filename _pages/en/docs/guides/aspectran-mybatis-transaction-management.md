@@ -73,7 +73,7 @@ Here is the fastest way to set up MyBatis and automatic transaction management f
 <dependency>
     <groupId>com.aspectran</groupId>
     <artifactId>aspectran-with-mybatis</artifactId>
-    <version>9.9.0-SNAPSHOT</version>
+    <version>9.9.0</version>
 </dependency>
 ```
 

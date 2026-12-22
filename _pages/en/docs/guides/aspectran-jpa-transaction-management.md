@@ -79,7 +79,7 @@ Here is the three-step flow to get JPA, QueryDSL, and automatic transactions run
 <dependency>
     <groupId>com.aspectran</groupId>
     <artifactId>aspectran-with-jpa</artifactId>
-    <version>${aspectran.version}</version> <!-- e.g., 9.9.0-SNAPSHOT -->
+    <version>${aspectran.version}</version> <!-- e.g., 9.9.0 -->
 </dependency>
 ```
 
