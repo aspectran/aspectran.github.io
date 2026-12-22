@@ -44,8 +44,8 @@ Aspectran의 실행 엔진은 `com.aspectran.core.adapter` 패키지에 정의�
 상태 유지가 필요한 환경에서 사용자 세션을 일관되게 다루기 위한 계약을 정의합니다:
 
 *   **세션 식별 및 수명주기**: 고유한 세션 식별자(`getId()`), 세션 생성 시각(`getCreationTime()`), 마지막 접근 시각(`getLastAccessedTime()`), 최대 유휴 시간(`getMaxInactiveInterval()`)을 제공합니다.
-*   **세션 속성 관리**: 세션 범위에 데이터를 저장하고 삭제하는 `getAttribute()`, `setAttribute()`, `removeAttribute()`, `invalidate()` 표준 메서드를 제공합니다.
-*   **`SessionScope` 연동**: 세션 수명주기와 결합된 빈들을 관리하는 `SessionScope`의 생성을 담당합니다.
+*   **세션 속성 관리**: 세션 범위에 데이터를 저장하고 삭제하는 `getAttribute()`, `setAttribute()`, `setAttributeIfAbsent()`, `removeAttribute()`, `invalidate()` 표준 메서드를 제공합니다.
+*   **`SessionScope` 연동**: 세션 수명주기와 결합된 빈들을 관리하는 `SessionScope`의 스레드 안전한 지연 생성과 바인딩을 담당합니다.
 
 ### 2.5. 어댑터 계층의 템플릿 클래스 구조
 공통 로직의 중복을 방지하고 구체 어댑터를 손쉽게 확장할 수 있도록 템플릿 메서드 패턴이 적용된 추상 클래스군이 제공됩니다:
@@ -53,7 +53,7 @@ Aspectran의 실행 엔진은 `com.aspectran.core.adapter` 패키지에 정의�
 *   `AbstractApplicationAdapter<T>`: 기본 속성 맵 및 기반 경로 관리 구현.
 *   `AbstractRequestAdapter<T>`: 파라미터 파싱, 로케일 해석, 타임존 바인딩 및 `RequestScope` 지연 생성 공통 처리.
 *   `AbstractResponseAdapter<T>`: 응답 커밋 상태 추적, 스트림 닫기 및 버퍼 관리 공통 처리.
-*   `AbstractSessionAdapter<T>`: 세션 유효성 검사 및 `SessionScope` 바인딩 처리.
+*   `AbstractSessionAdapter<T>`: 세션 유효성 검사 및 이중 체크 락과 `setAttributeIfAbsent()` 기반의 스레드 안전한 `SessionScope` 바인딩 처리.
 
 > 💡 **참고**\
 > 제네릭 파라미터 `<T>`는 어댑터가 내부적으로 래핑하는 원본 네이티브 객체(Adaptee)의 타입(예: `HttpServletRequest`, Netty 채널, Undertow `HttpServerExchange` 등)을 의미하며, `getAdaptee()`를 통해 타입 세이프하게 원본 객체에 접근할 수도 있습니다.

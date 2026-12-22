@@ -44,8 +44,8 @@ Abstracts the output channel through which request processing results are delive
 Defines contracts for handling user sessions consistently in environments requiring state management:
 
 *   **Session Identification and Lifecycle**: Provides a unique session identifier (`getId()`), session creation timestamp (`getCreationTime()`), last accessed timestamp (`getLastAccessedTime()`), and maximum inactive interval (`getMaxInactiveInterval()`).
-*   **Session Attribute Management**: Provides standard methods (`getAttribute()`, `setAttribute()`, `removeAttribute()`, `invalidate()`) to store and remove session-scoped data.
-*   **`SessionScope` Integration**: Responsible for creating `SessionScope` to manage beans bound to the session lifecycle.
+*   **Session Attribute Management**: Provides standard methods (`getAttribute()`, `setAttribute()`, `setAttributeIfAbsent()`, `removeAttribute()`, `invalidate()`) to store and remove session-scoped data.
+*   **`SessionScope` Integration**: Responsible for thread-safe lazy instantiation and binding of `SessionScope` to manage beans tied to the session lifecycle.
 
 ### 2.5. Template Class Structure of the Adapter Layer
 Abstract template classes applying the Template Method Pattern are provided to prevent duplication of common logic and facilitate easy extension of concrete adapters:
@@ -53,7 +53,7 @@ Abstract template classes applying the Template Method Pattern are provided to p
 *   `AbstractApplicationAdapter<T>`: Implements default attribute maps and base path management.
 *   `AbstractRequestAdapter<T>`: Handles common processing for parameter parsing, locale resolution, timezone binding, and lazy `RequestScope` instantiation.
 *   `AbstractResponseAdapter<T>`: Handles common logic for tracking response commit status, stream closure, and buffer management.
-*   `AbstractSessionAdapter<T>`: Handles session validation and `SessionScope` binding.
+*   `AbstractSessionAdapter<T>`: Handles session validation and thread-safe `SessionScope` binding backed by double-checked locking and `setAttributeIfAbsent()`.
 
 > 💡 **Note**\
 > The generic parameter `<T>` represents the type of the original native object (Adaptee) that the adapter wraps internally (e.g., `HttpServletRequest`, Netty channel, Undertow `HttpServerExchange`, etc.), allowing type-safe access to the underlying native object via `getAdaptee()`.
