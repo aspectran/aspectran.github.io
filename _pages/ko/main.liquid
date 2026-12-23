@@ -35,6 +35,194 @@ widget5:
   text: Aspectran 문서를 통해 배우고 설정하며, 강력한 기능을 마음껏 활용해 보세요.
 permalink: /ko/
 ---
+<style>
+  .promo-banner {
+    background: linear-gradient(135deg, rgba(13, 110, 253, 0.06) 0%, rgba(16, 185, 129, 0.06) 100%);
+    border: 1px solid var(--bs-border-color);
+  }
+  [data-bs-theme="dark"] .promo-banner {
+    background: linear-gradient(135deg, rgba(13, 110, 253, 0.12) 0%, rgba(16, 185, 129, 0.08) 100%);
+  }
+  .promo-card {
+    border: 1px solid var(--bs-border-color);
+    transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+  }
+  .promo-card:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 0.5rem 1.25rem rgba(0, 0, 0, 0.08);
+    border-color: rgba(var(--bs-primary-rgb), 0.4);
+  }
+  .promo-icon-badge {
+    width: 2.5rem;
+    height: 2.5rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 0.65rem;
+    font-size: 1.2rem;
+  }
+</style>
+
+<section class="container py-3 py-lg-4 py-xl-5">
+  <!-- 메인 가치 제안 배너 -->
+  <div class="promo-banner rounded-4 p-4 p-lg-5 mb-4 shadow-sm">
+    <div class="row align-items-center g-4">
+      <div class="col-lg-8">
+        <div class="d-flex flex-wrap gap-2 mb-3">
+          <span class="badge rounded-pill text-bg-primary">Aspectran {{ site.data.aspectran.stable_version }}</span>
+          <span class="badge rounded-pill text-bg-success">Aspectow 4.5.0</span>
+          <span class="badge rounded-pill bg-body-secondary text-body border">Jakarta EE 11</span>
+          <span class="badge rounded-pill bg-body-secondary text-body border">Java 21+ Virtual Threads</span>
+        </div>
+        <h2 class="fw-bold mb-3">이제는 실전 도입을 선택할 때 — 올인원 Java 애플리케이션 플랫폼</h2>
+        <p class="lead text-body-secondary mb-3" style="font-size: 1.05rem;">
+          별도의 상용 WAS 라이선스, 무거운 외부 APM, 복잡한 배포 파이프라인을 따로 조합할 필요가 없습니다.
+          <strong>Aspectran 프레임워크</strong>의 유연한 DI·AOP·스트리밍 엔진 위에, 검증된 런타임(Undertow·Netty·Jetty)과
+          실시간 웹 관제(<strong>Console · AppMon</strong>), 자동 배포 툴킷(<strong>setup</strong>)을 하나의 일관된 모델로 통합했습니다.
+        </p>
+        <div class="d-flex flex-wrap flex-column flex-md-row gap-2">
+          <a href="/ko/docs/aspectow/getting-started/" class="btn btn-primary px-3">
+            <i class="bi bi-rocket-takeoff me-1"></i> Aspectow 시작하기
+          </a>
+          <a href="https://public.aspectran.com/console-demo" target="_blank" rel="noopener" class="btn btn-outline-primary px-3">
+            <i class="bi bi-sliders me-1"></i> Console 라이브 데모
+          </a>
+          <a href="https://public.aspectran.com/monitoring/" target="_blank" rel="noopener" class="btn btn-outline-secondary px-3">
+            <i class="bi bi-graph-up me-1"></i> AppMon 실시간 관제
+          </a>
+          <a href="/ko/why-aspectow/" class="btn btn-link text-decoration-none px-2">
+            Why Aspectow? <i class="bi bi-arrow-right"></i>
+          </a>
+        </div>
+      </div>
+      <div class="col-lg-4">
+        <div class="bg-body rounded-3 border p-3 p-lg-4 h-100">
+          <h6 class="fw-bold text-uppercase text-primary small mb-3">
+            <i class="bi bi-patch-check-fill me-1"></i> 최신 릴리즈 하이라이트
+          </h6>
+          <ul class="list-unstyled small mb-0 d-grid gap-2">
+            <li>
+              <a href="/ko/blog/2026-12-22-aspectran-9-9-0-release-notes" class="text-decoration-none fw-semibold">
+                Aspectran 9.9.0 출시
+              </a>
+              <span class="text-body-secondary d-block">Jakarta EE 11 전면 전환, 프로토콜 중립 SSE, 지연 세션(0-Byte) 및 락 없는 빈 스코프</span>
+            </li>
+            <li class="pt-1 border-top">
+              <a href="/ko/blog/2026-12-22-aspectow-4-5-release-notes" class="text-decoration-none fw-semibold">
+                Aspectow 4.5.0 출시
+              </a>
+              <span class="text-body-secondary d-block">No-Build Vue 3 SPA Console, SSE·Web Push 실시간 알림, AppMon 무상태 요청 추적</span>
+            </li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 검증된 핵심 강점 3가지 -->
+  <div class="row g-3 mb-4">
+    <div class="col-md-4">
+      <div class="card promo-card bg-body-tertiary h-100 rounded-3">
+        <div class="card-body p-4">
+          <div class="promo-icon-badge bg-primary-subtle text-primary mb-3">
+            <i class="bi bi-cpu"></i>
+          </div>
+          <h5 class="card-title fw-bold">검증된 엔진 위의 경량 제어 계층</h5>
+          <p class="card-text text-body-secondary small mb-0">
+            네트워크와 서블릿 계층을 독자 구현하지 않고 <strong>JBoss Undertow, Netty, Eclipse Jetty 12</strong> 위에 경량 실행 엔진을 얹었습니다.
+            Java 21 가상 스레드와 비동기 스트리밍으로 최소 리소스에서 높은 처리량을 발휘합니다.
+          </p>
+        </div>
+      </div>
+    </div>
+    <div class="col-md-4">
+      <div class="card promo-card bg-body-tertiary h-100 rounded-3">
+        <div class="card-body p-4">
+          <div class="promo-icon-badge bg-success-subtle text-success mb-3">
+            <i class="bi bi-speedometer2"></i>
+          </div>
+          <h5 class="card-title fw-bold">관제·배포·보안까지 올인원 통합</h5>
+          <p class="card-text text-body-secondary small mb-0">
+            클러스터 상태 감시, 분산 스케줄러(Redis 락), RBAC·Vault, PWA Web Push 알림, AppMon 실시간 모니터링은 물론
+            <strong><code>setup</code> 툴킷</strong>으로 격리 빌드·설정 복구·서비스 등록까지 자동화합니다.
+          </p>
+        </div>
+      </div>
+    </div>
+    <div class="col-md-4">
+      <div class="card promo-card bg-body-tertiary h-100 rounded-3">
+        <div class="card-body p-4">
+          <div class="promo-icon-badge bg-info-subtle text-info mb-3">
+            <i class="bi bi-shield-check"></i>
+          </div>
+          <h5 class="card-title fw-bold">실전 검증과 부담 없는 파일럿 도입</h5>
+          <p class="card-text text-body-secondary small mb-0">
+            9.x · 4.x 성숙기 릴리즈를 거치며 세션 스톰 방지, Redis 복원력, Nginx 경계 처리 등 실무 엣지 케이스를 다듬었습니다.
+            사내 시스템, 관제·백오피스, 고성능 API부터 가볍게 도입해 점진적으로 확장해 보세요.
+          </p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3가지 에디션 선택 가이드 -->
+  <div class="bg-body-tertiary border rounded-4 p-4">
+    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-start mb-3 gap-2">
+      <div>
+        <h5 class="fw-bold mb-1">워크로드에 맞는 Aspectow 에디션 선택</h5>
+        <p class="text-body-secondary small mb-0">기존 서블릿·JSP 자산의 비중과 서비스 아키텍처에 따라 최적의 스타터 프로젝트를 바로 클론해 시작할 수 있습니다.</p>
+      </div>
+      <a href="/ko/docs/aspectow/deployment-and-operations/" class="btn btn-sm btn-outline-secondary text-nowrap">
+        배포 및 운영 가이드 <i class="bi bi-arrow-right"></i>
+      </a>
+    </div>
+    <div class="row g-3">
+      <div class="col-md-4">
+        <div class="bg-body border rounded-3 p-3 h-100 d-flex flex-column">
+          <div class="d-flex justify-content-between align-items-center mb-2">
+            <span class="fw-bold">Enterprise Edition</span>
+            <span class="badge bg-primary-subtle text-primary">Undertow · JSP</span>
+          </div>
+          <p class="text-body-secondary small flex-grow-1 mb-2">
+            JBoss Undertow와 서블릿/JSP 엔진을 탑재한 올인원 스타터. 기존 서블릿 기반 웹 앱이나 전통적 WAS 구조에 적합합니다.
+          </p>
+          <a href="https://github.com/aspectran/aspectow-enterprise" target="_blank" rel="noopener" class="small text-decoration-none fw-semibold">
+            <i class="bi bi-github me-1"></i> aspectow-enterprise <i class="bi bi-box-arrow-up-right ms-1"></i>
+          </a>
+        </div>
+      </div>
+      <div class="col-md-4">
+        <div class="bg-body border rounded-3 p-3 h-100 d-flex flex-column">
+          <div class="d-flex justify-content-between align-items-center mb-2">
+            <span class="fw-bold">Edge Edition</span>
+            <span class="badge bg-success-subtle text-success">Netty · Virtual Threads</span>
+          </div>
+          <p class="text-body-secondary small flex-grow-1 mb-2">
+            서블릿 오버헤드를 제거하고 Netty와 Java 21 가상 스레드, Headless Console을 결합한 초경량 고성능 마이크로서비스 스타터입니다.
+          </p>
+          <a href="https://github.com/aspectran/aspectow-edge" target="_blank" rel="noopener" class="small text-decoration-none fw-semibold">
+            <i class="bi bi-github me-1"></i> aspectow-edge <i class="bi bi-box-arrow-up-right ms-1"></i>
+          </a>
+        </div>
+      </div>
+      <div class="col-md-4">
+        <div class="bg-body border rounded-3 p-3 h-100 d-flex flex-column">
+          <div class="d-flex justify-content-between align-items-center mb-2">
+            <span class="fw-bold">Jetty Edition</span>
+            <span class="badge bg-secondary-subtle text-body">Jetty 12 · EE 11</span>
+          </div>
+          <p class="text-body-secondary small flex-grow-1 mb-2">
+            Eclipse Jetty 12 (Jakarta EE 11) 기반의 올인원 엔터프라이즈 스타터. 표준 Jetty 런타임과 서블릿 호환 환경을 선호하는 팀에 맞습니다.
+          </p>
+          <a href="https://github.com/aspectran/aspectow-jetty" target="_blank" rel="noopener" class="small text-decoration-none fw-semibold">
+            <i class="bi bi-github me-1"></i> aspectow-jetty <i class="bi bi-box-arrow-up-right ms-1"></i>
+          </a>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
 <script>
   document.addEventListener('DOMContentLoaded', () => {
     setPreferredLangCodeToLocalStorage('{{ page.lang }}');

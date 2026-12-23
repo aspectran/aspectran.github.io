@@ -85,6 +85,9 @@ layout: default
 </div>
 {% endif %}
 
+{{ content }}
+
+{% comment %}
 <div class="container">
   <div class="row g-3 pt-3 pt-lg-4 pt-xl-5">
     {% for project in site.data.projects[page.lang].sample_projects limit:4 %}
@@ -123,6 +126,7 @@ layout: default
     </div>
   </div>
 </div>
+{% endcomment %}
 
 <div class="container">
   <div class="row">
@@ -160,14 +164,6 @@ layout: default
       {% else %}
         {% include _sidebar_en.liquid %}
       {% endif %}
-    </div>
-  </div>
-</div>
-
-<div class="container mt-4">
-  <div class="row">
-    <div class="col-12">
-      {{ content }}
     </div>
   </div>
 </div>

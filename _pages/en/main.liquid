@@ -35,6 +35,195 @@ widget5:
   text: Explore Aspectran documentation to learn, configure, and unlock its full potential.
 permalink: /en/
 ---
+<style>
+  .promo-banner {
+    background: linear-gradient(135deg, rgba(13, 110, 253, 0.06) 0%, rgba(16, 185, 129, 0.06) 100%);
+    border: 1px solid var(--bs-border-color);
+  }
+  [data-bs-theme="dark"] .promo-banner {
+    background: linear-gradient(135deg, rgba(13, 110, 253, 0.12) 0%, rgba(16, 185, 129, 0.08) 100%);
+  }
+  .promo-card {
+    border: 1px solid var(--bs-border-color);
+    transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+  }
+  .promo-card:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 0.5rem 1.25rem rgba(0, 0, 0, 0.08);
+    border-color: rgba(var(--bs-primary-rgb), 0.4);
+  }
+  .promo-icon-badge {
+    width: 2.5rem;
+    height: 2.5rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 0.65rem;
+    font-size: 1.2rem;
+  }
+</style>
+
+<section class="container py-3 py-lg-4 py-xl-5">
+  <!-- Main Value Proposition Banner -->
+  <div class="promo-banner rounded-4 p-4 p-lg-5 mb-4 shadow-sm">
+    <div class="row align-items-center g-4">
+      <div class="col-lg-8">
+        <div class="d-flex flex-wrap gap-2 mb-3">
+          <span class="badge rounded-pill text-bg-primary">Aspectran {{ site.data.aspectran.stable_version }}</span>
+          <span class="badge rounded-pill text-bg-success">Aspectow 4.5.0</span>
+          <span class="badge rounded-pill bg-body-secondary text-body border">Jakarta EE 11</span>
+          <span class="badge rounded-pill bg-body-secondary text-body border">Java 21+ Virtual Threads</span>
+        </div>
+        <h2 class="fw-bold mb-3">Production-Ready by Design — The All-in-One Java Application Platform</h2>
+        <p class="lead text-body-secondary mb-3" style="font-size: 1.05rem;">
+          Stop stitching together commercial WAS licenses, heavyweight external APMs, and fragile deployment scripts.
+          Built on <strong>Aspectran</strong>'s flexible DI, AOP, and streaming core, <strong>Aspectow</strong> unifies proven
+          Java runtimes (Undertow, Netty, Jetty), real-time observability (<strong>Console &amp; AppMon</strong>),
+          and automated provisioning (<strong>setup</strong>) into a single cohesive platform.
+        </p>
+        <div class="d-flex flex-wrap flex-column flex-md-row gap-2">
+          <a href="/en/docs/aspectow/getting-started/" class="btn btn-primary px-3">
+            <i class="bi bi-rocket-takeoff me-1"></i> Get Started with Aspectow
+          </a>
+          <a href="https://public.aspectran.com/console-demo" target="_blank" rel="noopener" class="btn btn-outline-primary px-3">
+            <i class="bi bi-sliders me-1"></i> Live Console Demo
+          </a>
+          <a href="https://public.aspectran.com/monitoring/" target="_blank" rel="noopener" class="btn btn-outline-secondary px-3">
+            <i class="bi bi-graph-up me-1"></i> Live AppMon Demo
+          </a>
+          <a href="/en/why-aspectow/" class="btn btn-link text-decoration-none px-2">
+            Why Aspectow? <i class="bi bi-arrow-right"></i>
+          </a>
+        </div>
+      </div>
+      <div class="col-lg-4">
+        <div class="bg-body rounded-3 border p-3 p-lg-4 h-100">
+          <h6 class="fw-bold text-uppercase text-primary small mb-3">
+            <i class="bi bi-patch-check-fill me-1"></i> Latest Release Highlights
+          </h6>
+          <ul class="list-unstyled small mb-0 d-grid gap-2">
+            <li>
+              <a href="/en/blog/2026-12-22-aspectran-9-9-0-release-notes" class="text-decoration-none fw-semibold">
+                Aspectran 9.9.0 Released
+              </a>
+              <span class="text-body-secondary d-block">Full Jakarta EE 11 upgrade, protocol-neutral SSE, 0-byte lazy sessions, and lock-free bean scopes</span>
+            </li>
+            <li class="pt-1 border-top">
+              <a href="/en/blog/2026-12-22-aspectow-4-5-release-notes" class="text-decoration-none fw-semibold">
+                Aspectow 4.5.0 Released
+              </a>
+              <span class="text-body-secondary d-block">No-Build Vue 3 SPA Console, live SSE &amp; Web Push alerts, and stateless AppMon tracking</span>
+            </li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3 Core Pillars -->
+  <div class="row g-3 mb-4">
+    <div class="col-md-4">
+      <div class="card promo-card bg-body-tertiary h-100 rounded-3">
+        <div class="card-body p-4">
+          <div class="promo-icon-badge bg-primary-subtle text-primary mb-3">
+            <i class="bi bi-cpu"></i>
+          </div>
+          <h5 class="card-title fw-bold">Lightweight Control on Proven Engines</h5>
+          <p class="card-text text-body-secondary small mb-0">
+            Rather than reinventing HTTP or networking stacks, Aspectran layers a clean execution engine over
+            <strong>JBoss Undertow, Netty, and Eclipse Jetty 12</strong>—delivering high throughput with Java 21 Virtual Threads and minimal overhead.
+          </p>
+        </div>
+      </div>
+    </div>
+    <div class="col-md-4">
+      <div class="card promo-card bg-body-tertiary h-100 rounded-3">
+        <div class="card-body p-4">
+          <div class="promo-icon-badge bg-success-subtle text-success mb-3">
+            <i class="bi bi-speedometer2"></i>
+          </div>
+          <h5 class="card-title fw-bold">Monitoring, Ops &amp; Security Built In</h5>
+          <p class="card-text text-body-secondary small mb-0">
+            Includes cluster health checks, Redis-locked distributed scheduling, RBAC &amp; Vault, PWA Web Push alerts, and
+            real-time AppMon telemetry—plus the <strong><code>setup</code> toolkit</strong> for isolated builds, config restore, and service registration.
+          </p>
+        </div>
+      </div>
+    </div>
+    <div class="col-md-4">
+      <div class="card promo-card bg-body-tertiary h-100 rounded-3">
+        <div class="card-body p-4">
+          <div class="promo-icon-badge bg-info-subtle text-info mb-3">
+            <i class="bi bi-shield-check"></i>
+          </div>
+          <h5 class="card-title fw-bold">Battle-Tested &amp; Easy to Pilot</h5>
+          <p class="card-text text-body-secondary small mb-0">
+            Refined across 9.x and 4.x releases for session-storm prevention, Redis resilience, and reverse-proxy boundaries.
+            Start small with an internal service, operations portal, or high-speed API and expand with confidence.
+          </p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3 Edition Selector -->
+  <div class="bg-body-tertiary border rounded-4 p-4">
+    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-start mb-3 gap-2">
+      <div>
+        <h5 class="fw-bold mb-1">Choose the Right Aspectow Edition for Your Workload</h5>
+        <p class="text-body-secondary small mb-0">Clone the starter project tailored to your Servlet/JSP footprint and service architecture.</p>
+      </div>
+      <a href="/en/docs/aspectow/deployment-and-operations/" class="btn btn-sm btn-outline-secondary text-nowrap">
+        Deployment &amp; Ops Guide <i class="bi bi-arrow-right"></i>
+      </a>
+    </div>
+    <div class="row g-3">
+      <div class="col-md-4">
+        <div class="bg-body border rounded-3 p-3 h-100 d-flex flex-column">
+          <div class="d-flex justify-content-between align-items-center mb-2">
+            <span class="fw-bold">Enterprise Edition</span>
+            <span class="badge bg-primary-subtle text-primary">Undertow · JSP</span>
+          </div>
+          <p class="text-body-secondary small flex-grow-1 mb-2">
+            All-in-one starter powered by JBoss Undertow with full Servlet and JSP support—ideal for existing Servlet apps and classic WAS workloads.
+          </p>
+          <a href="https://github.com/aspectran/aspectow-enterprise" target="_blank" rel="noopener" class="small text-decoration-none fw-semibold">
+            <i class="bi bi-github me-1"></i> aspectow-enterprise <i class="bi bi-box-arrow-up-right ms-1"></i>
+          </a>
+        </div>
+      </div>
+      <div class="col-md-4">
+        <div class="bg-body border rounded-3 p-3 h-100 d-flex flex-column">
+          <div class="d-flex justify-content-between align-items-center mb-2">
+            <span class="fw-bold">Edge Edition</span>
+            <span class="badge bg-success-subtle text-success">Netty · Virtual Threads</span>
+          </div>
+          <p class="text-body-secondary small flex-grow-1 mb-2">
+            Ultra-lightweight microservice starter eliminating Servlet overhead by combining Netty, Java 21 Virtual Threads, and a Headless Console.
+          </p>
+          <a href="https://github.com/aspectran/aspectow-edge" target="_blank" rel="noopener" class="small text-decoration-none fw-semibold">
+            <i class="bi bi-github me-1"></i> aspectow-edge <i class="bi bi-box-arrow-up-right ms-1"></i>
+          </a>
+        </div>
+      </div>
+      <div class="col-md-4">
+        <div class="bg-body border rounded-3 p-3 h-100 d-flex flex-column">
+          <div class="d-flex justify-content-between align-items-center mb-2">
+            <span class="fw-bold">Jetty Edition</span>
+            <span class="badge bg-secondary-subtle text-body">Jetty 12 · EE 11</span>
+          </div>
+          <p class="text-body-secondary small flex-grow-1 mb-2">
+            All-in-one enterprise starter built on Eclipse Jetty 12 (Jakarta EE 11)—suited for teams preferring a standard Jetty Servlet runtime.
+          </p>
+          <a href="https://github.com/aspectran/aspectow-jetty" target="_blank" rel="noopener" class="small text-decoration-none fw-semibold">
+            <i class="bi bi-github me-1"></i> aspectow-jetty <i class="bi bi-box-arrow-up-right ms-1"></i>
+          </a>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
 <script>
   document.addEventListener('DOMContentLoaded', () => {
     setPreferredLangCodeToLocalStorage('{{ page.lang }}');
