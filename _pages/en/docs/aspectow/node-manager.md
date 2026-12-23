@@ -12,16 +12,19 @@ Moving beyond traditional single-server WAS management, Aspectow Node Manager ad
 
 ## 2. Core Capabilities
 
-Aspectow Node Manager performs three essential roles to ensure cluster stability:
+Aspectow Node Manager performs four essential roles to ensure cluster stability:
 
 ### 2.1. Node Lifecycle and Pulse Monitoring
-Manages the lifecycle of all participating nodes. Nodes register detailed metadata (`NodeInfo`) upon startup and periodically send a pulse (survival signal, default 10 seconds). Aspectow Console observes these signals to track real-time active node states (Live, Paused, Dead), and zombie nodes that have not sent a pulse within the specified timeout (default 60 seconds) are automatically detected and evicted.
+Manages the lifecycle of all participating nodes. Nodes register detailed metadata (`NodeInfo`) upon startup and periodically send a pulse (survival signal, default 10 seconds). Aspectow Console observes these signals to track real-time node states (`live`, `paused`, `stopping`, and unregistered/offline), and zombie nodes that have not sent a pulse within the specified timeout (default 60 seconds) are automatically detected, evicted, and cleaned up.
 
 ### 2.2. Transparent Message Relay
 Relays control commands and telemetry data packets between Console and nodes or between nodes. Adopting a **Transparent Relay** model based on Redis Pub/Sub, the relaying agent forwards messages as text without parsing payloads, eliminating latency even in high-throughput environments. For detailed specifications on channel formats, *O*(1) cluster broadcast optimization, and session unicast channels, refer to **[4. Cluster Node Messaging Protocol & Architecture](#4-cluster-node-messaging-protocol--architecture)**.
 
-### 2.3. Shared Secret & Encrypted Token Security
-Enforces **Shared Secret**-based cryptographic verification to ensure communication only occurs between trusted nodes. Tokens feature short validity periods (default 30 seconds) and AES encryption to prevent unauthorized external access.
+### 2.3. Shared Secret & PBE-Encrypted Token Security
+Enforces **Shared Secret** (`SecretConfig`)-based cryptographic verification to ensure communication occurs only between trusted nodes. Tokens issued via `TimeLimitedPBTokenIssuer` feature a **5-minute (`300`-second) validity period** (to accommodate inter-node clock drift and network delays) and **PBE (Password-Based Encryption)** (falling back to the global `aspectran.encryption.password` if no separate `secret` is configured), blocking unauthorized external traffic.
+
+### 2.4. Distributed Scheduled Job Lock
+In Gateway mode, `RedisScheduledJobLockProvider` is automatically registered with `CoreServiceHolder` to prevent multiple cluster nodes from executing the same batch job concurrently. Using Redis's `SET ... NX EX` pattern (`job-lock:<clusterId>:<lockKey>`), it guarantees single-node execution, and with `releasedOnUnlock: false` (default), timestamp-based lock keys remain intact until their `lockTimeout` TTL (default 60 seconds) expires, preventing duplicate executions in the same time slot due to clock drift. (Note: `SIMPLE` triggers cannot be reliably locked across nodes due to timing drift, so Gateway mode automatically switches them to `isolated` execution.)
 
 ## 3. Operation Modes Comparison
 
@@ -31,7 +34,7 @@ Aspectow Node Manager supports two operation modes tailored to network topology 
 
 A modern Cloud-Native architecture utilizing Redis as a message bus and distributed state store.
 
-*   **Autoscaling Optimization**: Nodes automatically generate UUID-based unique identifiers (`Node ID`) upon startup. Perfectly adapts to **Kubernetes (K8s) Pods and AWS Auto Scaling** environments where instances scale dynamically.
+*   **Autoscaling Optimization**: Nodes automatically generate unique identifiers (`Node ID`) formatted as `<8-char UUID>@<groupId>` upon startup. Perfectly adapts to **Kubernetes (K8s) Pods and AWS Auto Scaling** environments where instances scale dynamically.
 *   **Private Network & Firewall Traversal**: Nodes hidden behind firewalls or private IPs (NAT) can be securely controlled without opening external ports.
 *   **Infrastructure Flexibility**: Operates seamlessly across L4/L7 load balancers without requiring URL path routing configurations.
 
@@ -79,7 +82,7 @@ location /console/nodes/node2/ {
 ```
 
 > 💡 **Tip**\
-> In an edge Nginx reverse proxy environment, setting `X-Forwarded-For $remote_addr;` instead of `$proxy_add_x_forwarded_for` is recommended to prevent IP spoofing attacks from untrusted external clients. Redundant, non-standard headers like `X-Real-IP` are eliminated in favor of the industry-standard `X-Forwarded-For`. For comprehensive reverse proxy configuration and security best practices, refer to the [Nginx Reverse Proxy Guide](nginx-reverse-proxy-guide_en.md).
+> In an edge Nginx reverse proxy environment, setting `X-Forwarded-For $remote_addr;` instead of `$proxy_add_x_forwarded_for` is recommended to prevent IP spoofing attacks from untrusted external clients. Redundant, non-standard headers like `X-Real-IP` are eliminated in favor of the industry-standard `X-Forwarded-For`. For comprehensive reverse proxy configuration and security best practices, refer to the [Nginx Reverse Proxy Guide](/en/docs/aspectow/nginx-reverse-proxy-guide/).
 
 ## 4. Cluster Node Messaging Protocol & Architecture
 
@@ -127,7 +130,7 @@ Upon startup, the `NodeMessageSubscriber` on each participating node automatical
 
 ### 4.4. Cluster Broadcast Optimization (*O*(*M*) → *O*(1)) and Self-Skip Mechanism
 
-Historically, when $M$ remote nodes monitored the same application, each generated log or metric required looping through all $M$ nodes to issue individual Redis `PUBLISH` commands (*O*(*M*) overhead).
+Historically, when $M$ remote nodes monitored the same application, each generated log or metric required looping through all $M$ nodes to issue individual Redis `PUBLISH` commands (*O*(*M*) overhead). 
 
 Aspectow replaces this with a single-pass **Local Direct + Cluster Broadcast + Self-Skip** mechanism:
 
@@ -164,14 +167,14 @@ Interactive user requests—such as clicking refresh (`refresh`), requesting a h
 Nodes follow autonomous resolution rules to establish identity upon startup without manual intervention:
 
 ### 5.1. Group ID Resolution
-1.  **System Property**: `-Daspectow.node.group` takes highest precedence.
-2.  **APON Config**: Automatically resolves the group ID defined in `node-config.apon`.
-3.  **Default**: Defaults to `group1` if omitted.
+1.  **System Property**: `-Daspectow.node.group` takes highest precedence (looks up the matching `group` entry in `node-config.apon`).
+2.  **APON Config**: If omitted, automatically resolves the ID of the first `group` block defined in `node-config.apon`.
+3.  **Default**: Defaults to `group1` if no group definitions exist.
 
 ### 5.2. Node ID Resolution
-1.  **System Property**: `-Daspectow.node.id` takes highest precedence.
-2.  **Dynamic Generation (Gateway Mode)**: Generates a **UUID-based unique ID** dynamically to prevent collisions during autoscaling.
-3.  **Default (Direct Mode)**: Defaults to fixed `node1`.
+1.  **System Property & APON Match**: When `-Daspectow.node.id` is specified, looks up the matching `node` entry in `node-config.apon` or uses the supplied ID directly.
+2.  **Dynamic Generation (Gateway Mode)**: When no explicit `Node ID` is given, dynamically generates a unique ID formatted as **`<8-char UUID>@<groupId>`** (e.g., `a1b2c3d4@backend-api`) to prevent collisions during autoscaling.
+3.  **Default (Direct Mode)**: Defaults to fixed `node1` if omitted.
 
 ### 5.3. Console-Dedicated Node (`console`) Flag and Role Separation
 You can explicitly separate the roles of management console nodes (hosting Aspectow Console) and service nodes (running business applications) within the cluster.
@@ -195,9 +198,9 @@ In Aspectow Node Manager, a **Group** represents a **logical scale-out set** of 
 
 In Gateway mode, a dynamic metadata management and Garbage Collection (GC) system powered by Redis ensures that management dashboards always reflect the latest cluster topology, even as nodes dynamically launch or terminate:
 
-*   **Automatic Metadata Registration & Self-Healing**: Upon startup, each node immediately registers its cluster and group info, detailed specifications, application hierarchy (`Group` &rarr; `Node` &rarr; `App`), and telemetry metric definitions in the central Redis store. If a node is temporarily evicted due to GC pauses or network jitter and subsequently reconnects, `NodeRegistryListener` guarantees seamless self-healing by re-registering application and node metadata automatically in Redis.
+*   **Automatic Metadata Registration & Self-Healing**: Upon startup, each node immediately registers its cluster and group info (`aspectow:cluster:groups:<clusterId>`, `nodes:<clusterId>`, `pulse:<clusterId>`), application hierarchy (`apps:<clusterId>:<groupId>`, `apps-order:<clusterId>:<groupId>`), and telemetry metric definitions in the central Redis store. During every `sendPulse()`, each node verifies that its node key still exists in Redis; if a node was temporarily evicted due to GC pauses or network jitter, it automatically re-registers (`registerNode` + `broadcastJoin`) and `NodeRegistryListener` restores application metadata for seamless self-healing.
 *   **Real-time Topology Construction**: The management Console dynamically builds and visualizes the complete cluster hierarchy and active node list on the dashboard using the metadata aggregated in Redis.
-*   **Separation of Concerns & Automatic Cleanup**: `NodeRegistry` exclusively governs node and group membership. When a node terminates gracefully or is evicted after the zombie timeout (default 60 seconds) expires, orphaned groups with no remaining active nodes are automatically purged from Redis. Application and domain metadata lifecycles are autonomously handled by their respective subscribing components (such as AppMon) via `NodeRegistryListener`.
+*   **Periodic Maintenance, Separation of Concerns & Automatic Cleanup**: `NodeReporter` runs `performMaintenance()` every `pulseInterval * 10` (default 100 seconds) to evict zombie nodes exceeding the pulse timeout (`Math.max(pulseInterval * 6, 60000)` ms or explicit `pulseTimeout`) and reconcile local node caches (`syncNodes()`). `NodeRegistry` exclusively governs node and group membership—cleaning up orphaned groups in Redis whenever a node exits or is evicted—while application and domain metadata lifecycles are autonomously handled by subscribing components (such as AppMon) via `NodeRegistryListener`.
 
 ## 7. Configuration Examples & XML Rules
 
@@ -209,15 +212,21 @@ cluster: {
     mode: gateway
     pulseInterval: 10000    # Heartbeat pulse interval in milliseconds (default: 10000ms = 10s)
     pulseTimeout: 60000     # Zombie eviction timeout in milliseconds (default: 60000ms = 60s)
+    scheduler: {
+        lockTimeout: 60         # Distributed job lock TTL in seconds (default: 60s)
+        releasedOnUnlock: false # Keep lock until TTL expires to prevent clock drift duplicates (default: false)
+    }
     secret: {
         password: "your-cluster-secret-password"
+        # Optional: algorithm, salt (falls back to global aspectran.encryption properties if omitted)
     }
 }
 group: {
     id: backend-api
     title: Backend API Group
 }
-# Optional: Explicit definition for a dedicated console node
+# Optional: Declare only when a fixed Node ID or dedicated console node is required
+# (Omit on autoscaling worker nodes so '<UUID>@<groupId>' IDs are generated dynamically)
 node: {
     id: admin-console-node1
     title: Admin Console Node
@@ -228,7 +237,9 @@ node: {
 > 📌 **Configuration Guide**
 > * `pulseInterval`: The interval at which a node refreshes its heartbeat timestamp in Redis. The 10-second default minimizes Redis I/O overhead while ensuring responsive state updates.
 > * `pulseTimeout`: The timeout threshold before an unresponsive node is declared a zombie. The 60-second default provides ample tolerance against transient GC pauses and network jitter to prevent flapping.
-> * `console`: Set to `true` or pass `-Daspectow.node.console=true` for dedicated management console instances.
+> * `scheduler`: Prevents duplicate Cron job execution across nodes via `lockTimeout` (seconds) and `releasedOnUnlock: false`.
+> * `secret`: Specifies the shared password (`password`) and optional `algorithm`/`salt` for cluster PBE token signing and validation. Falls back to `aspectran.encryption.password` if omitted, and Gateway mode startup fails if neither is configured.
+> * `console`: Set to `true` or pass `-Daspectow.node.console=true` for dedicated management console instances. On autoscaling worker nodes, omit fixed `node` blocks or pass `-Daspectow.node.id` individually to avoid ID collisions.
 
 ### 7.2. Direct Mode Setup (`/config/console/node-config.apon`)
 
@@ -271,13 +282,44 @@ node: {
 
 ```xml
 <aspectran>
+    <!-- Resolve node-config.apon based on active environment profile (!prod / prod) -->
     <bean class="com.aspectran.aspectow.node.config.NodeConfigResolver">
-        <property name="configLocation">/config/console/node-config.apon</property>
+        <properties profile="!prod">
+            <item name="configLocation">/config/console/node-config.apon</item>
+        </properties>
+        <properties profile="prod">
+            <item name="configLocation">/config/console/node-config-prod.apon</item>
+        </properties>
     </bean>
 
-    <bean id="nodeManager" class="com.aspectran.aspectow.node.manager.NodeManagerFactoryBean" lazyDestroy="true"/>
+    <!-- Redis connection pool for Gateway mode (can be omitted in Direct-only environments) -->
+    <bean id="redisConnectionPoolConfig" class="com.aspectran.aspectow.node.redis.RedisConnectionPoolConfig">
+        <argument>
+            <bean class="com.aspectran.core.support.PropertiesFactoryBean">
+                <properties>
+                    <item name="ignoreInvalidResource" valueType="boolean">false</item>
+                </properties>
+                <properties profile="prod">
+                    <item name="locations" type="array">
+                        <value>/config/console/redis-prod.properties</value>
+                    </item>
+                </properties>
+                <properties profile="!prod">
+                    <item name="locations" type="array">
+                        <value>/config/console/redis-dev.properties</value>
+                    </item>
+                </properties>
+            </bean>
+        </argument>
+    </bean>
+
+    <bean id="nodeManager" class="com.aspectran.aspectow.node.manager.NodeManagerFactoryBean" lazyDestroy="true">
+        <property name="redisConnectionPoolConfig">#{redisConnectionPoolConfig}</property>
+    </bean>
+
     <bean id="remoteNodeManager" class="com.aspectran.aspectow.node.management.nodes.RemoteNodeManager"/>
     <bean id="remoteCommandManager" class="com.aspectran.aspectow.node.management.commands.RemoteCommandManager"/>
+    <bean id="remoteSchedulerManager" class="com.aspectran.aspectow.node.management.scheduler.RemoteSchedulerManager"/>
 </aspectran>
 ```
 
