@@ -22,14 +22,15 @@ flowchart TB
         CON_CMD["Interactive Remote Terminal<br/>(Remote Shell / WebSocket)"]
         CON_SCHED["Distributed Scheduler Management<br/>(Dashboard & Detail View)"]
         CON_BUILD["Remote Build & Rollout Deployment<br/>(Git / Maven / Detached Restart)"]
-        CON_SEC["Security & Vault Management<br/>(PBE Tokens / Audit Logs)"]
+        CON_NOTI["Real-Time Alerts & PWA<br/>(Web Push / SSE / RBAC)"]
+        CON_SEC["Security & Vault Management<br/>(IP Binding / PBE / Audit Logs)"]
     end
 
     subgraph ObservabilityLayer["2. Real-Time Observability & Telemetry Layer (Aspectow AppMon)"]
         direction LR
         MON_TRAFFIC["Canvas Traffic Flow<br/>(Bullet Dynamics Engine)"]
         MON_SPARK["Inline Sparklines & Popovers<br/>(60-pt Trend & Dual Curves)"]
-        MON_SESSION["Real-Time Session Roster<br/>(Always-On GeoIP / IP)"]
+        MON_SESSION["Live & Stateless Sessions<br/>(Always-On GeoIP / Stateless)"]
         MON_LOG["Reverse Infinite Scroll Logs<br/>(loadPrevious Tailing)"]
         MON_PRE["Pre-Aggregation 3-Tier Storage<br/>(Raw / Hourly / Last)"]
     end
@@ -52,14 +53,15 @@ flowchart TB
 
     subgraph WASEngineLayer["5. High-Performance WAS Runtime Layer (Aspectow WAS Engines)"]
         direction LR
-        ED_ENT["Enterprise Edition<br/>(Undertow + Apache Jasper JSP)"]
+        ED_ENT["Enterprise Edition<br/>(Undertow + Jasper JSP / Servlet 6.1)"]
         ED_EDGE["Edge Edition<br/>(Netty + Java 21 Virtual Threads)"]
-        ED_JETTY["Jetty Edition<br/>(Eclipse Jetty Server)"]
+        ED_JETTY["Jetty Edition<br/>(Eclipse Jetty 12 / Servlet 6.1)"]
+        ED_LIGHT["Light Edition<br/>(Undertow / Ultra-Light REST API)"]
     end
 
     subgraph InfraLayer["6. Infrastructure & Operating System Layer (Infrastructure)"]
         direction LR
-        JVM["Java Virtual Machine (JVM 17 / 21+)"]
+        JVM["Java Virtual Machine (Java 21+)"]
         OS["Linux / macOS / Windows (Docker, Kubernetes, Bare Metal)"]
     end
 
@@ -70,19 +72,22 @@ flowchart TB
     WASEngineLayer --> InfraLayer
 ```
 
-### 1.1. Three Official Runtime Editions
+### 1.1. Runtime Editions
 
-Aspectow provides three modular editions tailored to diverse operational profiles and performance requirements:
+Built on Java 21+ and Aspectran 9.9.0 (Jakarta EE 11), Aspectow provides four modular editions tailored to diverse operational profiles and performance requirements:
 
 1.  **Aspectow Enterprise Edition**:
-    *   Designed for mission-critical enterprise web applications requiring full Java Servlet specifications.
-    *   Integrates JBoss's high-throughput, non-blocking **Undertow** web server and Apache Tomcat's battle-tested JSP compiler, **Apache Jasper**.
-    *   Includes **Aspectow Console by default**, enabling turnkey production deployment and immediate visual operations without installing external monitoring agents.
+    *   Designed for mission-critical enterprise web applications requiring full **Jakarta Servlet 6.1** specifications.
+    *   Integrates JBoss's high-throughput, non-blocking **Undertow** web server, Apache Tomcat's battle-tested JSP compiler **Apache Jasper**, and high-performance Redis session clustering (`aspectran-rss-lettuce`).
+    *   Includes **Aspectow Console by default** (toggleable via the `console.ui` profile), enabling turnkey production deployment and immediate visual operations without installing external monitoring agents.
 2.  **Aspectow Edge Edition**:
-    *   Engineered for ultra-low latency REST APIs and microservices by completely eliminating servlet overhead.
-    *   Combines the asynchronous event-driven **Netty** network engine with **Java 21 Virtual Threads**, delivering maximum concurrency and I/O throughput with minimal memory footprint and CPU overhead.
+    *   Engineered for ultra-low latency REST APIs and microservices as a non-servlet edition by completely eliminating servlet overhead.
+    *   Combines the asynchronous event-driven **Netty** network engine (supporting native Linux Epoll / macOS KQueue transports) with **Java 21 Virtual Threads**, delivering maximum concurrency and I/O throughput with minimal memory footprint and CPU overhead.
+    *   Also includes **Aspectow Console by default**, bringing the same unified visual operations capability to ultra-lightweight runtimes.
 3.  **Aspectow Jetty Edition**:
-    *   Embeds the Eclipse **Jetty** web server for servlet environments requiring integration with Jetty-specific ecosystems or enterprise infrastructure constraints.
+    *   Embeds the Eclipse **Jetty 12** web server with full **Jakarta Servlet 6.1** specification support and **Aspectow Console built-in**, optimized for infrastructures requiring integration with Jetty ecosystems.
+4.  **Aspectow Light Edition**:
+    *   Combines JBoss's **Undertow** web server without servlet specifications or the management console, optimized for ultra-fast REST APIs and lightweight web services with minimal dependencies and footprint.
 
 ## 2. Physical & System Directory Architecture
 
@@ -95,8 +100,8 @@ graph TD
         subgraph Immutable["Immutable Zone (Updated at Deployment)"]
             direction TB
             BIN["app/bin/<br/>(Lifecycle & Control Scripts)"]
-            LIB["app/lib/<br/>(Engine Binaries & App Source JARs)"]
-            WEB["app/webapps/<br/>(Static Web Assets: HTML, CSS, JS, JSP)"]
+            LIB["app/lib/ & app/lib/ext/<br/>(Dependencies & Extensible App JARs)"]
+            WEB["app/webapps/<br/>(Static Web Assets & Console Assets)"]
         end
         subgraph Mutable["Mutable Zone (Managed Dynamically at Runtime)"]
             direction TB
@@ -118,16 +123,16 @@ graph TD
 ### 2.1. Immutable Zone
 Contains system binaries and application binaries updated strictly during deployment phases. Files in this zone are never directly modified while the server is running.
 
-*   **`app/bin/`**: Contains shell scripts and batch scripts (`start.sh`, `stop.sh`, `restart.sh`, `status.sh`) alongside daemon and system service installers.
-*   **`app/lib/`**: Contains core Aspectow engine JARs and application business logic JARs.
-*   **`app/webapps/`**: Stores static web resources, including HTML, CSS, client-side JavaScript, images, and JSP templates served directly to web clients.
+*   **`app/bin/`**: Contains shell scripts and batch scripts (`daemon.sh start|stop|restart|status`, `shell.sh`, `jsvc-daemon.sh`, `daemon.bat`, `shell.bat`) alongside Windows service installers (`procrun/`).
+*   **`app/lib/` & `app/lib/ext/`**: `app/lib/` holds platform engine and runtime dependency JARs, while `app/lib/ext/` stores application business JARs scanned for dynamic reloading via `context.resources`.
+*   **`app/webapps/`**: Stores static web resources, including HTML, CSS, client-side JavaScript, images, and Thymeleaf/JSP templates (such as the `root` context or custom console paths) served to web clients.
 
 ### 2.2. Mutable Zone
 Contains dynamically generated runtime telemetry, application state, and environment-specific configurations.
 
-*   **`app/config/`**: Houses application business rules (`aspectran-config.apon`, `aspectran-rules.xml`), web server engine parameters (`server.xml`), and logging rules (`logging.xml`). Switching this folder accommodates dev, staging, and production environments without modifying binary JARs.
-*   **`app/logs/`**: Stores operational server logs, translet execution traces, and rolling error logs.
-*   **`app/work/`**: Manages runtime scratch data (session persistence stores, compiled JSP classes, etc.). Crucially, to achieve **Safe Reloading**, Aspectow copies JARs from `app/lib/` into isolated directories within `app/work/` before classloading, eliminating OS-level **file locking (File Lock)** on the originals.
+*   **`app/config/`**: Houses application business rules (`aspectran-config.apon`, `aspectran-rules.xml`), web server engine parameters (`server/server.xml`), console/cluster settings (`console/node-config.apon`, `appmon-config.apon`, `console-rules.xml`), and logging rules (`logging/logback.xml`, `logback-debug.xml`). Switching this folder accommodates dev, staging, and production environments without modifying binary JARs.
+*   **`app/logs/`**: Stores operational server logs, translet execution traces, access logs, and rolling error logs.
+*   **`app/work/`**: Manages runtime scratch data (session persistence stores, compiled JSP classes, etc.). Crucially, to achieve **Safe Reloading**, Aspectow copies JARs from `app/lib/ext/` (configured under `context.resources`) into isolated `_resource_*` directories within `app/work/` before classloading, eliminating OS-level **file locking (File Lock)** on the originals.
 *   **`app/temp/`**: Acts as the system temporary directory (`java.io.tmpdir`).
 
 ## 3. Server Runtime & ClassLoader Isolation Model
@@ -139,25 +144,25 @@ The lifecycle of an Aspectow instance follows a strictly managed, isolated boots
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Script as "app/bin/start.sh"
+    participant Script as "app/bin/daemon.sh (or shell.sh)"
     participant Daemon as "DaemonService / ShellService"
-    participant Resolver as "AspectranConfigResolver"
+    participant Config as "AspectranConfig & ActivityContextBuilder"
     participant Ctx as "ActivityContext (Service Container)"
-    participant WAS as "Embedded Web Server (Undertow/Netty)"
+    participant WAS as "Embedded Web Server (Undertow/Netty/Jetty)"
     participant Node as "NodeManager (Cluster Control Plane)"
 
     Script->>Daemon: 1. Passes JVM options, classpath, and launch parameters
-    Daemon->>Resolver: 2. Loads /config/aspectran-config.apon & resolves active profiles
-    Daemon->>Ctx: 3. Instantiates ActivityContext & builds Service Container
+    Daemon->>Config: 2. Loads /config/aspectran-config.apon & resolves active profiles
+    Config->>Ctx: 3. Builds ActivityContext & initializes Service Container
     Ctx->>Ctx: 4. Loads Translet blueprints, Bean factories, and AOP Aspects
     Ctx->>WAS: 5. Initializes embedded web server Beans and binds network ports
     Ctx->>Node: 6. Activates NodeManager (Registers node into cluster & initiates pulse)
     Note over Daemon,Node: Bootstrapping complete: Ready to process production traffic
 ```
 
-1.  **Script Execution**: Launch scripts in `app/bin/` configure optimal JVM memory settings, GC policies, and system properties, then spawn the background process.
-2.  **Service Initialization**: Dedicated `CoreService` implementations (e.g., `DaemonService` for headless server background execution, `ShellService` for interactive CLI environments) initialize and resolve primary configuration files.
-3.  **Context Creation**: The core `ActivityContext` container initializes, loading all declared Beans, Translet blueprints, and AOP aspects into memory. Embedded web server Beans (Undertow, Netty, or Jetty) bind to target network sockets.
+1.  **Script Execution**: Launch scripts in `app/bin/` (`daemon.sh`, `shell.sh`, etc.) configure optimal JVM memory settings, GC policies, and system properties, then spawn the daemon or interactive shell process.
+2.  **Service & Configuration Initialization**: Dedicated `CoreService` implementations (`DefaultDaemonService` for background server execution or `DefaultShellService` for interactive CLI environments) parse `app/config/aspectran-config.apon` via `AspectranConfig`, resolve active profiles, and initialize `ActivityContextBuilder`.
+3.  **Context Creation**: `ActivityContextBuilder` constructs the core `ActivityContext` container, loading all declared Beans, Translet blueprints, and AOP aspects into memory. Embedded web server Beans (Undertow, Netty, or Jetty) initialize and bind to target network sockets.
 4.  **Cluster Join**: `NodeManager` activates, acquires a unique node identity, and registers its health status into Redis (Gateway mode) or the static node registry (Direct mode).
 
 ### 3.2. ClassLoader Strategy: SiblingClassLoader & Safe Reloading
@@ -171,31 +176,31 @@ sequenceDiagram
     participant User as "Operator / CI-CD Pipeline"
     participant ClassLoader as "SiblingClassLoader"
     participant ResourceManager as "LocalResourceManager"
-    participant AppLib as "app/lib/ (Original JAR Store)"
-    participant WorkDir as "app/work/_resource_uuid/ (Isolated Copy)"
+    participant AppLib as "app/lib/ext/ (Original Extension JARs)"
+    participant WorkDir as "app/work/_resource_id/ (Isolated Copy)"
 
     Note over User, AppLib: [Phase 1] Initial Startup
     User->>ClassLoader: Requests server startup
-    ClassLoader->>ResourceManager: Instantiates resource manager
-    ResourceManager->>AppLib: Scans original JAR files in app/lib/
-    ResourceManager->>WorkDir: Creates isolated folder with unique UUID and copies JARs
-    WorkDir-->>ClassLoader: Registers isolated JAR paths onto Classpath
-    Note right of WorkDir: JVM locks copies inside work/<br/>(Originals in app/lib/ remain completely unlocked)
+    ClassLoader->>ResourceManager: Instantiates resource manager (scans context.resources)
+    ResourceManager->>AppLib: Scans original JAR files in app/lib/ext/
+    ResourceManager->>WorkDir: Creates isolated _resource_* folder under app/work/ and copies JARs
+    WorkDir-->>ClassLoader: Registers isolated copies with sibling SiblingClassLoader
+    Note right of WorkDir: JVM locks copies inside work/<br/>(Originals in app/lib/ext/ remain unlocked)
 
     Note over User, AppLib: [Phase 2] Zero-Downtime Hot Patching
-    User->>AppLib: Overwrites JAR files in app/lib/ with updated release
+    User->>AppLib: Overwrites JAR files in app/lib/ext/ with updated release
     Note right of AppLib: Zero file locks!<br/>File replacement succeeds immediately
 
     Note over User, AppLib: [Phase 3] Safe Dynamic Reload
     User->>ClassLoader: Issues reload command (Reload)
-    ClassLoader->>ClassLoader: Prepares retirement of old classloader
-    ClassLoader->>ResourceManager: Reinstantiates resource manager
-    ResourceManager->>WorkDir: Generates fresh UUID folder and copies new JARs
+    ClassLoader->>ClassLoader: Prepares retirement of old context and classloader
+    ClassLoader->>ResourceManager: Re-scans resources and reinitializes
+    ResourceManager->>WorkDir: Creates fresh _resource_* folder and copies updated app/lib/ext/ JARs
     WorkDir-->>ClassLoader: New classloader loads updated isolated copies
-    Note over ClassLoader: Old isolated directory is safely purged and GC'd
+    Note over ClassLoader: Old isolated directories are purged via sweepWorkResourceFiles
 ```
 
-This mechanism empowers operators to deploy binary updates into `app/lib/` and trigger dynamic service reloads without process termination.
+This mechanism empowers operators to deploy binary updates into `app/lib/ext/` and trigger dynamic service reloads without process termination.
 
 ## 4. Request Processing Pipeline: Translet & AOP
 
@@ -207,17 +212,17 @@ flowchart LR
         direction TB
         REQ["Incoming HTTP Request"] --> MATCH["URL Matching & Translet Lookup"]
         MATCH --> ACT_INIT["Activity Agent Instantiation"]
-
+        
         subgraph Pipeline["Translet Execution Pipeline"]
             direction TB
             AOP_BEFORE["AOP Before Advice<br/>(Auth, Authorization, Rate Limiting)"]
             ACTION_EXEC["Action Execution<br/>(Business Beans, Queries, Service Logic)"]
             AOP_AFTER["AOP After Advice<br/>(Transaction Commit, Audit Logging)"]
             VIEW_RENDER["Transform / View Rendering<br/>(JSON, APON, Thymeleaf, JSP)"]
-
+            
             AOP_BEFORE --> ACTION_EXEC --> AOP_AFTER --> VIEW_RENDER
         end
-
+        
         ACT_INIT --> Pipeline
         Pipeline --> RESP["Return Client Response"]
     end
@@ -263,20 +268,24 @@ The underlying control plane library interconnecting distributed server instance
 ### 5.2. Pillar 2: Integrated Web Operations Console (Aspectow Console)
 A centralized web-based management center providing complete visual control over distributed clusters:
 
+*   **No-Build Vue 3 Hybrid App Shell (SPA) & PWA**: Built on a zero-build Vue 3 ES Module SPA shell (`console-shell.js`) and pure Vanilla JS for instantaneous navigation, featuring desktop and mobile PWA installability and mobile-friendly navigation.
 *   **Cluster Node Administration**: Real-time status telemetry (Active, Paused, Inactive) and bulk cluster commands (Pause, Resume, Restart).
 *   **Interactive Remote Terminal**: Dispatches shell and CLI commands to target cluster nodes with real-time output streamed over WebSocket dark terminals.
 *   **Distributed Scheduler Management**: Inspects Quartz and Aspectran scheduled jobs, execution histories, and trigger states across all nodes with live pause/resume controls.
 *   **One-Click Remote Build & Rollout Deployment**:
     *   Orchestrates Git sync, Maven packaging, configuration deployment, and safe detached restarts without external CI/CD servers.
     *   Employs process detachment to prevent build process kills from disrupting target server restarts.
-*   **Enterprise Token Security (Remember-Me)**:
-    *   Features Spring Security-grade Persistent Token Rotation, token theft detection, IP and User-Agent device binding, and PBE encrypted cookies for ironclad administrative security.
+*   **Real-Time Web Push / SSE Alerts & Global Thresholds**: Provides VAPID end-to-end encrypted Web Push, optional foreground SSE alert streams (`SseEmitterRegistry`), centralized cluster CPU/Memory threshold governance via shared database (`asc_system_setting`), and a two-tier RBAC security gate.
+*   **Enterprise Security Governance & Vault**:
+    *   Incorporates Persistent Token Rotation and Theft Detection for Remember-Me, per-user three-tier Session IP Binding (`STRICT`, `RELAXED`, `NONE`), CIDR/wildcard IP allowlisting, account lockout with real-time security audit logging (`asc_audit_log`), short-lived WebSocket PBE token authorization (`ConsoleTokenIssuer`), declarative web security headers (`web-security.xml`), and PBE-encrypted master key/credential Vault protection.
+*   **Runtime Diagnostics & Framework Anatomy**: Built-in live context Anatomy, real-time Bean/Translet/Aspect/Scheduler/`SseEmitterRegistry` component inspectors (with automatic sensitive-data masking), AsEL evaluator, and APON converters.
 
 ### 5.3. Pillar 3: Real-Time Observability & Telemetry (Aspectow AppMon)
 A high-performance, lightweight monitoring engine designed to impose less than 1% runtime overhead:
 
 *   **3-Tier Navigation Hierarchy (`Group - Node - App`)**: Seamlessly inspects server groups, physical hosts, and individual application contexts across massive clusters.
 *   **Canvas-Based Dynamic Traffic Flow**: Renders incoming requests as flying bullets powered by a delta-time physics engine, decelerating speed and extending linger duration based on latency, while highlighting heavy users (>0.3 intensity) with a glowing **white hot core (Hot Core)**.
+*   **Stateless Request Monitoring & Accurate Error Tracking**: Tracks sessionless API and bot requests via resident cards that smoothly promote upon session creation, while excluding properly handled exceptions (`isExceptionHandled`) from error counts for accurate fault telemetry.
 *   **Inline Sparklines & Modal Popovers**: Displays live 60-sample micro-trend lines, shifts to red alerts when thresholds are breached (>85%), and delivers dual time-series curves (solid vs. dashed) with real-time Min/Max/Avg analytics upon click.
 *   **Reverse Infinite Scrolling Log Console (`loadPrevious`)**: Streams live server logs while enabling operators to scroll to the top to fetch historical context without losing scroll anchoring.
 *   **Pre-Aggregation 3-Tier Storage Architecture**: Maintains 5-minute raw data (`appmon_event_count`), 1-hour pre-aggregated summaries (`appmon_event_count_hourly`), and last recorded states (`appmon_event_count_last`), ensuring sub-100ms dashboard queries across millions of records.
@@ -299,13 +308,13 @@ flowchart TD
         ALB["AWS ALB / L4 Load Balancer"]
         INGRESS["K8s Ingress Controller"]
         REDIS_CLUSTER[("Amazon ElastiCache / Redis Cluster<br/>(Control Plane & Distributed Session)")]
-
+        
         subgraph Pods["Dynamic Auto-scaling Pods"]
             POD1["Aspectow Node 1<br/>(WAS + AppMon + Console)"]
             POD2["Aspectow Node 2<br/>(WAS + AppMon + Console)"]
             POD3["Aspectow Node N<br/>(WAS + AppMon + Console)"]
         end
-
+        
         ALB --> INGRESS --> Pods
         POD1 <-->|Self-Registration & Pulse| REDIS_CLUSTER
         POD2 <-->|Self-Registration & Pulse| REDIS_CLUSTER
@@ -317,7 +326,7 @@ flowchart TD
         NGINX["Nginx L7 Reverse Proxy"]
         SRV1["Fixed Node A (192.168.1.10)"]
         SRV2["Fixed Node B (192.168.1.11)"]
-
+        
         NGINX -->|Path Routing /proxy/...| SRV1
         NGINX -->|Path Routing /proxy/...| SRV2
         SRV1 <-->|P2P Direct Connection| SRV2
@@ -325,8 +334,9 @@ flowchart TD
 ```
 
 ### 6.1. Cloud-Native & Kubernetes Deployments (Recommended)
-*   Every node operates as a self-contained unit packaging the WAS runtime, AppMon telemetry collector, and visual Console.
+*   Every node packages the WAS runtime, AppMon telemetry collector, and visual Console from a single codebase, while persisting console metadata to a shared database (H2, MariaDB, MySQL, Oracle, PostgreSQL) as a single source of truth for consistent cluster state.
 *   Operators connect through standard load balancers to any surviving pod; the embedded Console uses Redis to visualize and control the entire cluster.
+*   In security-sensitive production clusters, execution profile controls (`console.ui`) allow enabling the web console UI solely on dedicated management pods while running business service pods in UI-free headless worker mode to minimize the attack surface.
 *   **Zero Single Points of Failure (SPOF)**: The failure of any node never disrupts cluster management or other active instances.
 
 ### 6.2. Standalone Deployments
