@@ -34,7 +34,7 @@ Aspectow Enterprise 애플리케이션은 개발, 빌드, 배포, 운영의 전 
 │   ├── temp/             # 파일 업로드 및 임시 작업 파일 저장소
 │   ├── webapps/          # 웹 애플리케이션 컨텍스트 배포 디렉토리
 │   │   ├── root/         # 기본 웹 애플리케이션 (루트 컨텍스트)
-│   │   └── console/      # 통합 관제 웹 콘솔 (또는 appmon)
+│   │   └── console/      # 통합 관제 웹 콘솔 커스텀 UI 경로 (console.custom-ui 사용 시, 기본은 JAR 내장)
 │   └── work/             # 서블릿 컴파일 결과물, 파일 세션 저장소 등
 ├── setup/                # Systemd 서비스 등록 및 OS 패키징 스크립트
 ├── src/                  # Java 소스 코드 및 개발 리소스 (Maven 표준)
@@ -50,7 +50,7 @@ Aspectow Enterprise 애플리케이션은 개발, 빌드, 배포, 운영의 전 
     - **`lib/`**: `maven-dependency-plugin`에 의해 복사된 모든 외부 의존성 라이브러리(.jar)가 위치합니다. `lib/ext/`에는 현재 프로젝트 소스 코드가 컴파일된 애플리케이션 .jar 파일이 위치합니다.
     - **`app/logs/`**: 시스템 로그, 스케줄러 로그, Undertow 접근 로그(Access Log) 등 실행 중 발생하는 모든 로그가 저장됩니다.
     - **`app/temp/`**: 대용량 파일 업로드 처리, 템플릿 컴파일 임시 파일 등이 저장됩니다.
-    - **`webapps/`**: 웹 애플리케이션 컨텍스트의 루트 디렉토리입니다. `root`와 `console`(또는 `appmon`)이 위치하며, 각 하위 디렉토리는 독립된 클래스로더와 서블릿 환경을 가지는 웹 애플리케이션이 됩니다.
+    - **`webapps/`**: 웹 애플리케이션 컨텍스트의 루트 디렉토리입니다. 기본적으로 `root` 애플리케이션이 배치되며, 각 하위 디렉토리는 독립된 클래스로더와 서블릿 환경을 가지는 웹 애플리케이션이 됩니다. (`console` UI는 기본적으로 `aspectow-console` JAR 내부에서 서빙되며, `console.custom-ui` 프로필 활성화 시 `/webapps/console`을 사용합니다.)
     - **`app/work/`**: Jasper에 의해 컴파일된 JSP 클래스 파일, 파일 기반 세션 데이터 등이 안전하게 보관되는 WAS 작업 영역입니다.
 - **`/setup`**: Linux Systemd 서비스 유닛 등록 스크립트 및 환경별 배포 자동화 파일이 포함됩니다.
 - **`/src`**: 애플리케이션의 Java 소스 코드와 리소스가 위치하는 표준 Maven 디렉토리입니다. 빌드 시 컴파일되어 `app/lib/ext/`에 JAR로 저장됩니다.
@@ -91,7 +91,7 @@ Aspectran이 런타임에 메서드의 매개변수 이름을 동적으로 인�
   ```xml
   <plugin>
       <artifactId>maven-dependency-plugin</artifactId>
-      <version>3.8.1</version>
+      <version>3.11.0</version>
       <executions>
           <execution>
               <id>copy-dependencies</id>
@@ -193,7 +193,6 @@ shell: {
         com.aspectran.shell.command.builtins.QuitCommand
     ]
     session: {
-        routeId: shell
         maxActiveSessions: 1
         maxIdleSeconds: 1800
         scavengingIntervalSeconds: 600
@@ -224,7 +223,6 @@ daemon: {
         com.aspectran.daemon.command.builtins.QuitCommand
     ]
     session: {
-        routeId: daemon
         enabled: true
     }
 }
@@ -576,17 +574,18 @@ Gzip 등의 압축 알고리즘을 조건부로 적용하여 네트워크 대역
       scope="prototype">
     <property name="category">io.undertow.accesslog</property>
     <properties profile="prod">
-        <!-- 프록시 환경: 실제 클라이언트 IP를 %{i,X-Forwarded-For} 또는 %a로 추출 -->
-        <item name="formatString" tokenize="false">%t %a %{c,JSESSIONID} "%r" %s %b "%{i,Referer}" "%{i,User-Agent}"</item>
+        <!-- 프록시 환경: 실제 클라이언트 IP를 %{i,X-Forwarded-For}로 추출하고 %S로 세션 ID 기록 -->
+        <item name="formatString" tokenize="false">%t %{i,X-Forwarded-For} %S "%r" %s %b "%{i,Referer}" "%{i,User-Agent}"</item>
     </properties>
     <properties profile="!prod">
-        <item name="formatString" tokenize="false">%t %a %{c,JSESSIONID} "%r" %s %b "%{i,Referer}" "%{i,User-Agent}"</item>
+        <item name="formatString" tokenize="false">%t %a %S "%r" %s %b "%{i,Referer}" "%{i,User-Agent}"</item>
     </properties>
 </bean>
 ```
 * **포맷 스트링 토큰 설명**:
   * `%t`: 요청 처리 일시 (Apache 표준 날짜 포맷)
   * `%a`: 원격 IP 주소 (`proxyAddressForwarding` 활성화 시 실제 클라이언트 IP 자동 판별)
+  * `%S`: 세션 ID 토큰 (Aspectran 9.9.0 지원)
   * `%{i,Header-Name}`: 요청 HTTP 헤더 값 (`X-Forwarded-For`, `User-Agent`, `Referer` 등)
   * `%{c,Cookie-Name}`: 요청 쿠키 값 (`JSESSIONID`)
   * `%r`: HTTP 요청 최초 라인 (`GET /index.html HTTP/1.1`)
@@ -651,6 +650,7 @@ Gzip 등의 압축 알고리즘을 조건부로 적용하여 네트워크 대역
                     <value>/</value>
                 </property>
                 <property name="loadOnStartup" valueType="int">1</property>
+                <property name="asyncSupported" valueType="boolean">false</property>
             </bean>
         </property>
 
@@ -797,16 +797,16 @@ Undertow의 고성능 웹소켓 엔진을 초기화합니다.
 * JSR-356 표준 어노테이션(`@ServerEndpoint`) 기반의 웹소켓 엔드포인트를 지원합니다.
 * `idleTimeout`: 클라이언트와 웹소켓 연결 후 데이터 교환이 없을 때 연결을 유지할 최대 시간(밀리초)입니다.
 
-#### 5.5.5. 서블릿 세션 관리자 (`TowSessionManager` & `TowServletSessionConfig`)
+#### 5.5.5. 서블릿 세션 관리자 (`TowSessionManager` & `ServletSessionConfig`)
 Aspectran 고유의 엔터프라이즈 세션 관리 엔진을 Undertow 서블릿 스펙(`io.undertow.server.session.SessionManager`)과 매끄럽게 브릿징합니다.
 * **[`TowSessionManager`](https://github.com/aspectran/aspectran/blob/master/with-undertow/src/main/java/com/aspectran/undertow/server/session/TowSessionManager.java)**:
   * 서블릿 컨테이너의 표준 세션 라이프사이클 이벤트를 Aspectran 코어 [`DefaultSessionManager`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/component/session/DefaultSessionManager.java)로 위임합니다.
   * 서블릿 API(`HttpSession`)와 Aspectran 내부 세션 어댑터 간의 상호작용을 투명하게 중계합니다.
-* **`TowServletSessionConfig` (서블릿 세션 쿠키 정책)**:
+* **`io.undertow.servlet.api.ServletSessionConfig` (서블릿 세션 쿠키 정책)**:
   * `sessionTrackingModes`: `COOKIE`로 지정하여 URL Rewriting에 세션 식별자가 노출되는 보안 취약점을 원천 방지합니다.
   * `path`: 쿠키 적용 경로 (기본값: `/`)
   * `domain`: 다중 서브도메인 간 세션 공유가 필요한 경우 최상위 도메인을 설정합니다. (예: `.aspectran.com`)
-  * `httpOnly` / `secure`: XSS 스크립팅 공격 방어 및 SSL/TLS 암호화 채널 강제 적용
+  * `httpOnly` / `secure` / `maxAge`: XSS 스크립팅 공격 방어, SSL/TLS 암호화 채널 강제 적용 및 쿠키 만료 시간 제어 (필요 시 추가 설정 가능)
 * **세션 저장소(`sessionStore`) 전략 (인메모리 / 파일 / Redis)**:
   * 순수 인메모리 운용: `sessionStore`를 생략하면 외부 디스크나 네트워크 I/O 없이 JVM 힙 메모리에서만 동작하는 최고 속도의 인메모리 세션으로 가동됩니다.
   * 로컬 개발 환경(`!prod`): `FileSessionStoreFactoryBean`을 통해 서버 재시작 시에도 로그인 세션 복구 지원
@@ -836,8 +836,8 @@ Undertow는 완전한 서블릿 컨테이너 격리를 지원하므로, 단일 �
   * 메인 서비스와 Console 컨텍스트는 서로 독립된 서블릿 세션 매니저, 서블릿 필터/리스너 체인, 그리고 Aspectran DI 컨테이너(`ActivityContext`)를 가집니다.
   * Console 관리자 화면에서 발생하는 관리자 세션이나 Bean 정의가 메인 비즈니스 서비스에 전혀 간섭하지 않습니다.
 * **운영 전략에 따른 유연한 모드 전환**:
-  * 단일 노드 운영 시에는 Full UI가 포함된 `tow-context-console.xml`을 로드하여 통합 웹 대시보드로 즉시 접속합니다.
-  * 별도의 중앙 전용 콘솔 노드를 둔 클러스터 환경에서는 `tow-context-console-headless.xml`을 로드하여, 웹 UI 뷰 렌더링 없이 백엔드 제어 평면(웹소켓 스트리밍, 원격 CLI 디스패치, 스케줄러 제어 API)만을 초경량으로 구동할 수 있습니다.
+  * 기본 설정(`tow-context-console.xml`)은 `!console.custom-ui`에서 `TowClassPathResourceManager`로 JAR 내부 UI(`META-INF/resources/console/`)를 서빙하고 `console.custom-ui` 활성화 시 `/webapps/console`을 참조하며, SSE 실시간 알림 스트림(`/notification/stream`) 지원을 위해 `TowServlet`에 `asyncSupported: true`가 활성화되어 있습니다. 또한 `aspectran.profiles.base.console`에서 `console.ui`를 생략하면 UI를 비활성화한 Headless 모드로 동작합니다.
+  * 별도의 중앙 전용 콘솔 노드를 둔 클러스터 환경에서는 `tow-context-console-headless.xml`을 직접 참조하여, 정적 리소스 매니저와 웹 UI 뷰 렌더링 없이 백엔드 제어 평면(웹소켓 스트리밍, 원격 CLI 디스패치, 스케줄러 제어 API)만을 초경량으로 구동할 수 있습니다.
 
 ### 5.7. 부가 지원 컴포넌트 (`tow-support.xml`)
 
@@ -878,7 +878,7 @@ app/config/logging/
 ├── logback-debug.xml           # 개발 및 디버깅 환경 로깅 구성 (콘솔 출력 포함)
 └── included/
     ├── logback-default.xml     # 애플리케이션 메인 로그 설정 (${LOGGING_GROUP}.log)
-    ├── logback-undertow.xml    # Undertow 코어 및 Access 로그 설정 (${LOGGING_GROUP}-undertow.log)
+    ├── logback-accesslog.xml   # Undertow HTTP 접근 로그 설정 (${LOGGING_GROUP}-access.log)
     ├── logback-scheduler.xml   # 스케줄러 작업 전용 로그 설정 (${LOGGING_GROUP}-scheduler.log)
     └── logback-console.xml     # 터미널 콘솔 표준 출력(STDOUT) Appender
 ```
@@ -886,15 +886,15 @@ app/config/logging/
 #### 주요 구성 파일 안내
 
 * **`logback.xml`**:
-  * 운영 환경의 기본 진입 파일입니다. 터미널 I/O 지연을 방지하기 위해 콘솔 출력을 배제하고, 파일 기반 롤링 로거(`logback-default.xml`, `logback-scheduler.xml`, `logback-undertow.xml`)만을 활성화합니다.
+  * 운영 환경의 기본 진입 파일입니다. 터미널 I/O 지연을 방지하고 콘솔 출력을 배제하여 파일 기반 롤링 로거(`logback-default.xml`, `logback-scheduler.xml`, `logback-accesslog.xml`)만을 활성화합니다.
 * **`logback-debug.xml`**:
   * 개발 및 로컬 테스트를 위한 진입 파일입니다. 파일 로깅과 함께 `logback-console.xml`을 로드하여 ANSI 컬러 하이라이팅이 적용된 실시간 로그를 터미널 콘솔로 동시 출력하며, 세부 패키지의 로그 레벨을 `DEBUG` 또는 `TRACE`로 상향합니다.
   * 실행 예시: `app/bin/shell.sh --debug`
 * **`included/logback-default.xml`**:
   * 애플리케이션 비즈니스 로그를 담당합니다. [`LoggingGroupDiscriminator`](https://github.com/aspectran/aspectran/blob/master/logging/src/main/java/com/aspectran/logging/LoggingGroupDiscriminator.java)와 `SiftingAppender`를 결합하여, `PathBasedLoggingGroupHandlerWrapper`가 판별한 로깅 그룹에 따라 `app/logs/${LOGGING_GROUP}.log`(예: `root.log`, `console.log`)로 로그를 자동 분기 저장합니다.
   * 일자별 및 크기별 롤링 정책(`SizeAndTimeBasedRollingPolicy`, 최대 10MB, 30일 보관)이 기본 적용됩니다.
-* **`included/logback-undertow.xml`**:
-  * Undertow 서버 엔진(`io.undertow`) 및 Access 로그(`io.undertow.accesslog`)를 전담 수집하여 `app/logs/${LOGGING_GROUP}-undertow.log`에 분리 기록합니다.
+* **`included/logback-accesslog.xml`**:
+  * Undertow HTTP Access 로그(`io.undertow.accesslog`)를 전담 수집하여 `app/logs/${LOGGING_GROUP}-access.log`에 분리 기록합니다.
 * **`included/logback-scheduler.xml`**:
   * Aspectran Scheduler(`com.aspectran.core.scheduler.activity`)의 Job 실행 이력을 전담 수집하여 `app/logs/${LOGGING_GROUP}-scheduler.log`에 별도 보관하므로, 주기적인 배치 작업 로그가 웹 트랜잭션 로그와 뒤섞이지 않습니다.
 * **`included/logback-console.xml`**:
@@ -902,7 +902,10 @@ app/config/logging/
 
 ### 6.2. Aspectow Console 설정 (`/config/console/`)
 
-Aspectow Enterprise 에디션에는 클러스터 노드 감시, 원격 명령 실행, 스케줄러 동적 제어를 수행하는 **통합 관제 웹 콘솔([Aspectow Console](/ko/docs/aspectow/console-overview/))이 기본 내장**되어 있습니다.
-* `/config/console/node-config.apon`: 클러스터 내 노드 식별자, 그룹, Heartbeat 주기 설정
-* `/config/console/node-rules.xml`: 노드 관리자 컴포넌트(`NodeManagerFactoryBean`) 등록
+Aspectow Enterprise 에디션에는 클러스터 노드 감시, 원격 명령 실행, 스케줄러 동적 제어 및 실시간 관제를 수행하는 **통합 관제 웹 콘솔([Aspectow Console](/ko/docs/aspectow/console-overview/))이 기본 내장**되어 있습니다.
+* `/config/console/node-config.apon` (`node-config-prod.apon`): 클러스터 통신 모드(`direct` / `gateway`), 그룹 식별 정보 설정
+* `/config/console/node-rules.xml`: 노드 관리자 컴포넌트(`NodeConfigResolver`, `RedisConnectionPoolConfig`, `NodeManagerFactoryBean`) 등록
+* `/config/console/appmon-config.apon`, `appmon-rules.xml`: AppMon 텔레메트리 수집 및 메트릭 규칙 설정
+* `/config/console/console-rules.xml`, `notification-rules.xml`: 콘솔 보안·인증 규칙 및 Web Push / SSE 실시간 알림 규칙 설정
+* `/config/console/aspectow-console.db-*.properties`, `redis-*.properties`: 공유 DB 및 Redis 연결 프로퍼티
 * 상세한 운영 구성은 [Aspectow Console 구성 가이드](/ko/docs/aspectow/console/configuration-guide/)를 참조하십시오.

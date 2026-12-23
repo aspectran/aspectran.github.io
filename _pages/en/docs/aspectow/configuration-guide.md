@@ -34,7 +34,7 @@ Aspectow Enterprise adheres to a well-defined standard directory structure to en
 │   ├── temp/             # Multipart Uploads and Ephemeral Scratch Files
 │   ├── webapps/          # Web Application Context Deployments
 │   │   ├── root/         # Default Web Application (Root Context: /)
-│   │   └── console/      # Centralized Management Web Console (or appmon)
+│   │   └── console/      # Custom Console UI Path (Only when console.custom-ui is active; bundled in JAR by default)
 │   └── work/             # Compiled JSP Class Files, Persistent Session Stores
 ├── setup/                # Systemd Service Units and Deployment Scripts
 ├── src/                  # Standard Maven Java Source Code and Resources
@@ -50,7 +50,7 @@ Aspectow Enterprise adheres to a well-defined standard directory structure to en
     - **`lib/`**: Contains all external dependency JARs gathered via `maven-dependency-plugin`. Packaged bytecode for the current project resides in `lib/ext/`.
     - **`app/logs/`**: Repository for operational logs, scheduler logs, and Undertow HTTP access logs.
     - **`app/temp/`**: Working storage for multipart file upload buffers and template compilation caches.
-    - **`webapps/`**: Root directory for web application contexts (`root`, `console`, etc.). Each subfolder operates as an isolated web application with its own class loader and servlet environment.
+    - **`webapps/`**: Root directory for web application contexts. By default, `root` is deployed here, and each subfolder operates as an isolated web application with its own class loader and servlet environment. (Console UI assets are served from inside the `aspectow-console` JAR by default, and `/webapps/console` is used only when the `console.custom-ui` profile is enabled.)
     - **`app/work/`**: Working storage safely housing Jasper-compiled JSP bytecode and file-based session stores.
 - **`/setup`**: Operating system service registration scripts, including Linux systemd service unit templates.
 - **`/src`**: Standard Maven source tree containing Java code and resources, compiled into `app/lib/ext/` upon build.
@@ -91,7 +91,7 @@ The `-parameters` compiler flag is mandatory for Aspectran to dynamically resolv
   ```xml
   <plugin>
       <artifactId>maven-dependency-plugin</artifactId>
-      <version>3.8.1</version>
+      <version>3.11.0</version>
       <executions>
           <execution>
               <id>copy-dependencies</id>
@@ -193,7 +193,6 @@ shell: {
         com.aspectran.shell.command.builtins.QuitCommand
     ]
     session: {
-        routeId: shell
         maxActiveSessions: 1
         maxIdleSeconds: 1800
         scavengingIntervalSeconds: 600
@@ -224,7 +223,6 @@ daemon: {
         com.aspectran.daemon.command.builtins.QuitCommand
     ]
     session: {
-        routeId: daemon
         enabled: true
     }
 }
@@ -576,17 +574,18 @@ Logs all incoming HTTP transaction outcomes in standard web server access log fo
       scope="prototype">
     <property name="category">io.undertow.accesslog</property>
     <properties profile="prod">
-        <!-- Proxy environment: Extract real client IP via %{i,X-Forwarded-For} or %a -->
-        <item name="formatString" tokenize="false">%t %a %{c,JSESSIONID} "%r" %s %b "%{i,Referer}" "%{i,User-Agent}"</item>
+        <!-- Proxy environment: Extract real client IP via %{i,X-Forwarded-For} and log session ID via %S -->
+        <item name="formatString" tokenize="false">%t %{i,X-Forwarded-For} %S "%r" %s %b "%{i,Referer}" "%{i,User-Agent}"</item>
     </properties>
     <properties profile="!prod">
-        <item name="formatString" tokenize="false">%t %a %{c,JSESSIONID} "%r" %s %b "%{i,Referer}" "%{i,User-Agent}"</item>
+        <item name="formatString" tokenize="false">%t %a %S "%r" %s %b "%{i,Referer}" "%{i,User-Agent}"</item>
     </properties>
 </bean>
 ```
 * **Format String Token Reference**:
   * `%t`: Request timestamp (Apache standard date format)
   * `%a`: Remote IP address (automatically resolves actual client IP when `proxyAddressForwarding` is active)
+  * `%S`: Session ID token (supported in Aspectran 9.9.0)
   * `%{i,Header-Name}`: Request HTTP header value (`X-Forwarded-For`, `User-Agent`, `Referer`, etc.)
   * `%{c,Cookie-Name}`: Request cookie value (`JSESSIONID`)
   * `%r`: First line of HTTP request (`GET /index.html HTTP/1.1`)
@@ -651,6 +650,7 @@ Logs all incoming HTTP transaction outcomes in standard web server access log fo
                     <value>/</value>
                 </property>
                 <property name="loadOnStartup" valueType="int">1</property>
+                <property name="asyncSupported" valueType="boolean">false</property>
             </bean>
         </property>
 
@@ -797,16 +797,16 @@ Initializes Undertow's low-latency WebSocket engine.
 * Supports standard JSR-356 annotations (`@ServerEndpoint`).
 * `idleTimeout`: Maximum socket idle duration (in milliseconds) before connection closure.
 
-#### 5.5.5. Servlet Session Management (`TowSessionManager` & `TowServletSessionConfig`)
+#### 5.5.5. Servlet Session Management (`TowSessionManager` & `ServletSessionConfig`)
 Bridges Aspectran's enterprise state management engine with Undertow's servlet specification (`io.undertow.server.session.SessionManager`).
 * **[`TowSessionManager`](https://github.com/aspectran/aspectran/blob/master/with-undertow/src/main/java/com/aspectran/undertow/server/session/TowSessionManager.java)**:
   * Delegates standard servlet session lifecycle events directly to Aspectran's core [`DefaultSessionManager`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/component/session/DefaultSessionManager.java).
   * Transparently adapts between servlet `HttpSession` contracts and Aspectran's unified `SessionAdapter`.
-* **`TowServletSessionConfig` (Servlet Cookie Policies)**:
+* **`io.undertow.servlet.api.ServletSessionConfig` (Servlet Cookie Policies)**:
   * `sessionTrackingModes`: Explicitly configured as `COOKIE` to prevent URL rewriting session leak vulnerabilities.
   * `path`: URL scope for session cookies (default: `/`).
   * `domain`: Top-level domain scope for cross-subdomain sharing (e.g., `.aspectran.com`).
-  * `httpOnly` / `secure`: Mitigates XSS injection and enforces TLS-only encrypted transit.
+  * `httpOnly` / `secure` / `maxAge`: Optional settings to mitigate XSS injection, enforce TLS-only transit, and configure cookie expiration.
 * **Storage Strategy (In-Memory / File / Redis)**:
   * Pure In-Memory Mode: Omitting `sessionStore` entirely runs an ultra-fast in-memory session manager inside the JVM heap with zero disk or network I/O.
   * Local Development (`!prod`): `FileSessionStoreFactoryBean` preserves sessions across server restarts.
@@ -836,8 +836,8 @@ Undertow provides full servlet container isolation, enabling the deployment of t
   * The main service and the Console context maintain independent servlet session managers, filter/listener chains, and Aspectran DI containers (`ActivityContext`).
   * Admin sessions and management beans in the Console dashboard never interfere with primary business services.
 * **Flexible Mode Switching**:
-  * In single-node deployments, loading `tow-context-console.xml` activates the full web dashboard for immediate administrative browser access.
-  * In clustered deployments with dedicated central console nodes, loading `tow-context-console-headless.xml` runs an ultra-lean backend control plane (WebSocket streaming, remote CLI dispatch, scheduler control APIs) without rendering UI views.
+  * By default, `tow-context-console.xml` serves UI assets from `META-INF/resources/console/` inside the JAR via `TowClassPathResourceManager` under `!console.custom-ui` (or from `/webapps/console` via `TowResourceManager` when `console.custom-ui` is active), with `asyncSupported: true` enabled on `TowServlet` to support SSE real-time alert streams (`/notification/stream`). Omitting `console.ui` from `aspectran.profiles.base.console` disables the Web UI while keeping headless operations active.
+  * In clustered deployments with dedicated central console nodes, directly importing `tow-context-console-headless.xml` runs an ultra-lean backend control plane (WebSocket streaming, remote CLI dispatch, scheduler control APIs) without registering static resource managers or UI views.
 
 ### 5.7. Runtime Support Components (`tow-support.xml`)
 
@@ -878,7 +878,7 @@ app/config/logging/
 ├── logback-debug.xml           # Development & Debugging Configuration (Includes Console)
 └── included/
     ├── logback-default.xml     # Main Business Application Log (${LOGGING_GROUP}.log)
-    ├── logback-undertow.xml    # Undertow Core & Access Log (${LOGGING_GROUP}-undertow.log)
+    ├── logback-accesslog.xml   # Undertow HTTP Access Log (${LOGGING_GROUP}-access.log)
     ├── logback-scheduler.xml   # Dedicated Scheduler Task Log (${LOGGING_GROUP}-scheduler.log)
     └── logback-console.xml     # Terminal Standard Output (STDOUT) Appender
 ```
@@ -886,15 +886,15 @@ app/config/logging/
 #### Key Configuration Files
 
 * **`logback.xml`**:
-  * Default entry point for production deployments. Omits console appenders to eliminate terminal I/O latency, activating file-based rolling loggers (`logback-default.xml`, `logback-scheduler.xml`, `logback-undertow.xml`).
+  * Default entry point for production deployments. Omits console appenders to eliminate terminal I/O latency, activating file-based rolling loggers (`logback-default.xml`, `logback-scheduler.xml`, `logback-accesslog.xml`).
 * **`logback-debug.xml`**:
   * Entry point for local development and debugging. Loads `logback-console.xml` alongside file appenders to stream ANSI color-highlighted logs to the terminal, elevating package levels to `DEBUG` or `TRACE`.
   * Usage: `app/bin/shell.sh --debug`
 * **`included/logback-default.xml`**:
   * Handles application business logs. Couples [`LoggingGroupDiscriminator`](https://github.com/aspectran/aspectran/blob/master/logging/src/main/java/com/aspectran/logging/LoggingGroupDiscriminator.java) with `SiftingAppender` to route logs into `app/logs/${LOGGING_GROUP}.log` (e.g., `root.log`, `console.log`) based on the logging group resolved by `PathBasedLoggingGroupHandlerWrapper`.
   * Pre-configured with time-and-size rolling policies (`SizeAndTimeBasedRollingPolicy`, 10MB per file, 30-day retention).
-* **`included/logback-undertow.xml`**:
-  * Collects Undertow server engine logs (`io.undertow`) and access logs (`io.undertow.accesslog`), partitioned into `app/logs/${LOGGING_GROUP}-undertow.log`.
+* **`included/logback-accesslog.xml`**:
+  * Collects Undertow HTTP access logs (`io.undertow.accesslog`), partitioned into `app/logs/${LOGGING_GROUP}-access.log`.
 * **`included/logback-scheduler.xml`**:
   * Isolates Aspectran Scheduler (`com.aspectran.core.scheduler.activity`) execution history into `app/logs/${LOGGING_GROUP}-scheduler.log`, ensuring periodic batch logs do not clutter web transaction logs.
 * **`included/logback-console.xml`**:
@@ -902,7 +902,10 @@ app/config/logging/
 
 ### 6.2. Aspectow Console Configuration (`/config/console/`)
 
-The Aspectow Enterprise Edition comes with a **built-in centralized management web console ([Aspectow Console](/en/docs/aspectow/console-overview/))** for cluster node monitoring, remote command execution, and dynamic scheduler control.
-* `/config/console/node-config.apon`: Node identification, group, and heartbeat intervals within the cluster
-* `/config/console/node-rules.xml`: Registers cluster control plane components (`NodeManagerFactoryBean`)
+The Aspectow Enterprise Edition comes with a **built-in centralized management web console ([Aspectow Console](/en/docs/aspectow/console-overview/))** for cluster node monitoring, remote command execution, dynamic scheduler control, and real-time observability.
+* `/config/console/node-config.apon` (`node-config-prod.apon`): Cluster communication mode (`direct` / `gateway`) and group identification metadata
+* `/config/console/node-rules.xml`: Registers cluster control plane components (`NodeConfigResolver`, `RedisConnectionPoolConfig`, `NodeManagerFactoryBean`)
+* `/config/console/appmon-config.apon`, `appmon-rules.xml`: AppMon telemetry collection and metric aggregation settings
+* `/config/console/console-rules.xml`, `notification-rules.xml`: Console security/authentication rules and Web Push / SSE real-time notification rules
+* `/config/console/aspectow-console.db-*.properties`, `redis-*.properties`: Shared database and Redis connection properties
 * For operational and architectural details, consult the [Aspectow Console Configuration Guide](/en/docs/aspectow/console/configuration-guide/).
