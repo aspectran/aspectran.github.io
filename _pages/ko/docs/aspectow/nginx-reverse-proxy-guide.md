@@ -24,7 +24,7 @@ Nginx를 구성하기 전에, 어떤 배포 전략을 사용할지 결정해야 
 하나의 서버 인스턴스에서 여러 애플리케이션(컨텍스트)을 함께 실행하는 방식입니다.
 - **장점**: 서버 리소스를 아낄 수 있으며, 관리가 단일 지점에서 이루어집니다.
 - **적합한 환경**: 개인 프로젝트, 데모, 또는 메모리나 CPU가 제한적인 저사양 환경.
-- **가이드 섹션**: [8. 고급 활용: 다중 컨텍스트 라우팅](#8-고급-활용-다중-컨텍스트-라우팅)
+- **가이드 섹션**: [9. 고급 활용: 다중 컨텍스트 라우팅](#9-고급-활용-다중-컨텍스트-라우팅)
 
 #### 2. 다중 인스턴스 (MSA 지향) 전략
 각 애플리케이션을 독립된 서버 인스턴스로 배포하고, Nginx가 이들을 묶어 로드 밸런싱하는 방식입니다.
@@ -44,6 +44,12 @@ server {
     location / {
         # WAS 서버 주소와 포트
         proxy_pass http://127.0.0.1:8080;
+        proxy_http_version 1.1;
+
+        # WebSocket 업그레이드 지원 (Aspectow Console / AppMon 실시간 통신 필수)
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $http_connection;
+        proxy_cache_bypass $http_upgrade;
 
         # 표준 프록시 헤더 설정
         proxy_set_header Host $host;
@@ -54,6 +60,11 @@ server {
     }
 }
 ```
+
+> 💡 **참고: 실시간 WebSocket 및 SSE(Server-Sent Events) 프록시**\
+> Aspectow Console 및 AppMon은 실시간 로그 스트리밍, 원격 명령 터미널, 포그라운드 SSE 알림(`/console/notification/stream`)을 위해 **WebSocket**과 **SSE**를 사용합니다.
+> * WebSocket 통신을 위해서는 반드시 `proxy_http_version 1.1;`과 `Upgrade`/`Connection` 헤더 전달이 필요합니다.
+> * SSE 실시간 알림 스트림(`/notification/stream`) 전용 `location`에는 `proxy_buffering off;`와 `proxy_read_timeout 3600s;` 등을 추가해 Nginx 응답 버퍼링으로 인한 알림 지연 및 조기 타임아웃을 방지하는 것이 좋습니다.
 
 ### 프록시 헤더 설정과 IP 스푸핑(Spoofing) 방어
 
@@ -127,14 +138,17 @@ upstream backend_servers {
     # 알고리즘 선택 (기본값: round-robin)
     # ip_hash; # 클라이언트 IP를 해시하여 항상 같은 서버로 연결
 
-    server 10.0.0.2:8080;
-    server 10.0.0.3:8080;
+    server 10.0.0.2:8080 max_fails=3 fail_timeout=10s;
+    server 10.0.0.3:8080 max_fails=3 fail_timeout=10s;
+
+    keepalive 16; # 백엔드와의 연결 재사용으로 TCP 핸드셰이크 오버헤드 감소
 }
 
 server {
     # ...
     location / {
         proxy_pass http://backend_servers/myapp/;
+        proxy_http_version 1.1;
         proxy_set_header X-Forwarded-Path /;
         # ...
     }
@@ -145,26 +159,29 @@ server {
 
 로드 밸런싱 알고리즘 선택은 Aspectran의 세션 클러스터링 설정과 직접적인 관련이 있습니다.
 
-- **round-robin (기본)**: 요청을 서버 그룹에 순서대로 분배합니다. Aspectran의 세션 관리자 설정에서 `clusterEnabled: true`로 지정하면 세션 정보가 인스턴스 간에 공유되므로, 이 방식이 가장 효율적이고 높은 가용성을 보장합니다.
+- **round-robin (기본)**: 요청을 서버 그룹에 순서대로 분배합니다. Aspectran의 세션 관리자에서 **Redis(`DefaultLettuceSessionStoreFactoryBean`) 등 공유 세션 저장소와 함께 `clusterEnabled: true`로 지정**하면 세션 정보가 인스턴스 간에 공유되므로, 이 방식이 가장 효율적이고 높은 가용성을 보장합니다.
 
-- **ip_hash**: 클라이언트의 IP 주소를 기반으로 특정 서버에만 요청을 보내는 'Sticky Session' 방식입니다. 만약 `clusterEnabled: false`로 세션 클러스터링을 사용하지 않는다면, 세션 유지를 위해 반드시 이 방식을 사용해야 합니다. 그렇지 않으면 `round-robin`으로 요청이 다른 서버에 전달될 때 세션을 잃게 됩니다.
+- **ip_hash**: 클라이언트의 IP 주소를 기반으로 특정 서버에만 요청을 보내는 'Sticky Session' 방식입니다. 만약 `clusterEnabled: false`로 분산 세션 저장소를 사용하지 않는다면, 세션 유지를 위해 반드시 이 방식을 사용해야 합니다. 그렇지 않으면 `round-robin`으로 요청이 다른 서버에 전달될 때 세션을 잃게 됩니다.
 
 > 📌 **요약**
-> - **`clusterEnabled: true` (권장):** `round-robin` 사용.
+> - **`clusterEnabled: true` + 공유 세션 스토어 (권장):** `round-robin` 사용.
 > - **`clusterEnabled: false`:** `ip_hash` 사용 필수.
+> - **`max_fails=3 fail_timeout=10s`:** 백엔드 노드가 연속 3회 실패 시 10초간 트래픽에서 자동 격리하여 장애 전파를 방지합니다.
 
-## 7. SSL/TLS 적용 (HTTPS)
+## 7. SSL/TLS 적용 (HTTPS) 및 보안 헤더 정비
 
-보안을 위해 HTTPS를 적용하는 것은 필수입니다. Let's Encrypt와 Certbot을 사용하면 무료로 SSL 인증서를 발급받고 자동으로 갱신할 수 있습니다.
+보안을 위해 HTTPS를 적용하는 것은 필수입니다. Let's Encrypt와 Certbot을 사용하면 무료로 SSL 인증서를 발급받고 자동으로 갱신할 수 있으며, HTTP/2(`http2 on;`)와 최신 TLS 프로토콜(`TLSv1.2 TLSv1.3`)을 함께 활성화하는 것을 권장합니다.
 
 ```nginx
 server {
     listen 443 ssl;
+    http2 on; # Nginx 1.25.1+ 기준 (구버전은 listen 443 ssl http2;)
     server_name your-domain.com;
 
     # Let's Encrypt로 발급받은 인증서 경로
     ssl_certificate /etc/letsencrypt/live/your-domain.com/fullchain.pem;
     ssl_certificate_key /etc/letsencrypt/live/your-domain.com/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
 
     # ... location 설정 ...
 }
@@ -177,7 +194,79 @@ server {
 }
 ```
 
-## 8. 고급 활용: 다중 컨텍스트 라우팅
+### 보안 헤더 중복 방지 및 불필요한 요청 차단
+
+* **보안 헤더 중복 방지 (`proxy_hide_header`)**: `nginx.conf`의 `http` 블록 등에서 전역으로 `add_header X-Frame-Options "SAMEORIGIN" always;`, `X-Content-Type-Options`, `X-XSS-Protection`을 주입하는 경우, WAS가 동일 헤더를 또 내보내면 브라우저에서 중복 헤더가 발생할 수 있습니다. 이 경우 `location` 블록에 `proxy_hide_header X-Frame-Options;` 등을 지정하거나, Aspectow Console 사용 시 `console.no-web-security` 프로필을 활성화해 헤더를 일원화하십시오.
+* **악성 스캔 및 숨김 파일 차단 스니펫 (`snippets/security.conf`)**: `.env`, `.git` 같은 숨김 파일이나 백업(`.bak`, `.old`), `.php` 스캔 요청은 WAS로 전달하지 않고 Nginx 선에서 즉시 차단하는 것이 안전합니다.
+  ```nginx
+  # /etc/nginx/snippets/security.conf
+  location ~ /\. {
+      deny all;
+      access_log off;
+  }
+  location ~* \.(bak|backup|old|tmp)$ {
+      deny all;
+  }
+  location ~ \.(php|php7)$ {
+      return 403;
+  }
+  ```
+
+## 8. 트래픽 보호: Rate Limiting 및 Connection Limiting
+
+외부 인터넷에 서비스를 공개하면 무차별 대입 공격(Brute Force), 악성 크롤러, 또는 DDoS성 트래픽 폭주로 인해 백엔드 WAS 스레드 풀이나 DB 커넥션 풀이 고갈될 수 있습니다. Nginx의 `ngx_http_limit_req_module`과 `ngx_http_limit_conn_module`을 활용하면 **WAS에 도달하기 전 Edge 단계에서 과도한 요청과 동시 연결을 효과적으로 제어**할 수 있습니다.
+
+### 8.1. 공유 메모리 존(Zone) 정의
+
+요청 빈도 제한(`limit_req_zone`)과 동시 연결 수 제한(`limit_conn_zone`)은 반드시 `server` 블록 바깥(보통 `nginx.conf`의 `http` 컨텍스트 또는 `/etc/nginx/conf.d/*.conf` 최상단)에 선언해야 합니다.
+
+```nginx
+# Rate Limiting & Connection Limiting Zones
+# 외부 접속자의 일반적인 부하/성능 테스트(wrk, jmeter 등)는 충분히 수용할 수 있도록
+# 넉넉한 처리량(초당 60회, 버스트 120회)을 허용하고,
+# 인스턴스가 다운될 수 있는 극단적인 무차별 폭격(DDoS)만 안전하게 방어
+limit_req_zone  $binary_remote_addr  zone=app_req_limit:10m  rate=60r/s;
+limit_conn_zone $binary_remote_addr  zone=app_conn_limit:10m;
+```
+
+* **`$binary_remote_addr`**: 클라이언트 IP 문자열(`$remote_addr`) 대신 4바이트(IPv4) 또는 16바이트(IPv6) 바이너리 포맷을 키로 사용하여 공유 메모리 효율을 극대화합니다. `10m`(10MB) 존 하나로 약 16만 개(IPv4 기준)의 IP 상태를 추적할 수 있습니다.
+* **다단 프록시 환경 주의**: Nginx 앞단에 Cloudflare나 L7 로드밸런서가 있는 경우, 반드시 3장에서 설명한 `ngx_http_realip_module`(`set_real_ip_from`, `real_ip_header`)을 먼저 설정하여 `$binary_remote_addr`가 프록시 IP가 아닌 **실제 방문자 IP**를 가리키도록 해야 정상 트래픽이 일괄 차단되는 사고를 막을 수 있습니다.
+
+### 8.2. 서버 및 로케이션별 제한 정책 적용
+
+정의한 존은 `server` 또는 `location` 블록 내에서 다음과 같이 적용합니다.
+
+```nginx
+server {
+    # ...
+
+    # IP당 동시 TCP 연결 수 제한 (부하 테스트 도구의 Concurrency 40~50 수준을 수용할 수 있도록 60개 허용)
+    limit_conn app_conn_limit 60;
+
+    # 한도 초과 시 기본 503 대신 HTTP 429(Too Many Requests) 반환 및 경고 로깅
+    limit_req_status 429;
+    limit_conn_status 429;
+    limit_req_log_level warn;
+
+    # 악의적인 특정 IP 수동 차단이 필요한 경우
+    # deny 203.0.113.10;
+
+    location / {
+        # 초당 60회 기준, 순간 버스트 최대 120회까지 지연(nodelay) 없이 즉시 통과
+        # 정상 브라우저의 다중 자원 요청이나 벤치마크는 통과시키면서, 극단적 마비 공격만 차단
+        limit_req zone=app_req_limit burst=120 nodelay;
+
+        proxy_pass http://backend_servers;
+        # ...
+    }
+}
+```
+
+* **`burst`와 `nodelay` 조합**: 웹 페이지 로드 시 브라우저는 한꺼번에 여러 API·비동기 요청을 보낼 수 있습니다. `burst=120 nodelay`를 지정하면 초과 요청을 큐에 세워 인위적으로 느리게 만드는(`sleep`) 대신, 버스트 한도(`120`회) 이내의 순간 집중 요청은 지연 없이 즉시 처리하고 버스트 한도까지 초과한 폭주 요청만 즉시 거부합니다.
+* **`limit_req_status 429` / `limit_conn_status 429`**: Nginx 기본값은 `503 Service Unavailable`이지만, `429 Too Many Requests`로 명시하면 모니터링 및 클라이언트 재시도 로직에서 서버 장애(`5xx`)와 트래픽 제한(`429`)을 명확히 구분할 수 있습니다.
+* **정적 리소스는 제외 권장**: 이미지, CSS, JS 등 정적 파일을 서빙하는 `location`에까지 `limit_req`를 엄격히 걸면 페이지 로딩 시 정상 사용자가 차단될 수 있으므로, 동적 WAS 프록시 `location /`에 집중 적용하거나 별도의 여유로운 존을 분리하는 것이 좋습니다.
+
+## 9. 고급 활용: 다중 컨텍스트 라우팅
 
 하나의 Aspectow 서버 인스턴스에서 여러 개의 독립된 웹 애플리케이션(컨텍스트)을 운영하고, Nginx를 통해 각기 다른 도메인으로 라우팅할 수 있습니다.
 
@@ -228,38 +317,62 @@ server {
 > [aspectow-demo](https://github.com/aspectran/aspectow-demo)에서 보여주는 이 구성은 리소스 제약 환경을 위한 실용적인 예시입니다.
 > 실제 엔터프라이즈 환경에서 마이크로서비스 아키텍처(MSA)를 지향한다면, 각 서비스(컨텍스트)는 독립적으로 배포, 확장, 관리될 수 있도록 별도의 인스턴스로 구성하는 것이 일반적인 원칙입니다.
 
-## 9. 전체 설정 예시
+## 10. 전체 설정 예시
 
-아래는 `jpetstore.aspectran.com` 도메인에 대한 실제 운영 설정 예시입니다.
+아래는 `jpetstore.aspectran.com` 도메인에 대한 실제 운영 설정 예시(`jpetstore.aspectran.com.conf` 기반)입니다.
 
 - **요구사항**:
-    - 2대의 WAS(`10.0.0.2`, `10.0.0.3`)로 로드 밸런싱
-    - WAS에는 `/jpetstore` 컨텍스트로 배포되어 있음
-    - 외부에는 `https://jpetstore.aspectran.com`으로 서비스 (컨텍스트 경로 없음)
-    - HTTPS 적용 및 정적 리소스 처리
+    - 2대의 WAS(`10.0.0.2`, `10.0.0.3`)로 로드 밸런싱 및 헬스체크(`max_fails`, `keepalive`)
+    - `Rate Limiting` (`60r/s`, `burst=120 nodelay`) 및 `Connection Limiting` (`60`) 적용과 초과 시 `429` 응답
+    - WAS에는 `/jpetstore` 컨텍스트로 배포되어 있으나 외부에는 `https://jpetstore.aspectran.com`으로 서비스 (`X-Forwarded-Path /`)
+    - HTTPS/TLS 및 WebSocket 업그레이드 지원, 보안 헤더 중복 제거(`proxy_hide_header`), 정적 리소스 직접 처리
 
 ```nginx
-# 1. WAS 서버 그룹 정의
+# 1. Rate Limiting & Connection Limiting Zones 정의
+limit_req_zone  $binary_remote_addr  zone=jpetstore_req_limit:10m  rate=60r/s;
+limit_conn_zone $binary_remote_addr  zone=jpetstore_conn_limit:10m;
+
+# 2. WAS 서버 그룹 정의
 upstream backend-jpetstore {
-    # ip_hash; # 필요시 Sticky Session 사용
-    server 10.0.0.2:8080;
-    server 10.0.0.3:8080;
+    # ip_hash; # 세션 클러스터링 미사용 시 Sticky Session 활성화
+    server 10.0.0.2:8080 max_fails=3 fail_timeout=10s;
+    server 10.0.0.3:8080 max_fails=3 fail_timeout=10s;
+    keepalive 16;
 }
 
-# 2. 메인 서버 (HTTPS)
+# 3. 메인 서버 (HTTPS)
 server {
     listen 443 ssl;
+    http2 on;
     server_name jpetstore.aspectran.com;
 
     # SSL 인증서 설정 (Let's Encrypt)
     ssl_certificate /etc/letsencrypt/live/jpetstore.aspectran.com/fullchain.pem;
     ssl_certificate_key /etc/letsencrypt/live/jpetstore.aspectran.com/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+
+    # 보안 스니펫 (숨김 파일, 백업 파일, PHP 스캔 요청 차단)
+    include /etc/nginx/snippets/security.conf;
+
+    # IP당 동시 연결 수 제한 및 한도 초과 시 429 응답
+    limit_conn jpetstore_conn_limit 60;
+    limit_req_status 429;
+    limit_conn_status 429;
+    limit_req_log_level warn;
 
     # 기본 동적 요청 처리
     location / {
+        limit_req zone=jpetstore_req_limit burst=120 nodelay;
+
         # upstream으로 요청 전달 및 /jpetstore 컨텍스트 경로 추가
         proxy_pass          http://backend-jpetstore/jpetstore/;
         proxy_http_version  1.1;
+        proxy_buffering     on;
+        proxy_cache_bypass  $http_upgrade;
+
+        # WebSocket 지원 헤더
+        proxy_set_header    Upgrade             $http_upgrade;
+        proxy_set_header    Connection          $http_connection;
 
         # Aspectran을 위한 핵심 헤더
         proxy_set_header    X-Forwarded-Path    /;
@@ -270,6 +383,11 @@ server {
         proxy_set_header    X-Forwarded-Proto   $scheme;
         proxy_set_header    X-Forwarded-Host    $host;
         proxy_set_header    X-Forwarded-Port    $server_port;
+
+        # Nginx 전역 보안 헤더와 중복 방지
+        proxy_hide_header   X-Frame-Options;
+        proxy_hide_header   X-Content-Type-Options;
+        proxy_hide_header   X-XSS-Protection;
     }
 
     # 정적 리소스 직접 처리 예시
@@ -287,7 +405,7 @@ server {
     }
 }
 
-# 3. HTTP를 HTTPS로 리디렉션
+# 4. HTTP를 HTTPS로 리디렉션
 server {
     listen 80;
     server_name jpetstore.aspectran.com;
