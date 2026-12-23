@@ -53,7 +53,7 @@ flowchart TD
     end
 ```
 
-이러한 현대적 분산 아키텍처 덕분에 별도의 외부 관제 서버 인프라를 설치할 필요가 없으며, 클러스터 내 살아있는 어떤 노드에 접속하더라도 전체 클러스터를 안정적으로 관제할 수 있는 높은 가용성을 제공합니다.
+이러한 현대적 분산 아키텍처 덕분에 별도의 외부 관제 서버 인프라를 설치할 필요가 없으며, 클러스터 내 살아있는 어떤 노드에 접속하더라도 전체 클러스터를 안정적으로 관제할 수 있는 높은 가용성을 제공합니다. 또한 단일 바이너리 구조 안에서 실행 프로필(`console.ui`) 제어만으로 모든 노드에 콘솔을 띄우거나, 전용 관리 노드 외 비즈니스 워커 노드는 웹 콘솔 UI를 제외한 Headless 모드로 구동해 공격 표면을 최소화할 수도 있습니다.
 
 ## 왜 Aspectran으로 개발해야 할까요?
 
@@ -91,16 +91,19 @@ Aspectran은 어댑터 패턴을 통해 비즈니스 로직(Translet)을 런타�
 
 ## Aspectow 에디션
 
-Aspectow는 사용 목적과 배포 환경에 따라 다음과 같은 모듈화된 에디션을 제공합니다.
+Aspectow는 Java 21 이상 및 Aspectran 9.9.0(Jakarta EE 11) 기반 위에서 사용 목적과 배포 환경에 따라 다음과 같은 모듈화된 에디션을 제공합니다.
 
 *   **Aspectow Enterprise Edition**
-    > 서블릿 사양을 완벽하게 지원하며 엔터프라이즈 웹 애플리케이션 구축에 적합합니다. 시각적 관제 플랫폼인 **Aspectow Console이 기본 내장**되어 있으며, JBoss의 [Undertow](https://undertow.io) 웹서버와 Apache Tomcat의 JSP 엔진인 [Apache Jasper](https://mvnrepository.com/artifact/org.mortbay.jasper/apache-jsp)가 포함되어 있습니다.
+    > **Jakarta Servlet 6.1** 사양을 완벽하게 지원하며 엔터프라이즈 웹 애플리케이션 구축에 적합합니다. 시각적 관제 플랫폼인 **Aspectow Console이 기본 내장**(`console.ui` 프로필로 ON/OFF 제어 가능)되어 있으며, JBoss의 [Undertow](https://undertow.io) 웹서버와 Apache Tomcat의 JSP 엔진인 [Apache Jasper](https://mvnrepository.com/artifact/org.mortbay.jasper/apache-jsp), 그리고 고성능 Redis 세션 클러스터링 모듈(`aspectran-rss-lettuce`)이 포함되어 있습니다.
 
 *   **Aspectow Edge Edition**
-    > 서블릿 오버헤드를 완전히 배제한 초경량 고성능 에디션으로, 임베디드 [Netty](https://netty.io) 서버와 Java 21 가상 스레드(Virtual Threads)를 결합하여 최소 리소스 점유와 극대화된 I/O 처리량으로 고성능 마이크로서비스 및 REST API 서비스를 구축하는 데 최적화되어 있습니다.
+    > 서블릿 오버헤드를 완전히 배제한 초경량 고성능 논서블릿 에디션으로, 임베디드 [Netty](https://netty.io) 서버(Linux Epoll / macOS KQueue 네이티브 전송 지원)와 Java 21 가상 스레드(Virtual Threads)를 결합하여 최소 리소스 점유와 극대화된 I/O 처리량으로 고성능 마이크로서비스 및 REST API 서비스를 구축하는 데 최적화되어 있습니다. **Aspectow Console이 기본 내장**되어 있어 초경량 런타임 환경에서도 동일한 웹 관제 역량을 활용할 수 있습니다.
 
 *   **Aspectow Jetty Edition**
-    > Jetty 웹서버가 내장된 버전으로, 특정 인프라 요구사항에 맞게 서블릿 기반 웹 애플리케이션을 실행할 수 있습니다.
+    > Eclipse **Jetty 12** 웹서버가 내장된 버전으로 **Jakarta Servlet 6.1** 사양을 완벽히 지원하며, **Aspectow Console이 기본 내장**되어 있어 Jetty 생태계나 특정 인프라 요구사항에 맞게 안정적인 서블릿 기반 웹 애플리케이션을 실행할 수 있습니다.
+
+*   **Aspectow Light Edition**
+    > 서블릿 규격과 관리 콘솔을 제거하고 JBoss [Undertow](https://undertow.io) 웹서버만을 초경량으로 결합한 에디션으로, 최소한의 의존성과 발자국만으로 초고속 REST API 및 경량 웹 서비스를 구축하는 데 최적화되어 있습니다.
 
 ## Aspectow의 차별화된 핵심 경쟁력
 
@@ -109,12 +112,14 @@ Aspectow는 다른 WAS 및 플랫폼과 차별화되는, 실질적이고 강력�
 ### 1. 통합 관제 웹 콘솔 (Aspectow Console)
 
 Aspectow는 서버 구동을 넘어 전체 클러스터와 애플리케이션을 시각적으로 통제하는 **Aspectow Console**을 기본 제공합니다.
+*   **No-Build Vue 3 하이브리드 SPA 및 PWA 아키텍처**: 별도의 프론트엔드 빌드 과정 없는 Vue 3 ES 모듈 기반 하이브리드 App Shell(SPA)과 순수 Vanilla JS(jQuery 의존성 완전 제거)로 구축되어 빠른 화면 전환과 경량 응답성을 제공하며, 데스크톱·모바일 **PWA(Progressive Web App)** 설치 및 모바일 친화적 네비게이션을 지원합니다.
 *   **클러스터 노드 관리**: 클러스터 내 모든 활성 노드의 생존 상태(Active, Paused, Inactive)를 실시간 감시하고, 일괄 제어(Pause, Resume, Restart) 명령을 실행합니다.
 *   **대화형 원격 명령 센터**: 클러스터 내 특정 노드 또는 전체 노드로 원격 CLI/Shell 명령을 발송하고 WebSocket 다크 터미널을 통해 실시간 콘솔 출력을 스트리밍합니다.
 *   **분산 스케줄러 관리자**: 전체 노드의 스케줄러 상태와 통합 로그를 관찰하는 Dashboard 뷰 및 특정 노드의 잡(Job)을 집중 동적 제어(Pause, Resume, Details)하는 Detail View를 지원합니다.
 *   **원격 빌드 및 롤아웃 배포 관리자 (Build & Deployment)**: 외부 CI/CD 도구나 별도 에이전트 없이도 웹 콘솔에서 원클릭으로 Git 소스 동기화, Maven 빌드 패키징, 설정/웹 자산 배포, 그리고 프로세스 독립적 안전 재시작(Detached Restart)을 오케스트레이션하며, WebSocket 기반 대화형 다크 터미널을 통해 실시간 빌드/배포 로그를 스트리밍합니다.
-*   **엔터프라이즈 보안 및 토큰 회전 (Remember-Me)**: Spring Security 스타일의 Persistent Token Rotation 및 토큰 탈취 감지(Theft Detection), 클라이언트 IP/User-Agent 디바이스 바인딩, PBE 암호화 보안 쿠키 및 Vault 관리 기능을 완비하여 최고 수준의 관리자 보안을 제공합니다.
-*   **런타임 진단 도구**: 와일드카드 패턴 검증기, AsEL 표현식 평가기, APON 데이터 변환기 등 개발자 유틸리티를 내장 제공합니다.
+*   **실시간 Web Push / SSE 알림 및 전역 임계치 감시**: VAPID 종단간 암호화 기반 Web Push, 선택적 포그라운드 SSE 실시간 알림 채널(`SseEmitterRegistry`), 클러스터 전역 CPU/Memory 경보 임계치 중앙 관리 및 RBAC 권한 기반 2단계 보안 알림 게이트를 기본 제공합니다.
+*   **엔터프라이즈 보안 거버넌스 및 Vault 보호**: Persistent Token Rotation 및 탈취 감지(Theft Detection) 기반의 Remember-Me 보안, 사용자별 3단계 세션 IP 바인딩(`STRICT`, `RELAXED`, `NONE`), CIDR/와일드카드 접속 허용 IP 제어, 계정 잠금 및 실시간 보안 감사 로그(`asc_audit_log`), WebSocket 단기 PBE 토큰 인가(`ConsoleTokenIssuer`), 선언적 웹 보안 헤더(`web-security.xml`) 및 PBE 암호화 Vault 관리 기능을 완비하여 최고 수준의 운영 보안을 제공합니다.
+*   **런타임 진단 및 프레임워크 해부도 (Anatomy & Components)**: 실행 중인 Aspectran 컨텍스트 해부도와 Bean/Translet/Aspect/Scheduler/`SseEmitterRegistry` 컴포넌트 실시간 인스펙터(민감정보 자동 마스킹 포함), 와일드카드 패턴 검증기, AsEL 표현식 평가기, APON 데이터 변환기 등 개발자·운영자 진단 도구를 내장 제공합니다.
 
 ### 2. 고성능 분산 클러스터링 아키텍처 및 노드 관리자 (Node Manager Control Plane)
 
@@ -155,22 +160,27 @@ flowchart TD
 
 ### 4. 내장된 실시간 AppMon 모니터링 (Group - Node - App)
 
-`Aspectow AppMon` 엔진을 내장 통합하여 제공합니다. 별도의 복잡한 외부 모니터링 설치 없이, Canvas 기반 동역학 트래픽 플로우(Bullet 물리 엔진 및 Hot Core 시각화), JVM 힙/스레드 풀 메트릭 및 인라인 스파크라인/팝오버 차트, 상시 세션 추적(Always-On GeoIP), 실시간 및 역방향 무한스크롤 로그 테일링 콘솔(`loadPrevious`), 그리고 대규모 데이터 환경에서도 쿼리 속도를 보장하는 사전 집계(Pre-aggregation) 3계층 영속성 아키텍처를 3계층(Group - Node - App) 내비게이션으로 관찰할 수 있습니다.
+`Aspectow AppMon` 엔진을 내장 통합하여 제공합니다. 별도의 복잡한 외부 모니터링 설치 없이, Canvas 기반 동역학 트래픽 플로우(Bullet 물리 엔진 및 Hot Core 시각화), JVM 힙/스레드 풀 메트릭 및 인라인 스파크라인/팝오버 차트, 상시 세션 추적(Always-On GeoIP), HTTP 세션을 생성하지 않는 API·봇 트래픽까지 상주 카드로 추적하고 정규 세션 전환 시 자연스럽게 승계하는 무상태(Stateless) 요청 실시간 관제, 정상 핸들링된 예외(`isExceptionHandled`)를 제외한 정확한 오류 집계, 실시간 및 역방향 무한스크롤 로그 테일링 콘솔(`loadPrevious`), 그리고 대규모 데이터 환경에서도 쿼리 속도를 보장하는 사전 집계(Pre-aggregation) 3계층 영속성 아키텍처를 3계층(Group - Node - App) 내비게이션으로 관찰할 수 있습니다.
 
 ### 5. 실증된 엔터프라이즈 스택과 예제
 
-`aspectow-demo` 프로젝트를 통해 `HikariCP`(고성능 DB 커넥션 풀), `Querydsl`(타입-세이프 쿼리), `JPetStore`, `PetClinic` 등 업계 검증 라이브러리와 애플리케이션이 결합된 실전 스택을 제공하여 신뢰할 수 있는 기반 위에서 개발을 시작할 수 있습니다.
+`aspectow-demo` 및 중앙 관제 데모 프로젝트인 `aspectow-demo-console`을 통해 `HikariCP`(고성능 DB 커넥션 풀), `Querydsl`(타입-세이프 쿼리), `JPetStore`, `PetClinic`, 그리고 분산 클러스터 실시간 관제까지 결합된 실전 스택을 제공하여 신뢰할 수 있는 기반 위에서 개발을 시작할 수 있습니다.
 
 ## 다음 단계 및 관련 아키텍처 가이드
 
 Aspectow의 상세한 내부 메커니즘과 설정 방법은 다음 가이드 문서들을 통해 더욱 깊이 있게 탐색할 수 있습니다.
 
+*   [Aspectow 시작하기](/ko/docs/aspectow/getting-started/): JDK 21 및 Maven 환경에서 샘플 프로젝트를 빌드·실행하고 기본 구조를 익히는 입문 가이드
 *   [Aspectow 플랫폼 개요 및 시스템 아키텍처](/ko/docs/aspectow/overview/): 런타임 스택, SiblingClassLoader 안전 리로딩 메커니즘, Translet/AOP 파이프라인 및 분산 배포 토폴로지
 *   [Aspectow 설정 가이드](/ko/docs/aspectow/configuration-guide/): Enterprise 에디션 서버 및 컨텍스트 규칙 상세 설정
 *   [Aspectow Edge 설정 가이드](/ko/docs/aspectow/edge-configuration-guide/): Netty 및 가상 스레드 기반 초경량 마이크로서비스 설정
+*   [Aspectow 배포 및 운영 가이드](/ko/docs/aspectow/deployment-and-operations/): 프로덕션 패키징, 데몬/서비스 스크립트 및 운영 유지보수 가이드
 *   [Aspectow Node Manager 가이드](/ko/docs/aspectow/node-manager/): Gateway 모드 및 Direct 모드 분산 클러스터링 구축
 *   [Aspectow AppMon 개요 및 아키텍처 가이드](/ko/docs/aspectow/appmon-overview/): 실시간 관찰성 엔진 및 단독(Standalone) 구동 가이드
-*   [Aspectow Console 개요 및 아키텍처 가이드](/ko/docs/aspectow/console-overview/): 전사 통합 웹 관제 센터 및 보안 아키텍처
+*   [Aspectow Console 개요 및 아키텍처 가이드](/ko/docs/aspectow/console-overview/): 전사 통합 웹 관제 센터 및 시스템 아키텍처
+*   [Aspectow Console 주요 기능 가이드](/ko/docs/aspectow/console/feature-guide/): 노드, 원격 명령, 스케줄러, 빌드/배포, Vault 및 진단 도구 사용법
+*   [Aspectow Console PWA 및 실시간 알림 가이드](/ko/docs/aspectow/console/pwa-and-notification-guide/): VAPID Web Push, 포그라운드 SSE 스트림 및 PWA 설정
+*   [Aspectow Console 운영 보안 아키텍처 가이드](/ko/docs/aspectow/console/security-architecture/): 엔터프라이즈 환경의 네트워크 격리 및 내장 보안 메커니즘 강화 가이드
 
 ## 프로젝트 템플릿 및 샘플
 
@@ -183,12 +193,14 @@ Aspectow는 바로 새로운 프로젝트 개발에 착수할 수 있도록 GitH
 *   [Aspectow Enterprise](https://github.com/aspectran/aspectow-enterprise): Aspectow Enterprise 에디션의 기본 스타터입니다.
 *   [Aspectow Edge](https://github.com/aspectran/aspectow-edge): Aspectow Edge 에디션의 기본 스타터입니다.
 *   [Aspectow Jetty](https://github.com/aspectran/aspectow-jetty): Aspectow Jetty 에디션의 기본 스타터입니다.
+*   [Aspectow Light](https://github.com/aspectran/aspectow-light): 서블릿과 콘솔을 제외한 초경량 REST API용 Aspectow Light 에디션 스타터입니다.
 
 ### 데모 및 샘플 프로젝트 (Demo & Sample Projects)
 
 특정 기능이나 라이브러리 활용법을 보여주는 완전한 예제이며, 바로 실행해 볼 수 있는 프로젝트입니다.
 
 *   [Aspectow Demo 사이트](https://github.com/aspectran/aspectow-demo): Aspectow WAS 상에서 JPetStore, PetClinic, Examples, AppMon이 통합 구동되는 종합 데모 사이트입니다.
+*   [Aspectow Demo Console](https://github.com/aspectran/aspectow-demo-console): Redis 클러스터링을 통해 `Aspectow Demo` 노드를 원격 관제·모니터링하는 전용 관리 콘솔 데모입니다.
 *   [ToDo 웹앱](https://github.com/aspectran/aspectow-todo-webapp): Aspectow Enterprise 에디션 기반의 간단한 ToDo 예제 애플리케이션입니다.
 *   [JPetStore 웹앱](https://github.com/aspectran/aspectran-jpetstore): MyBatis를 사용하는 데이터베이스 연동 예제 애플리케이션입니다.
 *   [Petclinic 웹앱](https://github.com/aspectran/aspectran-petclinic): JPA와 Thymeleaf를 사용하는 웹 애플리케이션 예제입니다.

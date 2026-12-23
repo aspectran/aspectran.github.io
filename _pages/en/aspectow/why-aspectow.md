@@ -53,7 +53,7 @@ flowchart TD
     end
 ```
 
-Following modern distributed architecture principles, this eliminates the need for separate external management infrastructure and provides high availability, allowing administrators to seamlessly monitor and control the entire cluster through any active node.
+Following modern distributed architecture principles, this eliminates the need for separate external management infrastructure and provides high availability, allowing administrators to seamlessly monitor and control the entire cluster through any active node. Moreover, within a single binary structure, simple execution profile (`console.ui`) controls let you run the console on every node or disable the web console UI on business worker nodes (headless mode) to minimize the attack surface.
 
 ## Why Should You Develop with Aspectran?
 
@@ -91,16 +91,19 @@ Aspectow is the platform built to run these powerful and easy-to-maintain applic
 
 ## Aspectow Editions
 
-Aspectow offers modular editions tailored to specific usage purposes and deployment environments:
+Built on Java 21+ and Aspectran 9.9.0 (Jakarta EE 11), Aspectow offers modular editions tailored to specific usage purposes and deployment environments:
 
 *   **Aspectow Enterprise Edition**
-    > Fully supports the Servlet specification and is suitable for building enterprise web applications. It **includes the visual management platform, Aspectow Console, by default**, alongside JBoss's [Undertow](https://undertow.io) web server and [Apache Jasper](https://mvnrepository.com/artifact/org.mortbay.jasper/apache-jsp), the JSP engine used by Apache Tomcat.
+    > Fully supports the **Jakarta Servlet 6.1** specification and is suitable for building enterprise web applications. It **includes the visual management platform, Aspectow Console, by default** (toggleable via the `console.ui` profile), alongside JBoss's [Undertow](https://undertow.io) web server, [Apache Jasper](https://mvnrepository.com/artifact/org.mortbay.jasper/apache-jsp) (the JSP engine used by Apache Tomcat), and high-performance Redis session clustering (`aspectran-rss-lettuce`).
 
 *   **Aspectow Edge Edition**
-    > An ultra-lightweight, high-performance edition that eliminates servlet overhead. By combining an embedded [Netty](https://netty.io) server with Java 21 Virtual Threads, it is optimized for building high-throughput microservices and REST API services with a minimal resource footprint.
+    > An ultra-lightweight, high-performance non-servlet edition that eliminates servlet overhead. By combining an embedded [Netty](https://netty.io) server (supporting native Linux Epoll / macOS KQueue transports) with Java 21 Virtual Threads, it is optimized for building high-throughput microservices and REST API services with a minimal resource footprint. It also **includes Aspectow Console by default**, delivering the same visual control capabilities in an ultra-lightweight runtime.
 
 *   **Aspectow Jetty Edition**
-    > A version with the Jetty web server built-in, providing flexibility for specific infrastructure requirements while running Servlet-based web applications.
+    > An edition with the Eclipse **Jetty 12** web server built-in that fully supports the **Jakarta Servlet 6.1** specification and **includes Aspectow Console by default**, providing flexibility for specific infrastructure requirements while running reliable Servlet-based web applications.
+
+*   **Aspectow Light Edition**
+    > An ultra-lightweight edition combining JBoss's [Undertow](https://undertow.io) web server without servlet specifications or the management console, optimized for building ultra-fast REST APIs and lightweight web services with minimal dependencies and footprint.
 
 ## Aspectow's Differentiated Core Competencies
 
@@ -109,12 +112,14 @@ Aspectow provides practical and powerful core competencies that differentiate it
 ### 1. Unified Management Web Console (Aspectow Console)
 
 Beyond server execution, Aspectow includes **Aspectow Console**, a unified web interface to visually control the entire cluster and applications:
+*   **No-Build Vue 3 Hybrid SPA & PWA Architecture**: Built as a No-Build Vue 3 ES Module hybrid App Shell (SPA) with pure Vanilla JS (completely removing jQuery dependencies) for fast navigation and lightweight responsiveness, with desktop and mobile **PWA (Progressive Web App)** installability and mobile-friendly navigation.
 *   **Cluster Node Management**: Real-time monitoring of node statuses (Active, Paused, Inactive) and bulk action controls (Pause, Resume, Restart).
 *   **Interactive Remote Command Center**: Dispatch interactive CLI/Shell commands to specific nodes or all nodes in real time with live console streaming via WebSocket dark terminals.
 *   **Distributed Scheduler Manager**: Offers a Dashboard view for cluster-wide schedule overview and a Detail View for node-specific job dynamic control (Pause, Resume, Details).
 *   **Remote Build & Rollout Deployment Manager (Build & Deployment)**: Orchestrates Git source synchronization, Maven build packaging, configuration/web asset deployment, and process-independent safe server restarts (Detached Restart) directly from the web console with a single click—eliminating the need for external CI/CD tools or separate agents—while streaming real-time build and deployment logs through an interactive dark WebSocket terminal.
-*   **Enterprise Token Security (Remember-Me)**: Features Spring Security-grade Persistent Token Rotation and token theft detection, client IP and User-Agent device binding, and PBE encrypted secure cookies alongside comprehensive Vault management for ironclad administrative security.
-*   **Runtime Diagnostic Tools**: Built-in developer utilities including Wildcard Pattern Tester, AsEL Expression Evaluator, and APON Data Converter.
+*   **Real-Time Web Push / SSE Notifications & Global Threshold Monitoring**: Includes VAPID end-to-end encrypted Web Push, an optional foreground SSE real-time notification channel (`SseEmitterRegistry`), centralized cluster-wide CPU/Memory alert threshold management, and a two-tier RBAC security gate for notification filtering.
+*   **Enterprise Security Governance & Vault Protection**: Delivers top-tier administrative security with Persistent Token Rotation and Theft Detection for Remember-Me, per-user three-tier Session IP Binding (`STRICT`, `RELAXED`, `NONE`), CIDR/wildcard IP allowlisting, account lockout with real-time security audit logging (`asc_audit_log`), short-lived WebSocket PBE token authorization (`ConsoleTokenIssuer`), declarative web security headers (`web-security.xml`), and PBE-encrypted Vault management.
+*   **Runtime Diagnostics & Framework Anatomy**: Built-in developer and operator diagnostics including live Aspectran context Anatomy, real-time Bean/Translet/Aspect/Scheduler/`SseEmitterRegistry` component inspectors (with automatic sensitive-data masking), Wildcard Pattern Tester, AsEL Expression Evaluator, and APON Data Converter.
 
 ### 2. High-Performance Cluster Architecture & Node Manager (Node Manager Control Plane)
 
@@ -155,22 +160,27 @@ Through the `aspectran-rss-lettuce` module, session data is managed directly usi
 
 ### 4. Built-in Real-Time AppMon Monitoring (Group - Node - App)
 
-Includes the `Aspectow AppMon` monitoring engine by default. Without complex external APM setups, observe Canvas-based dynamic traffic flow (physics bullet rendering and Hot Core visualization), JVM heap/thread metrics with inline sparklines and modal popovers, always-on session tracking with ISO geolocation, real-time/historical reverse log tailing (`loadPrevious`), and a pre-aggregation 3-tier persistence architecture that guarantees sub-100ms chart queries across massive datasets via a 3-tier navigation (Group - Node - App).
+Includes the `Aspectow AppMon` monitoring engine by default. Without complex external APM setups, observe Canvas-based dynamic traffic flow (physics bullet rendering and Hot Core visualization), JVM heap/thread metrics with inline sparklines and modal popovers, always-on session tracking with ISO geolocation, real-time stateless request monitoring that tracks sessionless API and bot traffic in resident cards and seamlessly promotes them upon session creation, accurate error aggregation excluding properly handled exceptions (`isExceptionHandled`), real-time/historical reverse log tailing (`loadPrevious`), and a pre-aggregation 3-tier persistence architecture that guarantees sub-100ms chart queries across massive datasets via a 3-tier navigation (Group - Node - App).
 
 ### 5. Battle-Tested Enterprise Stack and Samples
 
-Through the `aspectow-demo` project, Aspectow provides a practical enterprise stack combining battle-tested libraries such as `HikariCP` (high-performance DB connection pool), `Querydsl` (type-safe queries), `JPetStore`, and `PetClinic`, allowing users to start development on a proven foundation.
+Through `aspectow-demo` and the centralized `aspectow-demo-console` control plane reference, Aspectow provides a practical enterprise stack combining battle-tested libraries such as `HikariCP` (high-performance DB connection pool), `Querydsl` (type-safe queries), `JPetStore`, `PetClinic`, and distributed cluster monitoring, allowing users to start development on a proven foundation.
 
 ## Next Steps & Related Architecture Guides
 
 Explore Aspectow's internal mechanisms and configuration options in depth through the following guide documents:
 
-*   [Aspectow Platform Overview & System Architecture](/ko/docs/aspectow/overview/): Runtime stack, SiblingClassLoader safe reloading mechanism, Translet/AOP pipeline, and distributed deployment topologies.
-*   [Aspectow Configuration Guide](/ko/docs/aspectow/configuration-guide/): Detailed server and context rule configurations for the Enterprise Edition.
-*   [Aspectow Edge Configuration Guide](/ko/docs/aspectow/edge-configuration-guide/): Ultra-lightweight microservice setup powered by Netty and Virtual Threads.
-*   [Aspectow Node Manager Guide](/ko/docs/aspectow/node-manager/): Distributed clustering deployment with Gateway Mode and Direct Mode.
-*   [Aspectow AppMon Overview & Architecture Guide](/ko/docs/aspectow/appmon-overview/): Real-time observability engine and standalone operational setup.
-*   [Aspectow Console Overview & Architecture Guide](/ko/docs/aspectow/console-overview/): Centralized enterprise web operations center and security architecture.
+*   [Getting Started with Aspectow](/en/docs/aspectow/getting-started/): Introductory guide to building and running the sample project on JDK 21 and Maven.
+*   [Aspectow Platform Overview & System Architecture](/en/docs/aspectow/overview/): Runtime stack, SiblingClassLoader safe reloading mechanism, Translet/AOP pipeline, and distributed deployment topologies.
+*   [Aspectow Configuration Guide](/en/docs/aspectow/configuration-guide/): Detailed server and context rule configurations for the Enterprise Edition.
+*   [Aspectow Edge Configuration Guide](/en/docs/aspectow/edge-configuration-guide/): Ultra-lightweight microservice setup powered by Netty and Virtual Threads.
+*   [Aspectow Deployment & Operations Guide](/en/docs/aspectow/deployment-and-operations/): Production packaging, daemon/service scripts, and operational maintenance guide.
+*   [Aspectow Node Manager Guide](/en/docs/aspectow/node-manager/): Distributed clustering deployment with Gateway Mode and Direct Mode.
+*   [Aspectow AppMon Overview & Architecture Guide](/en/docs/aspectow/appmon-overview/): Real-time observability engine and standalone operational setup.
+*   [Aspectow Console Overview & Architecture Guide](/en/docs/aspectow/console-overview/): Centralized enterprise web operations center and system architecture.
+*   [Aspectow Console Feature Guide](/en/docs/aspectow/console/feature-guide/): Detailed usage guide for nodes, remote commands, scheduler, build/deployment, Vault, and diagnostic tools.
+*   [Aspectow Console PWA & Notification Guide](/en/docs/aspectow/console/pwa-and-notification-guide/): VAPID Web Push, foreground SSE streams, and PWA configuration.
+*   [Aspectow Console Operational Security Architecture Guide](/en/docs/aspectow/console/security-architecture/): Network isolation and built-in security hardening guide for production environments.
 
 ## Project Templates and Samples
 
@@ -183,12 +193,14 @@ These projects provide only the basic environment and are intended to be used as
 *   [Aspectow Enterprise](https://github.com/aspectran/aspectow-enterprise): The default starter for the Aspectow Enterprise Edition.
 *   [Aspectow Edge](https://github.com/aspectran/aspectow-edge): The default starter for the Aspectow Edge Edition.
 *   [Aspectow Jetty](https://github.com/aspectran/aspectow-jetty): The default starter for the Aspectow Jetty Edition.
+*   [Aspectow Light](https://github.com/aspectran/aspectow-light): An ultra-lightweight starter for REST APIs without Servlet specifications or the management console.
 
 ### Demo and Sample Projects
 
 These are complete, runnable projects that demonstrate how to use specific features or libraries.
 
 *   [Aspectow Demo Site](https://github.com/aspectran/aspectow-demo): A comprehensive demo site showcasing JPetStore, PetClinic, Examples, and AppMon running together on the Aspectow WAS.
+*   [Aspectow Demo Console](https://github.com/aspectran/aspectow-demo-console): A dedicated management console demo remotely managing and monitoring `Aspectow Demo` nodes via Redis clustering.
 *   [ToDo Webapp](https://github.com/aspectran/aspectow-todo-webapp): A simple ToDo example application based on the Aspectow Enterprise Edition.
 *   [JPetStore Webapp](https://github.com/aspectran/aspectran-jpetstore): A database integration example application using MyBatis.
 *   [Petclinic Webapp](https://github.com/aspectran/aspectran-petclinic): A web application example using JPA and Thymeleaf.
