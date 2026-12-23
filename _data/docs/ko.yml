@@ -156,20 +156,22 @@ docs:
       icon: bi bi-sliders
       description: Aspectran 애플리케이션 서버 환경을 중앙에서 통합 관리하고 관찰하는 실시간 웹 콘솔입니다.
       categories:
-        - title: 개요, 기능 및 보안
+        - title: 개요 및 기능 가이드
           items:
             - title: Aspectow Console 개요 및 아키텍처
               url: /ko/docs/aspectow/console-overview/
             - title: Aspectow Console 주요 화면 및 기능 가이드
               url: /ko/docs/aspectow/console/feature-guide/
-            - title: Aspectow Console 빌드 및 배포 가이드
+            - title: Aspectow Console 원격 빌드 및 배포 가이드
               url: /ko/docs/aspectow/console/build-and-deployment/
+            - title: Aspectow Console PWA 앱 설치 및 알림(Web Push) 사용자 가이드
+              url: /ko/docs/aspectow/console/pwa-and-notification-guide/
+        - title: 구성 및 보안
+          items:
             - title: Aspectow Console 구성 가이드
               url: /ko/docs/aspectow/console/configuration-guide/
             - title: Aspectow Console 운영 보안 아키텍처 및 보안 강화 가이드
               url: /ko/docs/aspectow/console/security-architecture/
-            - title: Aspectow Console PWA 앱 설치 및 알림(Web Push) 사용자 가이드
-              url: /ko/docs/aspectow/console/pwa-and-notification-guide/
 
     - title: Aspectow AppMon
       id: aspectow-appmon

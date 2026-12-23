@@ -156,20 +156,22 @@ docs:
       icon: bi bi-sliders
       description: Real-time web control console for centrally managing and observing Aspectran application server environments.
       categories:
-        - title: Overview, Features & Security
+        - title: Overview & Feature Guides
           items:
             - title: Aspectow Console Overview & Architecture
               url: /en/docs/aspectow/console-overview/
             - title: Aspectow Console Feature & Screen Guide
               url: /en/docs/aspectow/console/feature-guide/
-            - title: Aspectow Console Build & Deployment Guide
+            - title: Aspectow Console Remote Build & Deployment Guide
               url: /en/docs/aspectow/console/build-and-deployment/
+            - title: Aspectow Console PWA Installation & Web Push Notification User Guide
+              url: /en/docs/aspectow/console/pwa-and-notification-guide/
+        - title: Configuration & Security
+          items:
             - title: Aspectow Console Configuration Guide
               url: /en/docs/aspectow/console/configuration-guide/
             - title: Aspectow Console Operational Security Architecture & Hardening Guide
               url: /en/docs/aspectow/console/security-architecture/
-            - title: Aspectow Console PWA Installation & Web Push Notification User Guide
-              url: /en/docs/aspectow/console/pwa-and-notification-guide/
 
     - title: Aspectow AppMon
       id: aspectow-appmon

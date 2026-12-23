@@ -318,7 +318,7 @@ Aspectow Console의 탄생으로 기존 `Aspectow AppMon`의 입지가 대체되
 추가적인 상세 가이드는 아래 문서를 통해 확인하실 수 있습니다:
 
 *   화면별 상세 기능 안내: [Aspectow Console 주요 화면 및 기능 가이드](/ko/docs/aspectow/console/feature-guide/)
-*   원격 빌드 및 배포 가이드: [Aspectow Console 빌드 및 배포 가이드](/ko/docs/aspectow/console/build-and-deployment/)
+*   원격 빌드 및 배포 가이드: [Aspectow Console 원격 빌드 및 배포 가이드](/ko/docs/aspectow/console/build-and-deployment/)
 *   설정 파일 작성 가이드: [Aspectow Console 구성 가이드](/ko/docs/aspectow/console/configuration-guide/)
 *   PWA 및 실시간 알림 가이드: [Aspectow Console PWA 앱 설치 및 알림(Web Push) 사용자 가이드](/ko/docs/aspectow/console/pwa-and-notification-guide/)
 *   보안 강화 및 운영 가이드: [Aspectow Console 운영 보안 아키텍처 및 보안 강화 가이드](/ko/docs/aspectow/console/security-architecture/)

@@ -149,7 +149,7 @@ Clicking `Audit Trail` in the header toolbar opens the dedicated audit popup win
     *   **Line Nos & Word Wrap Toggles**: Immediately toggles line numbers (`Line Nos`) and line wrapping (`Word Wrap`) in the log viewer.
     *   **Download Full Log Button**: Immediately downloads the complete historical text log to your local PC.
 
-> **Deep Dive**: For the internal architecture of the remote deployment pipeline, process-independent safe restarts (`DetachedRestartRunner`), multi-node build locking mechanisms, and release operations policies, refer to the [Aspectow Console Build and Deployment Guide](/en/docs/aspectow/console/build-and-deployment/).
+> **Deep Dive**: For the internal architecture of the remote deployment pipeline, process-independent safe restarts (`DetachedRestartRunner`), multi-node build locking mechanisms, and release operations policies, refer to the [Aspectow Console Remote Build & Deployment Guide](/en/docs/aspectow/console/build-and-deployment/).
 
 ### 3.3. Remote Command Center
 

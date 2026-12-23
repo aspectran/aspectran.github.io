@@ -318,7 +318,7 @@ The introduction of Aspectow Console does not deprecate standalone `Aspectow App
 For further architectural and operational details, refer to:
 
 *   Detailed Feature Guide: [Aspectow Console Feature Guide](/en/docs/aspectow/console/feature-guide/)
-*   Build & Deployment Guide: [Aspectow Console Build and Deployment Guide](/en/docs/aspectow/console/build-and-deployment/)
+*   Remote Build & Deployment Guide: [Aspectow Console Remote Build & Deployment Guide](/en/docs/aspectow/console/build-and-deployment/)
 *   Configuration Reference: [Aspectow Console Configuration Guide](/en/docs/aspectow/console/configuration-guide/)
 *   PWA & Notification Guide: [Aspectow Console PWA Installation & Web Push Notification User Guide](/en/docs/aspectow/console/pwa-and-notification-guide/)
 *   Security Architecture Guide: [Aspectow Console Operational Security Architecture & Hardening Guide](/en/docs/aspectow/console/security-architecture/)

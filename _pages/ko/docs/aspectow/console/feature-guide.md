@@ -149,7 +149,7 @@ Console에 로그인하면 처음 나타나는 중앙 제어판으로, 전체 �
     *   **Line Nos & Word Wrap 토글**: 로그 행 번호 표시(`Line Nos`) 및 긴 라인 자동 줄바꿈(`Word Wrap`) 옵션을 즉시 전환할 수 있습니다.
     *   **Download Full Log 버튼**: 당시 출력된 전체 텍스트 로그를 로컬 PC로 즉시 다운로드합니다.
 
-> **심화 가이드**: 원격 배포 파이프라인의 내부 아키텍처, 프로세스 독립적 안전 재시작(`DetachedRestartRunner`), 다중 노드 빌드 락 메커니즘 및 릴리즈 운영 정책에 대한 상세한 내용은 [Aspectow Console 빌드 및 배포 가이드](/ko/docs/aspectow/console/build-and-deployment/) 문서를 참조하십시오.
+> **심화 가이드**: 원격 배포 파이프라인의 내부 아키텍처, 프로세스 독립적 안전 재시작(`DetachedRestartRunner`), 다중 노드 빌드 락 메커니즘 및 릴리즈 운영 정책에 대한 상세한 내용은 [Aspectow Console 원격 빌드 및 배포 가이드](/ko/docs/aspectow/console/build-and-deployment/) 문서를 참조하십시오.
 
 ### 3.3. 원격 명령 센터
 
