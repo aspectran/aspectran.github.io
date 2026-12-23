@@ -13,11 +13,11 @@ Aspectow AppMon은 대규모 분산 환경에서 발생하는 애플리케이션
 
 | 컬럼 | 데이터 타입 | 설명 |
 | :--- | :--- | :--- |
-| **`node_id`** | `varchar(30)` | **서버 노드(Server Node)**의 식별자입니다. 클러스터링된 환경에서 각 물리적/논리적 서버를 구분합니다 (예: `appmon-node1`, `node01`). |
-| **`group_id`** | `varchar(30)` | **노드 그룹(Node Group)**의 식별자입니다. 여러 노드를 논리적인 서버 그룹으로 묶어 통합 관제할 수 있게 합니다 (예: `group1`, `backend-api`). |
-| **`app_id`** | `varchar(30)` | 서버 내에서 실행되는 **애플리케이션**의 식별자입니다. 컨텍스트 경로와 동일한 명칭을 주로 사용합니다 (예: `jpetstore`, `petclinic`, `demo`). |
-| **`event_id`** | `varchar(30)` | 추적 중인 특정 지표 또는 활동의 식별자입니다 (예: `activity`, `session`). |
-| **`datetime`** | `datetime` | 데이터 수집 시점의 타임스탬프 (UTC). |
+| **`node_id`** | `varchar(50)` | **서버 노드(Server Node)**의 식별자입니다. 클러스터링된 환경에서 각 물리적/논리적 서버를 구분합니다 (예: `appmon-node1`, `node01`). |
+| **`group_id`** | `varchar(50)` | **노드 그룹(Node Group)**의 식별자입니다. 여러 노드를 논리적인 서버 그룹으로 묶어 통합 관제할 수 있게 합니다 (예: `group1`, `backend-api`). |
+| **`app_id`** | `varchar(50)` | 서버 내에서 실행되는 **애플리케이션**의 식별자입니다. 컨텍스트 경로와 동일한 명칭을 주로 사용합니다 (예: `jpetstore`, `petclinic`, `demo`). |
+| **`event_id`** | `varchar(50)` | 추적 중인 특정 지표 또는 활동의 식별자입니다 (예: `activity`, `session`). |
+| **`datetime`** | `timestamp` / `datetime` | 데이터 수집 시점의 타임스탬프 (UTC). (RDBMS에 따라 `timestamp`, `datetime`, Oracle은 `date`) |
 
 ## 2. 지표 컬럼과 데이터 기록 원리
 
@@ -169,9 +169,9 @@ ORDER BY
 
 | 대시보드 보기 | 참조 테이블 | 조회 방식 및 성능 효과 |
 | :--- | :--- | :--- |
-| **5min View** | `appmon_event_count` | 최근 100~200건의 로우를 인덱스를 통해 직접 고속 조회 |
-| **Hour View** | `appmon_event_count_hourly` | 이미 1시간 단위로 요약된 로우를 직접 조회 (실시간 집계 연산 전면 배제) |
-| **Day/Month/Year View** | `appmon_event_count_hourly` | 1시간 단위 요약 데이터를 일/월/년으로 그룹화. 원본 테이블 대비 스캔 대상 로우가 **약 8.3% 수준**으로 대폭 감소 |
+| **5m (Live) View** | `appmon_event_count` | 최근 최대 100건의 로우를 인덱스를 통해 직접 고속 조회 (`getChartData` / `getGroupChartData`) |
+| **Hour View (오프셋 모드)** | `appmon_event_count_hourly` | 이미 1시간 단위로 요약된 로우를 직접 조회 (실시간 집계 연산 전면 배제) |
+| **1D / 1W / 1M / 1Y (기간별) View** | `appmon_event_count_hourly` | 지정된 시작~종료 시간 범위(`getChartDataByRange` / `getGroupChartDataByRange`) 또는 날짜 단위 그룹화 조회. 원본 테이블 대비 스캔 대상 로우가 **약 8.3% 수준**으로 대폭 감소 |
 
 ## 5. 데이터베이스 스키마 스크립트
 

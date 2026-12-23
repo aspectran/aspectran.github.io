@@ -13,11 +13,11 @@ The event count table identifies data in an optimized format using a composite P
 
 | Column | Data Type | Description |
 | :--- | :--- | :--- |
-| **`node_id`** | `varchar(30)` | Identifier for the **Server Node**. Distinguishes physical or logical servers in clustered environments (e.g., `appmon-node1`, `node01`). |
-| **`group_id`** | `varchar(30)` | Identifier for the **Node Group**. Groups multiple server nodes logically for unified monitoring (e.g., `group1`, `backend-api`). |
-| **`app_id`** | `varchar(30)` | Identifier for the **Application** running on the server. Usually matches context paths (e.g., `jpetstore`, `petclinic`, `demo`). |
-| **`event_id`** | `varchar(30)` | Identifier for specific metrics or tracked activities (e.g., `activity`, `session`). |
-| **`datetime`** | `datetime` | Data collection timestamp (UTC). |
+| **`node_id`** | `varchar(50)` | Identifier for the **Server Node**. Distinguishes physical or logical servers in clustered environments (e.g., `appmon-node1`, `node01`). |
+| **`group_id`** | `varchar(50)` | Identifier for the **Node Group**. Groups multiple server nodes logically for unified monitoring (e.g., `group1`, `backend-api`). |
+| **`app_id`** | `varchar(50)` | Identifier for the **Application** running on the server. Usually matches context paths (e.g., `jpetstore`, `petclinic`, `demo`). |
+| **`event_id`** | `varchar(50)` | Identifier for specific metrics or tracked activities (e.g., `activity`, `session`). |
+| **`datetime`** | `timestamp` / `datetime` | Data collection timestamp (UTC). (`timestamp`, `datetime`, or `date` on Oracle depending on RDBMS) |
 
 ## 2. Metric Columns and Data Recording Principles
 
@@ -169,9 +169,9 @@ With this query strategy, `activity` events accurately calculate the **total err
 
 | Dashboard View | Target Table | Query Pattern & Performance Benefit |
 | :--- | :--- | :--- |
-| **5min View** | `appmon_event_count` | Direct, indexed scan over recent 100–200 rows |
-| **Hour View** | `appmon_event_count_hourly` | Directly queries pre-summarized 1-hour rows (eliminates runtime aggregation) |
-| **Day/Month/Year View** | `appmon_event_count_hourly` | Groups hourly records into Day/Month/Year. Rows scanned reduced to **approx. 8.3% of raw volume** |
+| **5m (Live) View** | `appmon_event_count` | Direct, indexed scan over the most recent 100 rows (`getChartData` / `getGroupChartData`) |
+| **Hour View (Offset Mode)** | `appmon_event_count_hourly` | Directly queries pre-summarized 1-hour rows (eliminates runtime aggregation) |
+| **1D / 1W / 1M / 1Y (Periodic) View** | `appmon_event_count_hourly` | Queries bounded time ranges (`getChartDataByRange` / `getGroupChartDataByRange`) or groups hourly records into Day/Month/Year. Rows scanned reduced to **approx. 8.3% of raw volume** |
 
 ## 5. Database Schema Scripts
 

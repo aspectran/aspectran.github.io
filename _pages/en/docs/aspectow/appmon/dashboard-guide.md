@@ -58,25 +58,26 @@ A high-precision resource monitoring area dedicated to observing system resource
     *   **Separated Unit Display**: Visually separates metric values from measurement units (`%`, `MB`, `ms`, etc.) and renders units in a compact, subtle style to maximize numerical readability.
 *   **Activity Status (Real-time Activity Counts)**: Delivers quantitative request processing metrics for each server application:
     1.  **Active Activity**: Number of real-time requests currently being processed concurrently inside the server.
-    2.  **Current Period Count**: Number of requests received and processed during the current 5-minute sampling interval.
+    2.  **Current Period Count**: Cumulative requests received and processed during the current sampling interval (default: 5 minutes) along with error counts (e.g., `+94` or `2 / 94`).
     3.  **Cumulative Total**: Total cumulative request count processed since system bootup.
-*   **5-Minute Aggregation Lifecycle**:
-    *   The progress bar and timer (e.g., `280/300`) positioned beneath the numbers indicate the elapsed progress of the 5-minute (300-second) sampling interval.
-    *   Once the progress reaches 300 seconds, accumulated interval data is permanently archived into the analytics database, updated on time-series charts, and the next sampling interval commences.
+*   **Periodic Aggregation Lifecycle (Default 5 Minutes)**:
+    *   The progress bar and timer (e.g., `280/300`) positioned beneath the numbers indicate the elapsed progress of the sampling interval configured by `counterPersistInterval` (default: 5 minutes / 300 seconds).
+    *   Once the progress reaches the end of the interval, accumulated interval data is permanently archived into the analytics database, updated on time-series charts, and the next sampling interval commences.
 *   **Statistical Archiving**: Periodically saved data is permanently recorded on the server, facilitating not only short-term load tracking but also historical comparative analysis over time.
 
 ## 4. Metric Trend Visualization (Inline Sparklines & Detail Popover Charts)
 
 {% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/appmon-metric-visualization.png" alt="AppMon Metric Trend Sparklines and Detail Popover" %}
 
-The Metrics Bar located at the top of the dashboard and on each application card goes beyond merely presenting static current numbers; it provides dynamic visualization capabilities that allow operators to intuitively observe the real-time trend of metrics (retaining the most recent 60 incoming data points) while the dashboard remains open.
+The Metrics Bar located at the top of the dashboard and on each application card goes beyond merely presenting static current numbers; it provides dynamic visualization capabilities that allow operators to intuitively observe the real-time trend of metrics (retaining the **most recent 30 incoming data points**) while the dashboard remains open.
 
 *   **Inline Sparklines**:
     *   **Real-time Mini Trends**: Renders compact trend lines, gradient fills, and latest-point dots to the right of each metric value, making rising and falling resource tendencies identifiable at a glance.
     *   **Threshold Alert Visualization**: When heavy system load is detected—such as CPU usage surging to 85% or higher—the sparkline color automatically transitions from default blue to alert red, instantly signaling potential risks.
-*   **Interactive Detail Popover Mini Charts**:
+*   **Interactive Detail Popover & Inline Expanded Charts Panel**:
     *   **One-Click In-Depth Analysis**: Clicking on any metric item opens an anchored floating popover card that presents a detailed historical trend (closed via outside click, close button, or `ESC` key).
-    *   **Precise Time-Series Chart & Gridlines**: Plots the data trajectory of the recent 60 points alongside precise gridlines and value labels, allowing operators to visually inspect exact fluctuations.
+    *   **Expand All Metric Charts Inline**: Clicking the chart expand toggle (`bi-graph-up`) on a metrics bar or the control bar unfolds all available metric detail cards into an inline panel directly beneath the metrics bar for simultaneous side-by-side monitoring.
+    *   **Precise Time-Series Chart & Gridlines**: Plots the data trajectory of the recent 30 points alongside precise gridlines and value labels, allowing operators to visually inspect exact fluctuations.
     *   **Composite Dual Metric Visualization (Primary / Secondary)**:
         *   **CPU Usage**: Concurrently displays JVM process CPU usage (solid line) and host system CPU usage (dashed line).
         *   **Heap Memory**: Plots currently used memory (solid line) alongside maximum allocated memory capacity (dashed line).
@@ -90,11 +91,11 @@ All user requests (Request/Activity) are visualized in real time as **'bullets'*
 *   **Dynamic Visualization & Black Box Residence Mechanism**:
     *   **Entry into the Black Box**: Request bullets depart from the left side of the track and are pulled into the central **Black Box (processing zone)**.
     *   **Residence Proportional to Processing Time**: Bullets **remain inside the Black Box for the exact duration of elapsed processing time (Elapsed Time)** taken by the server. When processing encounters delays, bullets accumulate inside the Black Box, and its surrounding energetic aura and rotational speed escalate dynamically, allowing operators to intuitively sense concurrency bottlenecks.
-    *   **Ejection & Arrival**: Once processing completes on the server, bullets are ejected from the Black Box and fly toward the finish line on the right wall to complete their lifecycle.
-    *   **Hotspots & Hot Cores**: Requests generated by heavy users with high activity intensity form a luminous **Hot Core** at the center of the bullet upon ejection, clearly distinguishing them from standard traffic.
+    *   **Ejection & Prism Lane Dispersion**: Once processing completes on the server, bullets are ejected from the Black Box, dispersed smoothly between left and right prism glass gates using a golden-ratio lane sequence, and fly in parallel toward the finish line on the right wall.
+    *   **Hotspots & Hot Cores**: Requests generated by heavy users with an activity intensity exceeding 0.3 form a luminous **Hot Core** at the center of the bullet upon ejection, clearly distinguishing them from standard traffic.
 *   **Status Color Coding**:
     *   **Green (Normal)**: Requests processed successfully within normal response times.
-    *   **Yellow (Warning)**: Delayed requests exceeding warning thresholds (500ms or higher) that warrant attention.
+    *   **Yellow (Warning)**: Delayed requests exceeding warning thresholds (**over 2,500ms**) that warrant attention.
     *   **Red (Error)**: Failed requests resulting in HTTP 5xx errors or unhandled application exceptions.
 *   **Background Resource Efficiency**:
     *   Integrates with the Page Visibility API to immediately suspend Canvas animation loops when browser tabs are hidden or minimized, conserving client CPU cycles and laptop battery life.
@@ -103,7 +104,7 @@ All user requests (Request/Activity) are visualized in real time as **'bullets'*
 A specialized monitoring panel that tracks the lifecycle and activity status of user sessions connected to the server. To optimize visual balance and spatial efficiency, the layout is harmoniously divided into a left-side statistics panel and a right-side real-time session card list.
 
 *   **Core KPI Highlight Cards**:
-    *   **Active Users**: Highlights the real-time count of unique active users (Unique Active Users) connected to the system using large bold numbers.
+    *   **Active Users**: Highlights the real-time count of unique active users (Unique Active Users) connected to the system using large bold numbers. Clicking this card toggles an interactive **Session Table View** displaying detailed user and session rows.
     *   **Active Sessions**: Displays the concurrent active session count side by side, allowing immediate assessment of concurrency scale.
 *   **Peak Ratio Progress Bar**:
     *   Visualizes the ratio of currently active sessions relative to all-time peak active sessions (Peak) recorded since bootup, showing both percentage (`%`) and a smooth animated progress bar.
@@ -127,6 +128,7 @@ A specialized monitoring panel that tracks the lifecycle and activity status of 
     *   Active user session cards are arranged in a dynamic grid layout in real time.
     *   **Country Identification**: Resolves visitor IP addresses to geographical locations and displays country flag icons to visualize global visitor distributions.
     *   **Activity Counter Animations**: A numeric badge inside each session card increments with a green pulse animation whenever a request is fired, allowing immediate identification of heavy user interactions.
+    *   **Stateless Client Temporary Tracking**: Even sessionless REST API calls or unauthenticated visitors are tracked as temporary session cards (`tempResident`) expiring after 30 seconds of inactivity using an anonymous `clientKey` derived from IP and `User-Agent`.
     *   **Session Inactivity & Expiry**: Cards gradually fade to an inactive state after periods of user idle time, smoothly exiting the list when session timeouts expire.
 *   **Cluster Group View Node Filter**:
     *   In Group View, node filter buttons (`All`, `Node-1`, `Node-2`, etc.) appear above the session cards.
@@ -187,7 +189,7 @@ A high-performance terminal console streaming runtime server application logs wi
 *   **Real-time Streaming & Tailing Control**:
     *   Streams incoming server log lines instantly over lightweight WebSocket protocols.
     *   **Tailing Switch**: Toggles automatic auto-scrolling on or off, allowing operators to pause stream scrolling and scrutinize specific log lines even amidst rapid log surges.
-    *   **Console Utilities**: Provides one-click log clearing (Clear) and full-screen expansion/restoration controls.
+    *   **Console Utilities**: Provides one-click log output Pause/Resume, log clearing (Clear), and full-screen expansion/restoration controls.
 *   **Multi-log Partitioned Consoles (Multi-log Box)**:
     *   When an application records to multiple distinct log destinations (e.g., system logs, access logs, error-only logs), individual console boxes are automatically provisioned to monitor each stream side by side.
 *   **Width Toggle Switch (Wide Switch)**:
