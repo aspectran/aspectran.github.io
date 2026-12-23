@@ -14,11 +14,13 @@ Aspectow Console is an integrated web management platform designed to centrally 
 The console integrates core infrastructure control privileges that directly impact the entire system:
 
 * Node lifecycle management (Start, Stop, Restart, Pause, Resume)
-* Infrastructure remote command execution (Remote Command Execution)
+* Remote build & deployment pipeline execution (Build & Deployment — `BUILD_VIEW` / `BUILD_EXECUTE`)
+* Infrastructure remote command execution (Remote Command Execution — `COMMAND_EXECUTE`)
 * Encrypted asset and master key management (System Vault / Encryption Configuration)
 * User account and role-based access control (User Management & RBAC Permissions)
 * Scheduler and batch job management (Scheduler Management)
-* Real-time Web Push notification and device endpoint management (Web Push & Notification Infrastructure)
+* Live application monitoring and framework diagnostics (AppMon Telemetry, Framework Components & Anatomy)
+* Real-time Web Push / SSE notifications and device endpoint management (Web Push & Notification Infrastructure)
 
 Because these powerful control privileges are consolidated within the console, exposing the web interface to public networks or failing to enforce strict access controls can put the entire infrastructure at risk. Therefore, operators must isolate the deployment architecture according to this guide and actively leverage built-in security mechanisms.
 
@@ -51,7 +53,7 @@ In large-scale enterprise production environments, business service node groups 
 * Deploys **one isolated, dedicated Aspectow Console node**.
 * Assigned a distinct, dedicated management IP (Private IP or corporate VPN-only IP).
 * Placed in an internal management tier (Internal Management VPC / Private Subnet), protected by firewall ACLs permitting access solely via corporate VPNs or Bastion Hosts.
-* Centrally monitors and manages all business service nodes via internal cluster communication channels (MQS/gRPC/Internal HTTP).
+* Centrally monitors and manages all business service nodes via internal cluster communication channels (`Redis Pub/Sub` relays in `gateway` mode or internal HTTP/WebSocket connections in `direct` mode).
 
 ### 3.2 Single-Node Integrated Environments Guide
 
@@ -64,10 +66,10 @@ Because console endpoints may be exposed on public network interfaces in such in
 
 ### 3.3 Profile-Based Deployment Strategy via Single Project
 
-Without the overhead of maintaining separate deployment artifacts for consoles and workers, Aspectow enables administrators to deploy dedicated console servers, headless worker nodes, or all-in-one integrated servers from a single starter project (`aspectow-enterprise`) using execution profile controls (`console.ui`):
+Without the overhead of maintaining separate deployment artifacts for consoles and workers, Aspectow enables administrators to deploy dedicated console servers, headless worker nodes, or all-in-one integrated servers from a single application project using execution profile controls (`console.ui` / `console.custom-ui`):
 
-* **Dedicated Standalone Console Server**: Deploy the `aspectow-enterprise` package to the management server and activate the `console.ui` profile (e.g., `mariadb,console.ui`) to launch the web console interface.
-* **Headless Worker Node**: Deploy the exact same package to business service nodes while omitting the `console.ui` profile (e.g., `mariadb`). Web UI endpoints are strictly blocked with `404 Not Found`, running only the core engine and distributed schedulers to minimize the attack surface with a lightweight, secure footprint.
+* **Dedicated Standalone Console Server**: Deploy the build artifact to the dedicated management server and activate the `console.ui` (or `console.custom-ui` when overriding template paths) profile (e.g., `mariadb,console.ui`) to launch the web console interface.
+* **Headless Worker Node**: Deploy the exact same artifact to business service nodes while omitting `console.ui` / `console.custom-ui` profiles (e.g., `mariadb`). Web UI endpoints (`web.xml`, `web-security.xml`, `asel-test-rules.xml`) are excluded from loading altogether (`404 Not Found`), running only the core engine and distributed schedulers to minimize the attack surface with a lightweight, secure footprint.
 
 ## 4. Built-in Core Security Mechanisms & Operational Guide
 
@@ -75,54 +77,55 @@ Aspectow Console includes essential security mechanisms built in at the codebase
 
 ### 4.1 User- and Role-Based IP Restriction
 * **Operator-Level Granular IP Restrictions**: Tailored for administrative consoles accessed by a select group of operators, allowed IP patterns (`allowedIps`) can be specified per individual `User`.
-* **Wildcards and Multi-IP Support**: Supports single IPs (`192.168.1.50`, `10.0.0.100`), subnet wildcards (`192.168.1.*`, `10.0.*.*`), and comma/space-separated multi-patterns. (`null` or blank permits unrestricted access).
-* **Pre-Authentication Verification & Audit Logging**: Evaluates client IP immediately upon successful password authentication; rejects login if the IP is disallowed and records the blocked IP and denial reason in the security audit log (`asc_audit_log`).
+* **CIDR, Wildcards, and Multi-IP Support**: Through `IpAddressUtils.isAllowedIp()`, supports single IPs (`192.168.1.50`, `10.0.0.100`), **CIDR subnet notation (`192.168.1.0/24`)**, subnet wildcards (`192.168.1.*`, `10.0.*.*`), and comma/space-separated multi-patterns (`null` or blank permits unrestricted access).
+* **Login & Auto-Login Verification & Audit Logging**: Evaluates client IP immediately upon successful password authentication as well as during Remember-Me automatic login; rejects login if the IP is disallowed and records `LOGIN_FAILED_UNALLOWED_IP` with the attempted IP in the security audit log (`asc_audit_log`).
 * **Session IP Binding Integration**: Following login approval, the session IP binding mechanism evaluates the user's configured IP binding mode (`ipBindingMode`): under `STRICT` mode, any mid-session IP change invalidates the session immediately; even under `RELAXED` mode for dynamic IP environments, any mismatch in `User-Agent` or country code invalidates the session immediately, providing dual-layer defense.
 * **Integrated User Management UI**: Allowed IPs can be configured and managed easily via the user create/edit modal in **Accounts > Users**.
 
 ### 4.2 Account Lockout Mechanism
-* **Automated Lockout**: If an account fails password authentication 5 consecutive times, it is automatically transitioned to **`LOCKED`** status, immediately disabling all assigned access permissions.
+* **Automated Lockout**: If an account fails password authentication 5 consecutive times, it is automatically transitioned to **`LOCKED`** status, immediately disabling all assigned access permissions and recording a `USER_LOCKED` audit event in `asc_audit_log`.
+* **Forced Setup of Initial `SUPER_ADMIN` Passwords & Open Redirect Prevention**: `SUPER_ADMIN` accounts created with a temporary plaintext initial password within the first hour are required to set a new password upon login (`setup_required` / `/auth/setup-password`). In addition, login redirects (`referrer`) are validated via `LoginActivity.isSafeLocalUrl()` to block open redirect patterns such as `//` or `:/`.
 * **Operator Management**:
   * When an account is locked, an explanatory notice is displayed on the login page.
-  * Administrators can unlock the account by switching its status back to `NORMAL` in the **Accounts > Users** menu.
+  * Administrators can unlock the account by switching its status back to `NORMAL` in the **Accounts > Users** menu, which resets `failedAttempts` to `0`.
 
 ### 4.3 Session Security Hardening & Hijacking Prevention
 * **Session Fixation Protection**: Upon successful authentication, the existing session object is completely invalidated (`sessionAdapter.invalidate()`) and a fresh session ID is issued and bound to eliminate session fixation vectors.
 * **Session IP Binding (Hijacking Protection)**: Captures the client IP address, `User-Agent`, and country code (when `IPCountryResolver` is active) at initial login in the session (`UserInfo`), and validates every subsequent request in `AccessControlAspect` according to the user's **Session IP Binding mode (`ipBindingMode`)**. Administrators can configure one of three modes per account in the user create/edit modal under **Accounts > Users**:
   * **`STRICT` (Default, Exact IP Match)**: Invalidates the session immediately and blocks access if the current request IP differs from the login IP. Recommended for static IP or air-gapped environments and `SUPER_ADMIN` accounts.
-  * **`RELAXED` (User-Agent & Country Match)**: Designed for environments where legitimate users experience IP changes (e.g., corporate dynamic IPs, Wi-Fi/wired switching, VPN reconnects, or mobile networks). Allows IP changes as long as both the browser `User-Agent` and the country code (via `IPCountryResolver`) match the login context; if either `User-Agent` or country differs, the session is treated as compromised and invalidated immediately.
+  * **`RELAXED` (User-Agent & Country Match)**: Designed for environments where legitimate users experience IP changes (e.g., corporate dynamic IPs, Wi-Fi/wired switching, VPN reconnects, or mobile networks). Allows IP changes as long as both the browser `User-Agent` and the country code (via `IPCountryResolver`) match the login context; if either `User-Agent` or country differs, the session is treated as compromised and invalidated immediately. (Note: if no `IPCountryResolver` bean is configured, country comparison is skipped and only `User-Agent` is checked; configuring `MaxMindIPCountryResolver` or another resolver is therefore recommended in production.)
   * **`NONE` (Disabled)**: Skips IP binding validation. (Should be used sparingly for exceptional multi-region or proxy environments.)
 * **30-Minute Inactivity Timeout**: Sessions expire automatically after 30 minutes of inactivity, and explicit logouts destroy server-side sessions completely.
 
 ### 4.4 Security Audit Logging Operation
-* **Multi-RDB Schema Support**: Out-of-the-box DDL scripts for `asc_audit_log` are provided for H2, MySQL, Oracle, and PostgreSQL databases.
-* **Real-Time Traceability**: High-risk operations—such as creating, modifying, or deleting user accounts, updating role permissions, editing Vault secrets, or retrieving encryption passwords—are logged to the database in real time with **operator ID, action type, target resource, details, and client IP**.
-* **Audit Log Monitoring**: Operators can search and review audit records by keyword or username in **Accounts > Audit Log** to monitor real-time security compliance.
+* **Multi-RDB Schema Support**: Out-of-the-box DDL scripts for `asc_audit_log` are provided for H2, MySQL (MariaDB), Oracle, and PostgreSQL databases.
+* **Real-Time Traceability**: High-risk operations—such as creating, modifying, or deleting user accounts, updating role permissions, Remember-Me token anomalies (`REMEMBER_ME_*`), issuing, updating, or revoking Vault secrets, or viewing encryption passwords (`ENCRYPTION_PASSWORD_VIEW`)—are logged to the database in real time with **operator ID, action type, target resource, details, and client IP**.
+* **Audit Log Monitoring**: Operators can search and review audit records by username, keyword, or date range (`Today`, `7D`, `30D`) in **Accounts > Audit Log** to monitor real-time security compliance (non-`SUPER_ADMIN` users see only their own records).
 
 ### 4.5 Declarative Web Security Headers & Profile Control
 * **Modularized Security Header Configuration (`web-security.xml`)**: Web security header configurations are managed in an independent configuration file (`web-security.xml`) separate from general web definitions (`web.xml`).
-* **Declarative Automatic Security Header Injection**: Via the `htmlWebSecuritySettings` Aspect joinpoint (`headers: [ "Accept=text/html" ]`) defined in `web-security.xml`, six core web security headers are automatically applied to all outgoing HTML view responses:
-  * `Content-Type: text/html; charset=utf-8`: Prevents source code from being displayed as plain text under `nosniff`.
-  * `Content-Security-Policy`: Mitigates XSS attacks and specifies trusted domains for external CDNs and fonts.
+* **Declarative Automatic Security Header Injection**: Via the `htmlWebSecuritySettings` Aspect joinpoint (`headers: [ "Accept=text/html" ]`) defined in `web-security.xml`, five core web security headers are automatically applied to all outgoing HTML view responses, paired with `Content-Type: text/html; charset=utf-8` configured by `thymeleafViewDispatcher` and `webTransletSettings` in `web.xml`:
+  * `Content-Security-Policy`: Mitigates XSS attacks and specifies trusted domains for external CDNs, fonts, and WebSocket endpoints.
   * `X-Frame-Options: SAMEORIGIN`: Prevents Clickjacking attacks.
-  * `X-Content-Type-Options: nosniff`: Blocks execution of MIME-sniffing script variations.
+  * `X-Content-Type-Options: nosniff`: Combined with `Content-Type: text/html; charset=utf-8`, blocks execution of MIME-sniffing script variations and prevents HTML from being rendered as plain text.
   * `X-XSS-Protection: 1; mode=block`: Activates built-in XSS filters in legacy browsers.
   * `Referrer-Policy: strict-origin-when-cross-origin`: Restricts sensitive URL path leakage.
 * **Profile-Based Security Header Disabling (`no-web-security`)**:
-  * For environments where reverse proxies (Nginx, Cloudflare) inject global security headers or where the console must be embedded within an enterprise portal `<iframe>`, profile control is provided.
-  * Activating the `console.no-web-security` profile (or `appmon.no-web-security` for Appmon) cleanly disables built-in security header injection to avoid header duplication or policy collisions.
+  * For environments where reverse proxies (Nginx, Cloudflare) inject global security headers or where the console must be embedded within an enterprise portal `<iframe>`, profile control is provided (`root.xml` condition: `([console.ui, console.custom-ui], !console.no-web-security)`).
+  * Activating the `console.no-web-security` profile (or `appmon.no-web-security` for Appmon) skips loading `web-security.xml` cleanly to avoid header duplication or policy collisions.
 * **XSS Sanitizer Utility**: Defends against malicious script execution in user-submitted tags and text via the `escapeHtml` and `cleanInput` methods in `ConsoleWebUtils`.
 
-### 4.6 Sensitive Data Masking
-* **Password Hash Erasure**: When retrieving user lists, the `password` hash field in `User` transfer objects is nulled out on the server response layer to eliminate DOM and JSON exposure.
-* **Data Masking Utilities**: Masking helpers in `ConsoleWebUtils` for email addresses (`maskEmail`), IP addresses (`maskIpAddress`), and secret keys (`maskSecret`) ensure sensitive values are safely obscured across UI views.
+### 4.6 Sensitive Data Masking & Master Key Protection
+* **Password Hash Erasure**: When retrieving user lists (`UserManagementActivity`), the `password` hash field in `User` transfer objects is nulled out on the server response layer to eliminate DOM and JSON exposure.
+* **Data & APON Masking Utilities**: Masking helpers in `ConsoleWebUtils` for email addresses (`maskEmail`), IP addresses (`maskIpAddress`), and secret keys (`maskSecret`), together with **`maskSensitiveApon()`**, automatically mask `password`, `secret`, `passphrase`, `privatekey`, and `secretkey` properties in outputs such as the Framework Anatomy viewer.
+* **Dual Protection for System Encryption Password**: The `/vault/encryption-password` endpoint is restricted exclusively to the **`SUPER_ADMIN` role** by both `AccessControlAspect` and `VaultActivity`, and each view automatically records an `ENCRYPTION_PASSWORD_VIEW` audit event in `asc_audit_log`.
 
 ### 4.7 Persistent Token-Based Remember-Me Security Architecture
 While Aspectow Console supports persistent Remember-Me authentication allowing administrators to stay logged in past session timeouts, it incorporates an **enterprise-grade multi-layered security defense line** given the sensitive nature of server process control and remote command execution:
 
 * **Environment-Based Opt-In Control (Default: Fully Disabled)**:
   * In standard production environments, Remember-Me is disabled (`false`) by default for security hygiene.
-  * It is enabled declaratively only when the `demo` profile is active or when explicitly defined in `console-rules.xml` via `<property name="aspectow.console.auth.rememberMe.enabled" valueType="boolean">true</property>`.
+  * It is enabled declaratively only when explicitly defined in `console-rules.xml` via `<property name="aspectow.console.auth.rememberMe.enabled" valueType="boolean">true</property>`.
   * When disabled, the "Stay signed in" checkbox is not rendered on the login screen, completely blocking server-side token generation.
 * **Series & Token Rotation Mechanism**:
   * Overcoming the limitations of simple hashed cookies, Aspectow utilizes a two-key (`series`, `token`) persistence model backed by the `asc_persistent_login` database table.
@@ -157,18 +160,24 @@ Because the notification engine communicates critical infrastructure events (nod
     * `COMMAND` events ➔ Requires `COMMAND_EXECUTE`
     * `BUILD` events ➔ Requires `BUILD_VIEW`
     * `SECURITY` events ➔ Requires `USER_MANAGE`
-    * `MONITORING` / `NODE` events ➔ Requires `MONITOR_VIEW`
+    * `MONITORING` / `NODE` / `SYSTEM` events ➔ Requires `MONITOR_VIEW`
     * `SCHEDULER` events ➔ Requires `NODE_MANAGE`
-  * Only users passing Tier 1 verification are evaluated against Tier 2 personal category preferences (`isCategoryAllowed`) for database storage and push dispatch.
+  * Only users passing Tier 1 verification are evaluated against Tier 2 personal category preferences (`isCategoryAllowed`) for database storage, foreground SSE streaming (isolated per `userId` emitter), and Web Push dispatch.
 * **Declarative 2-Tier Air-Gapped Deactivation Model (Graceful Degradation)**:
   * In strictly air-gapped environments where outbound internet traffic is blocked, attempting external push dispatches causes network timeouts and connection pool exhaustion.
   * Via `notification-rules.xml`:
-    * **Tier 1 (Selective Web Push Deactivation)**: Setting `aspectow.console.notification.webPush.enabled: false` safely bypasses external push delivery while keeping internal in-app alerts (header bell badges, unread counter, and modal history) fully operational within the intranet.
-    * **Tier 2 (Complete Notification Deactivation)**: Setting `aspectow.console.notification.enabled: false` disables all background threads, evaluators, and UI header bell rendering, yielding zero resource overhead.
-* **Device Subscription Endpoint Governance**:
+    * **Tier 1 (Selective Web Push Deactivation)**: Setting `aspectow.console.notification.webPush.enabled: false` safely bypasses external push delivery while keeping internal in-app alerts (header bell badges, real-time SSE streams via `aspectow.console.notification.sse.enabled`, unread counter, and modal history) fully operational within the intranet.
+    * **Tier 2 (Complete Notification Deactivation)**: Setting `aspectow.console.notification.enabled: false` disables all background threads, SSE streams, evaluators, and UI header bell rendering, yielding zero resource overhead.
+* **Device Subscription Endpoint & Admin API Governance**:
   * Device push endpoints (`asc_push_subscription`) are created only upon explicit user opt-in and cascade-deleted if the user account is removed.
-  * High-risk administrative actions (such as bulk pruning stale devices) are restricted from simulation accounts (`DEMO`) by access control rules.
+  * The administrative notification endpoint group (`/admin/notification/*`, including VAPID key regeneration, subscription deletion, stale device pruning, and global threshold updates) is strictly restricted to `SUPER_ADMIN` accounts.
   * Expired or uninstalled client endpoints returning `404 Not Found` or `410 Gone` from vendor gateways are pruned from the database automatically upon delivery failure.
+
+### 4.9 WebSocket Real-Time Channel PBE Token Authorization (`ConsoleTokenIssuer`)
+Real-time WebSocket channels—supporting AppMon telemetry, cluster node monitoring, remote commands, distributed scheduling, and build terminal streams—employ a dedicated short-lived token authorization layer rather than reusing or exposing HTTP session cookies directly:
+
+* **Time-Limited PBE Token Issuance (`TimeLimitedPBTokenIssuer`)**: `ConsoleTokenIssuer` issues PBE-encrypted tokens valid for **30 minutes (`1,800` seconds)** by default, sealing authenticated `username` and `maxAgeInSeconds` inside the encrypted payload.
+* **Handshake Verification & Actor Attribution**: Each WebSocket bridge (`WebsocketBuildDeployBridge`, `WebsocketCommandBridge`, `WebsocketSchedulerBridge`, `WebsocketNodeBridge`) validates token expiration and tampering via `validateToken()` during handshake to block unauthorized connections, while command and build bridges track execution actors using the restored `username`.
 
 ## 5. Customer Operational Security Checklist
 
@@ -176,10 +185,11 @@ When deploying Aspectow Console in production environments, customer security ad
 
 1. **Apply IP Whitelisting in Single-Node Deployments**: For small-scale integrated environments, verify that the console access IP Whitelist and inbound firewall rules are properly applied.
 2. **Network Isolation Inspection**: For enterprise environments, ensure that the Console web binding port is not exposed to public interfaces (`0.0.0.0`) and is bound exclusively to internal VPN or Private IPs.
-3. **SUPER_ADMIN Account Hygiene & Session IP Binding Policy**: Restrict access permissions for master keys and encryption configurations to `SUPER_ADMIN` only, and change administrator passwords periodically. Ensure that accounts in static IP or air-gapped environments (including `SUPER_ADMIN`) retain `STRICT` session IP binding, and that `RELAXED` mode is granted strictly to accounts requiring dynamic IP mobility.
+3. **SUPER_ADMIN Account Hygiene & Session IP Binding Policy**: Restrict access permissions for master keys and encryption configurations to `SUPER_ADMIN` only, immediately change initial plaintext passwords on newly provisioned `SUPER_ADMIN` accounts, and rotate administrator passwords periodically. Ensure that accounts in static IP or air-gapped environments (including `SUPER_ADMIN`) retain `STRICT` session IP binding, and that `RELAXED` mode is granted strictly to accounts requiring dynamic IP mobility (with `MaxMindIPCountryResolver` or another `IPCountryResolver` enabled).
 4. **Regular Audit Log Database Backups**: Periodically back up data in the `asc_audit_log` table and block unauthorized modifications to audit logs.
 5. **External CDN & Domain Policy Verification**: When new static libraries are required, place them in the local static resource directory (`/assets/`), or inspect allowed domains in `web-security.xml`'s `Content-Security-Policy` when using external CDNs.
-6. **Reverse Proxy Integration & Header Deduplication**: If an upstream reverse proxy (e.g., Nginx, HAProxy) globally manages security headers, activate the `console.no-web-security` profile or configure `proxy_hide_header` in the proxy to prevent duplicate response headers.
+6. **Reverse Proxy Integration, TLS Termination & Header Deduplication**: In production environments, terminate HTTPS (TLS) encryption at upstream reverse proxies (e.g., Nginx, Cloudflare, HAProxy) or server listeners; when an upstream reverse proxy globally manages security headers, activate the `console.no-web-security` profile or configure `proxy_hide_header` in the proxy to prevent duplicate response headers.
 7. **Remember-Me Operational Policy Verification**: In production environments with sensitive server control privileges, verify that `aspectow.console.auth.rememberMe.enabled` is `false` (or unconfigured) to prevent the issuance of unnecessary long-lived authentication tokens.
 8. **Web Push Outbound & Air-Gapped Policy Verification**: In air-gapped environments without internet access, set `aspectow.console.notification.webPush.enabled: false` to eliminate redundant connection timeouts. If mobile push alerts are required, verify that outbound HTTPS (port 443) allowlists are configured on corporate firewalls for push gateway endpoints (Google `fcm.googleapis.com`, Apple `*.push.apple.com`, Mozilla `updates.push.services.mozilla.com`, MS `*.notify.windows.com`).
 9. **Notification RBAC Governance Review**: Periodically review role permission mappings (`COMMAND_EXECUTE`, `BUILD_VIEW`, `USER_MANAGE`) to ensure that critical operational alerts reach only authorized personnel.
+10. **Demo Profile & Demo Account Deactivation**: Ensure that the `demo` execution profile is disabled in production environments, and remove or disable any public demonstration `DEMO` roles and demo accounts to prevent unintended exposure.
