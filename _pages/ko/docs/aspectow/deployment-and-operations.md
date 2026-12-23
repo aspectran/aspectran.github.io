@@ -25,7 +25,7 @@ Aspectow의 배포 및 운영 아키텍처는 운영 목적과 제어 수준에 
 
 *   **Java (JDK)**: 버전 21 이상
 *   **Git**: 소스 코드 저장소로부터 애플리케이션을 가져오기 위해 필요합니다.
-*   **Apache Maven**: 애플리케이션 소스 코드를 빌드하기 위해 필요합니다.
+*   **Apache Maven**: 버전 3.9.4 이상. 애플리케이션 소스 코드를 빌드하기 위해 필요합니다.
 *   **jsvc (Linux/Unix 전용)**: Apache Commons Daemon의 일부로, Java 애플리케이션을 유닉스 데몬 프로세스로 실행하기 위해 필요합니다. 대부분의 리눅스 배포판에서 기본적으로 제공되지 않으므로 별도로 설치해야 합니다.
     *   **Ubuntu/Debian**: `sudo apt install jsvc`
     *   **RHEL/CentOS**: `sudo yum install jsvc`
@@ -129,16 +129,18 @@ Aspectow의 배포 및 운영 아키텍처는 운영 목적과 제어 수준에 
 
 #### 로그 모니터링
 
-애플리케이션의 모든 로그는 `app/logs` 디렉터리에 저장됩니다.
+애플리케이션의 모든 로그는 `app/logs` 디렉터리에 로깅 그룹(`LOGGING_GROUP`, 기본값: `root`) 단위로 저장됩니다.
 
 **Linux/Unix 환경**에서는 `logtail.sh` 스크립트를 사용하면 실행 중인 로그를 실시간으로 확인할 수 있습니다.
 
-*   **애플리케이션 로그 확인**: `./logtail.sh app`
-    *   `app/logs/app.log` 파일의 내용을 실시간으로 출력합니다. (가장 많이 사용됨)
+*   **기본 애플리케이션 로그 확인**: `./logtail.sh root`
+    *   `app/logs/root.log` 파일의 내용을 실시간으로 출력합니다. (Console 경로 로그는 `console.log`로 분리되며 `./logtail.sh console`로 확인)
+*   **HTTP 접근 로그 확인**: `./logtail.sh root-access`
+    *   `app/logs/root-access.log` 파일(Undertow/Netty HTTP Access 로그)을 실시간으로 출력합니다.
+*   **스케줄러 로그 확인**: `./logtail.sh root-scheduler`
+    *   `app/logs/root-scheduler.log` 파일(예약된 작업 실행 기록)을 확인합니다.
 *   **데몬 표준 출력 확인**: `./logtail.sh daemon-stdout`
     *   애플리케이션 시작 시 발생하는 JVM 출력이나 표준 출력 로그를 확인합니다.
-*   **스케줄러 로그 확인**: `./logtail.sh scheduler`
-    *   예약된 작업(Job)들의 실행 기록을 확인합니다.
 
 > 💡 **팁**\
 > `logtail.sh [파일명]` 형식으로 사용하며, 확장자 `.log`는 생략합니다.
@@ -148,7 +150,7 @@ Aspectow의 배포 및 운영 아키텍처는 운영 목적과 제어 수준에 
 *   **수동 실행 (`daemon.bat`)**: 콘솔 창에 로그가 직접 출력됩니다.
 *   **서비스 실행**: PowerShell의 `Get-Content` 명령어를 사용하여 실시간 로그를 확인할 수 있습니다.
     ```powershell
-    Get-Content -Path "app\logs\app.log" -Wait -Tail 100
+    Get-Content -Path "app\logs\root.log" -Wait -Tail 100
     ```
 
 ### 2.4. 서비스 설치 및 관리
@@ -198,7 +200,7 @@ Aspectow의 배포 및 운영 아키텍처는 운영 목적과 제어 수준에 
 
 *   **개발 환경(`DEV_MODE=true`)에서의 동작**:
     *   `1-pull.sh`: 작업 중인 로컬 소스 및 커밋 상태를 안전하게 보호하기 위해 `git pull`을 건너뜁니다.
-    *   `2-build.sh`: `.build` 디렉터리로 이동하지 않고 현재 모듈 디렉터리에서 `mvn clean package`를 직접 실행하여 `app/lib`에 라이브러리를 빌드 및 배치합니다. (스냅샷 반복 다운로드를 방지하여 빠른 빌드를 지원합니다.)
+    *   `2-build.sh`: `.build` 디렉터리로 이동하지 않고 현재 모듈 디렉터리에서 `mvn $MAVEN_ARGS package -Dmaven.test.skip=true`를 직접 실행(`clean` 생략)하여 `app/lib`에 라이브러리를 빌드 및 배치합니다. (일반 운영 빌드에서는 `-U clean package -Dmaven.test.skip=true` 실행)
     *   `3-deploy_config.sh` 및 `4-deploy_webapps.sh`: 버전 관리 중인 로컬 소스(`app/config`, `app/webapps`)를 보존하기 위해 디렉터리 삭제(`rm -rf`) 및 덮어쓰기 복사를 건너뜁니다.
     *   이를 통해 개발 환경에서도 소스 유실 및 충돌 위험 없이 `./5-pull_build_deploy.sh` 등의 통합 배포 스크립트를 안심하고 테스트할 수 있습니다.
 
@@ -206,11 +208,11 @@ Aspectow의 배포 및 운영 아키텍처는 운영 목적과 제어 수준에 
 
 단일 머신 또는 동일한 작업 디렉터리를 공유하는 로컬 클러스터 환경에서 전체 노드(`All Nodes in Cluster`)를 대상으로 동시 풀빌드 명령이 실행될 때 발생할 수 있는 파일 락 충돌(`Failed to delete target`, `index.lock` 등)을 완벽하게 방지합니다.
 
-*   **원자적 빌드 락 (`.build.lock`, `.pull.lock`)**:
-    *   가장 먼저 진입한 노드가 작업 디렉터리에 원자적 락을 획득하고 Maven 빌드 또는 Git Pull을 주도적으로 실행합니다.
-*   **안전한 대기 및 중복 빌드 자동 스킵 (Lock Wait & Build Reuse)**:
-    *   동시에 진입한 다른 노드들은 `[BUILD LOCK] Another node is currently building... Waiting for completion...` 메시지를 출력하며 안전하게 대기합니다.
-    *   선행 노드가 빌드를 정상 완료(`BUILD SUCCESS`)하면, 대기 중이던 노드들은 **중복 Maven 컴파일을 건너뛰고(`Skipping redundant Maven compilation.`) 직전 빌드 산출물을 그대로 재사용하여 즉시 성공 처리**합니다.
+*   **원자적 빌드/Pull 락 (`.build.lock`, `.pull.lock`) 및 좀비 락 정리**:
+    *   가장 먼저 진입한 노드가 작업 디렉터리에 원자적 락(`mkdir`)을 획득하고 Maven 빌드 또는 Git Pull을 주도적으로 실행합니다. 락을 보유하던 프로세스가 비정상 종료된 경우(`kill -0` 확인 실패)에는 대기 노드가 좀비 락을 자동 감지해 정리한 뒤 락을 승계합니다.
+*   **안전한 대기 및 30초 TTL 기반 중복 작업 자동 스킵 (Lock Wait & Reuse)**:
+    *   동시에 진입한 다른 노드들은 `[BUILD LOCK] Another node ... is currently building... Waiting for active build to complete...` 메시지를 출력하며 안전하게 대기합니다.
+    *   선행 노드가 작업을 정상 완료하면 성공 마커(`.build.success`, `.pull.success`)에 타임스탬프가 기록되며, TTL(기본 30초) 이내에 진입하거나 대기 중이던 노드들은 **중복 Maven 컴파일이나 중복 Git Pull을 건너뛰고(`Skipping redundant Maven compilation.`) 직전 빌드 산출물만 배포하여 즉시 성공 처리**합니다.
     *   이를 통해 파일 경합 에러가 100% 방지되며, 클러스터 전체 풀빌드 소요 시간이 1/N로 단축됩니다.
 
 #### Git Branch 및 Tag 지정 배포 지원 (Target Branch / Tag Deployment)
@@ -250,7 +252,7 @@ BASE_DIR
 ├── app-restore/        # 운영 서버 전용 설정 파일 복구 공간 (수동 생성 필요)
 ├── setup/              # 최초 설치 및 서비스 등록 스크립트
 ├── app.conf            # 배포 및 운영을 위한 환경 설정 파일
-└── *-sh|bat            # 1~9번까지의 배포 자동화 및 운영 통합 스크립트
+└── *.sh|bat            # 1~9번 배포 스크립트 및 daemon.sh, service.sh, logtail.sh 등 운영 통합 스크립트
 ```
 
 *   **`.build/` 디렉터리의 역할**:
@@ -281,16 +283,20 @@ Aspectow는 `context.singleton` 설정이 `true`(기본값)일 경우, 같은 `b
    - `aspectran.workPath`: 런타임 클래스 컴파일 캐시 및 작업 공간 (`work` vs `work2`). **반드시 인스턴스별로 분리**.
    - `aspectran.tempPath` / `java.io.tmpdir` 및 `--temp-dir`: 임시 파일 저장소 (`temp` vs `temp2`). **반드시 인스턴스별로 분리**.
    - `aspectran.commandsPath`: Shell/Daemon IPC 명령 파이프 소켓 경로 (`cmd` vs `cmd2`). **반드시 인스턴스별로 분리**.
-   - `tow.server.listener.http.port`: HTTP 수신 포트 (`8082` vs `8092` 등). **반드시 인스턴스별로 분리**.
+   - `tow.server.listener.http.port` (`Edge` 에디션은 `netty.server.listener.http.port`): HTTP 수신 포트 (`8081` vs `8092` 등). **반드시 인스턴스별로 분리**.
+   - `tow.context.*.session.cookieName` (`Edge` 에디션은 `netty.context.*.session.cookieName`): 동일 호스트 내 포트별 쿠키 충돌을 막기 위한 세션 쿠키명 (`JSESSIONID_$PORT`).
    - `aspectow.node.id`: 클러스터 내 노드 식별자 (`node1` vs `node2`). **반드시 인스턴스별로 분리**.
 
 #### 단계별 구동 및 관리 방법 (멀티 노드 구성 예시)
 
 ##### 1단계: 공통 `app.conf` 유지
-기본 `setup/app.conf` 파일은 애플리케이션 이름, 배포 경로(`DEPLOY_DIR`), 기본 JVM 옵션 등 동일 서버 내 인스턴스들이 공통으로 사용하는 기본 설정으로 유지합니다.
+`BASE_DIR/app.conf` 파일은 애플리케이션 이름(`APP_NAME`), 배포 경로(`DEPLOY_DIR`), 기본 JVM 옵션 등 동일 서버 내 인스턴스들이 공통으로 사용하는 기본 설정으로 유지합니다.
 
 ##### 2단계: 인스턴스별 구동 스크립트 생성 (`daemon-node1.sh`, `daemon-node2.sh`)
-공통 `setup/scripts/linux/daemon.sh`를 복사하여 각 인스턴스에 맞는 실행 스크립트를 작성합니다. 각 스크립트 상단에 `NODE_ID`, `PORT` 및 격리 디렉터리 변수를 선언하고 `ASPECTRAN_OPTS`와 셸 옵션(`--logs-dir`, `--temp-dir`)으로 전달합니다.
+공통 `setup/scripts/linux/daemon.sh`를 복사하여 각 인스턴스에 맞는 실행 스크립트를 작성합니다. 각 스크립트 상단에 `NODE_ID`, `PORT` 및 격리 디렉터리 변수를 선언하고 `export ASPECTRAN_OPTS`와 셸 옵션(`--logs-dir`, `--temp-dir`)으로 전달합니다.
+
+> 💡 **공유 데이터베이스(Single Source of Truth)**\
+> 다중 노드에서 Aspectow Console을 함께 사용하려면 각 노드가 동일한 공유 DB를 바라보아야 합니다. H2 내장 DB를 로컬 다중 노드로 공유할 때는 `-Daspectow.console.config.db.h2.path_explicit=...;AUTO_SERVER=TRUE`를 지정하고, 운영 환경에서는 `aspectran.profiles.base.console=mariadb,console.ui`(또는 Headless 노드의 경우 `console.ui` 생략)처럼 외부 RDBMS를 연결합니다.
 
 ```bash
 #!/bin/sh
@@ -311,10 +317,10 @@ TEMP_DIR="$DEPLOY_DIR/temp2"
 COMMANDS_DIR="$DEPLOY_DIR/cmd2"
 LOGS_DIR="$DEPLOY_DIR/logs2"
 
-ASPECTRAN_OPTS="
+export ASPECTRAN_OPTS="
 -Duser.timezone=UTC
 -Daspectran.profiles.active=dev,gateway
--Daspectran.profiles.base.console=dev,h2
+-Daspectran.profiles.base.console=h2,console.ui
 -Daspectran.workPath=$WORK_DIR
 -Daspectran.tempPath=$TEMP_DIR
 -Daspectran.commandsPath=$COMMANDS_DIR
@@ -324,7 +330,7 @@ ASPECTRAN_OPTS="
 -Dtow.server.listener.http.port=$PORT
 -Dtow.context.root.session.cookieName=JSESSIONID_$PORT
 -Dtow.context.console.session.cookieName=JSESSIONID_$PORT
--Daspectow.console.config.db.h2.path_explicit=~/aspectow-console-demo-${NODE_ID}
+-Daspectow.console.config.db.h2.path_explicit=~/aspectow-console-demo;AUTO_SERVER=TRUE
 "
 
 "$DEPLOY_DIR/bin/jsvc-daemon.sh" \
@@ -339,7 +345,7 @@ ASPECTRAN_OPTS="
 각 인스턴스별 구동 스크립트를 사용하여 독자적으로 서비스 관리 작업을 수행합니다.
 
 ```bash
-# node1 인스턴스 구동 및 상태 확인 (8082 포트 / node1)
+# node1 인스턴스 구동 및 상태 확인 (예: 8081 포트 / node1)
 ./daemon-node1.sh start
 ./daemon-node1.sh status
 

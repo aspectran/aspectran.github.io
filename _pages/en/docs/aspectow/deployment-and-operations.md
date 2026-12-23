@@ -25,7 +25,7 @@ Before proceeding with the deployment, the following software must be installed 
 
 *   **Java (JDK)**: Version 21 or higher
 *   **Git**: Required to fetch the application from the source code repository.
-*   **Apache Maven**: Required to build the application source code.
+*   **Apache Maven**: Version 3.9.4 or higher. Required to build the application source code.
 *   **jsvc (Linux/Unix only)**: Part of Apache Commons Daemon, required to run Java applications as Unix daemon processes. It is usually not installed by default on most Linux distributions.
     *   **Ubuntu/Debian**: `sudo apt install jsvc`
     *   **RHEL/CentOS**: `sudo yum install jsvc`
@@ -129,16 +129,18 @@ Used when you haven't registered the application as a service or need to control
 
 #### Log Monitoring
 
-All logs of the application are stored in the `app/logs` directory.
+All logs of the application are stored in the `app/logs` directory, partitioned by logging group (`LOGGING_GROUP`, default: `root`).
 
 **In Linux/Unix environments**, you can use the `logtail.sh` script to check the running logs in real-time.
 
-*   **Check Application Logs**: `./logtail.sh app`
-    *   Outputs the contents of the `app/logs/app.log` file in real-time. (Most commonly used)
+*   **Check Default Application Logs**: `./logtail.sh root`
+    *   Outputs the contents of the `app/logs/root.log` file in real-time. (Console route logs are written to `console.log` and viewed via `./logtail.sh console`.)
+*   **Check HTTP Access Logs**: `./logtail.sh root-access`
+    *   Tails `app/logs/root-access.log` (Undertow/Netty HTTP access log) in real-time.
+*   **Check Scheduler Logs**: `./logtail.sh root-scheduler`
+    *   Checks the execution records in `app/logs/root-scheduler.log`.
 *   **Check Daemon Standard Output**: `./logtail.sh daemon-stdout`
-    *   Check JVM output or standard output logs that occur when the application starts.
-*   **Check Scheduler Logs**: `./logtail.sh scheduler`
-    *   Check the execution records of scheduled jobs.
+    *   Checks JVM output or standard output logs emitted when the application starts.
 
 > 💡 **Tip**\
 > Use the format `./logtail.sh [filename]` and omit the `.log` extension.
@@ -148,7 +150,7 @@ All logs of the application are stored in the `app/logs` directory.
 *   **Manual Execution (`daemon.bat`)**: Logs are output directly to the console window.
 *   **Service Execution**: You can check logs in real-time using PowerShell's `Get-Content` command.
     ```powershell
-    Get-Content -Path "app\logs\app.log" -Wait -Tail 100
+    Get-Content -Path "app\logs\root.log" -Wait -Tail 100
     ```
 
 ### 2.4. Service Installation and Management
@@ -198,7 +200,7 @@ Deployment scripts automatically detect whether they are running in a source mod
 
 *   **Behavior in Development Mode (`DEV_MODE=true`)**:
     *   `1-pull.sh`: Skips `git pull` to preserve uncommitted local changes and working tree state.
-    *   `2-build.sh`: Runs `mvn clean package` directly in the current module directory without navigating to `.build`, copying libraries into `app/lib`. (Avoids repeated snapshot downloads for fast local builds.)
+    *   `2-build.sh`: Runs `mvn $MAVEN_ARGS package -Dmaven.test.skip=true` directly in the current module directory without navigating to `.build` (omitting `clean`), copying libraries into `app/lib`. (Production builds run `-U clean package -Dmaven.test.skip=true`.)
     *   `3-deploy_config.sh` and `4-deploy_webapps.sh`: Skip directory wiping (`rm -rf`) and overwrite copying to preserve version-controlled local source files (`app/config`, `app/webapps`).
     *   This allows developers to safely test full deployment scripts such as `./5-pull_build_deploy.sh` locally without risking loss of uncommitted work or modifying version-controlled directories.
 
@@ -206,11 +208,11 @@ Deployment scripts automatically detect whether they are running in a source mod
 
 In single-machine or shared-directory cluster environments, concurrent full-build commands on all nodes (`All Nodes in Cluster`) could cause file lock and directory cleanup conflicts (such as `Failed to delete target` or `index.lock`).
 
-*   **Atomic Build Lock (`.build.lock`, `.pull.lock`)**:
-    *   The first node entering the build step acquires an atomic filesystem lock in the target directory and leads the Maven compile or Git pull operation.
-*   **Lock Waiting & Build Reuse (Redundant Compilation Skipping)**:
-    *   Other nodes that enter concurrently detect the active build and output `[BUILD LOCK] Another node is currently building... Waiting for completion...`.
-    *   Once the lead node finishes with `BUILD SUCCESS`, waiting nodes **skip redundant Maven compilation (`Skipping redundant Maven compilation.`) and immediately complete with success by reusing the fresh build artifacts**.
+*   **Atomic Build/Pull Lock (`.build.lock`, `.pull.lock`) & Stale Lock Recovery**:
+    *   The first node entering the step acquires an atomic filesystem lock (`mkdir`) in the target directory and leads the Maven compile or Git pull operation. If a lock-holding process terminates abnormally (detected via `kill -0`), waiting nodes automatically clean up the stale lock and take over.
+*   **Lock Waiting & 30s TTL Reuse (Redundant Work Skipping)**:
+    *   Other nodes entering concurrently detect the active lock and log `[BUILD LOCK] Another node ... is currently building... Waiting for active build to complete...`.
+    *   Once the lead node finishes successfully, a timestamp is recorded in a marker file (`.build.success`, `.pull.success`); nodes arriving within the TTL window (default 30 seconds) or waiting in queue **skip redundant Maven compilation (`Skipping redundant Maven compilation.`) or redundant Git pulls and immediately complete by deploying the fresh build artifacts**.
     *   This completely eliminates race conditions and reduces total cluster build time to 1/N.
 
 #### Git Branch and Tag Targeted Deployment Support (Target Branch / Tag Deployment)
@@ -250,7 +252,7 @@ BASE_DIR
 ├── app-restore/        # Workspace for restoring server-specific configurations (requires manual creation)
 ├── setup/              # Scripts for initial installation and service registration
 ├── app.conf            # Environment configuration file for deployment and operations
-└── *-sh|bat            # Deployment automation and operation scripts numbered 1 to 9
+└── *.sh|bat            # Deployment scripts (1-9) and operational wrappers (daemon.sh, service.sh, logtail.sh, etc.)
 ```
 
 *   **Role of the `.build/` Directory**:
@@ -281,16 +283,20 @@ Aspectow uses a single-instance `.lock` file and PID file within the same `baseP
    - `aspectran.workPath`: Runtime class compilation cache and workspace (`work` vs `work2`). **Must be separated per instance**.
    - `aspectran.tempPath` / `java.io.tmpdir` and `--temp-dir`: Temporary file storage (`temp` vs `temp2`). **Must be separated per instance**.
    - `aspectran.commandsPath`: Shell/Daemon IPC command pipe socket path (`cmd` vs `cmd2`). **Must be separated per instance**.
-   - `tow.server.listener.http.port`: HTTP listening port (`8082` vs `8092`, etc.). **Must be separated per instance**.
+   - `tow.server.listener.http.port` (`netty.server.listener.http.port` for Edge edition): HTTP listening port (`8081` vs `8092`, etc.). **Must be separated per instance**.
+   - `tow.context.*.session.cookieName` (`netty.context.*.session.cookieName` for Edge edition): Per-port session cookie name (`JSESSIONID_$PORT`) to avoid cookie collisions on the same host.
    - `aspectow.node.id`: Node identifier within a cluster (`node1` vs `node2`). **Must be separated per instance**.
 
 #### Step-by-Step Configuration Guide (Multi-Node Cluster Example)
 
 ##### Step 1: Maintain Common `app.conf`
-Keep the default `setup/app.conf` file as the shared configuration containing application name, deployment directory (`DEPLOY_DIR`), and common JVM options used across all instances on the server.
+Keep `BASE_DIR/app.conf` as the shared configuration containing application name (`APP_NAME`), deployment directory (`DEPLOY_DIR`), and common JVM options used across all instances on the server.
 
 ##### Step 2: Create Instance-Specific Execution Scripts (`daemon-node1.sh`, `daemon-node2.sh`)
-Copy the shared `setup/scripts/linux/daemon.sh` script to create dedicated scripts for each instance. Declare `NODE_ID`, `PORT`, and directory variables at the top of each script, and pass them via `ASPECTRAN_OPTS` and shell options (`--logs-dir`, `--temp-dir`).
+Copy the shared `setup/scripts/linux/daemon.sh` script to create dedicated scripts for each instance. Declare `NODE_ID`, `PORT`, and directory variables at the top of each script, and pass them via `export ASPECTRAN_OPTS` and shell options (`--logs-dir`, `--temp-dir`).
+
+> 💡 **Shared Database (Single Source of Truth)**\
+> When running Aspectow Console across multiple nodes, every node must point to the same shared database. For local multi-node testing with embedded H2, append `;AUTO_SERVER=TRUE` via `-Daspectow.console.config.db.h2.path_explicit=...;AUTO_SERVER=TRUE`; in production, configure an external RDBMS such as `aspectran.profiles.base.console=mariadb,console.ui` (omitting `console.ui` on headless worker nodes).
 
 ```bash
 #!/bin/sh
@@ -311,10 +317,10 @@ TEMP_DIR="$DEPLOY_DIR/temp2"
 COMMANDS_DIR="$DEPLOY_DIR/cmd2"
 LOGS_DIR="$DEPLOY_DIR/logs2"
 
-ASPECTRAN_OPTS="
+export ASPECTRAN_OPTS="
 -Duser.timezone=UTC
 -Daspectran.profiles.active=dev,gateway
--Daspectran.profiles.base.console=dev,h2
+-Daspectran.profiles.base.console=h2,console.ui
 -Daspectran.workPath=$WORK_DIR
 -Daspectran.tempPath=$TEMP_DIR
 -Daspectran.commandsPath=$COMMANDS_DIR
@@ -324,7 +330,7 @@ ASPECTRAN_OPTS="
 -Dtow.server.listener.http.port=$PORT
 -Dtow.context.root.session.cookieName=JSESSIONID_$PORT
 -Dtow.context.console.session.cookieName=JSESSIONID_$PORT
--Daspectow.console.config.db.h2.path_explicit=~/aspectow-console-demo-${NODE_ID}
+-Daspectow.console.config.db.h2.path_explicit=~/aspectow-console-demo;AUTO_SERVER=TRUE
 "
 
 "$DEPLOY_DIR/bin/jsvc-daemon.sh" \
@@ -339,7 +345,7 @@ ASPECTRAN_OPTS="
 Control each instance independently using its dedicated script.
 
 ```bash
-# Start and check status of node1 (port 8082 / node1)
+# Start and check status of node1 (e.g., port 8081 / node1)
 ./daemon-node1.sh start
 ./daemon-node1.sh status
 
