@@ -3,9 +3,9 @@ title: 멀티 컨텍스트 세션 구성 전략 및 패턴
 subheadline: Aspectow
 ---
 
-Aspectow는 Undertow 엔진을 기반으로 여러 웹 컨텍스트를 동시에 운영할 수 있는 멀티 컨텍스트 환경을 제공합니다. 이러한 환경에서 사용자의 상태(Session)를 어떻게 관리하고 공유할지는 애플리케이션의 아키텍처 설계에서 매우 중요한 부분입니다.
+Aspectow는 Undertow(Enterprise), Netty(Edge), Eclipse Jetty(Jetty Edition) 엔진을 기반으로 하나의 서버 인스턴스 내에서 여러 웹 컨텍스트를 동시에 운영할 수 있는 멀티 컨텍스트 환경을 제공합니다. 이러한 환경에서 사용자의 상태(Session)를 어떻게 관리하고 공유할지는 애플리케이션의 아키텍처 설계에서 매우 중요한 부분입니다.
 
-본 문서는 세 가지 핵심 컴포넌트(`SessionManager`, `SessionConfig`, `SessionStore`)의 조합을 통해 구현할 수 있는 세션 관리 패턴과 설정 시 주의사항을 설명합니다.
+본 문서는 세 가지 핵심 컴포넌트(`SessionManager`, `ServletSessionConfig`/`NettySessionConfig`, `SessionStore`)의 조합을 통해 구현할 수 있는 세션 관리 패턴과 설정 시 주의사항을 설명합니다.
 
 Aspectran 세션 매니저에 대한 보다 상세한 아키텍처와 핵심 컴포넌트 설명은 [Aspectran Session Manager: Deep Dive](/ko/docs/guides/aspectran-session-manager/) 문서를 참조하십시오.
 
@@ -19,7 +19,7 @@ Aspectran 세션 매니저에 대한 보다 상세한 아키텍처와 핵심 컴
 *   **특징**: 컨텍스트 간 간섭이 전혀 없어 가장 안전하며, 각 앱의 세션 정책(타임아웃 등)을 자유롭게 설정할 수 있습니다.
 
 ### 패턴 2: 세션 ID 공유 (Session ID Sharing)
-여러 컨텍스트가 **동일한 `ServletSessionConfig`(쿠키 설정)를 공유**하지만, `SessionManager`는 각자 가집니다.
+여러 컨텍스트가 **동일한 쿠키 설정(Undertow의 `ServletSessionConfig` 또는 Netty의 `NettySessionConfig`)을 공유**하지만, `SessionManager`는 각자 가집니다.
 *   **공유 범위**: 세션 ID(쿠키)만 공유. 브라우저는 모든 관련 컨텍스트에 대해 동일한 세션 쿠키를 전송합니다.
 *   **데이터 특징**: 세션 ID는 같아도 각 컨텍스트의 세션 데이터는 독립적입니다. 즉, A 컨텍스트에서 저장한 속성을 B 컨텍스트에서 읽을 수 없습니다.
 *   **추적성**: L7 로드밸런서의 Sticky Session을 위해 `routeId`가 설정된 경우, 세션 ID 접미사(`.routeId`)를 통해 어느 노드/경로에서 처리되는지 식별할 수 있습니다.
@@ -32,11 +32,11 @@ Aspectran 세션 매니저에 대한 보다 상세한 아키텍처와 핵심 컴
 
 ## 2. 설정 시 필수 주의 사항 (Best Practices)
 
-### ⚠️ 저장소 경로 중복 절대 금지 (각자 다른 매니저 사용 시)
-패턴 1 또는 패턴 2와 같이 **서로 다른 `SessionManager` 인스턴스들을 사용할 때, 이들이 동일한 물리적 디렉토리를 `SessionStore` 경로로 사용하게 해서는 절대 안 됩니다.**
+### ⚠️ 저장소 경로 및 Redis 키 공간 중복 절대 금지 (각자 다른 매니저 사용 시)
+패턴 1 또는 패턴 2와 같이 **서로 다른 `SessionManager` 인스턴스들을 사용할 때, 이들이 동일한 물리적 디렉터리나 동일한 Redis 키 공간을 `SessionStore`로 사용하게 해서는 절대 안 됩니다.**
 
-*   **위험 요소**: 각 `SessionManager`에는 만료된 세션 파일을 정리하는 `HouseKeeper`가 내장되어 있습니다. 만약 경로가 중복되면 서로 다른 매니저들이 같은 파일을 두고 삭제나 수정을 경쟁하게 되어 데이터 유실 및 파일 잠금(Lock) 오류가 발생합니다.
-*   **해결책**: 반드시 컨텍스트(매니저)별로 유일한 `baseDirectory`를 지정하십시오.
+*   **위험 요소**: 각 `SessionManager`에는 만료된 세션을 정리하는 `HouseKeeper`가 내장되어 있습니다. 만약 경로가 중복되면 서로 다른 매니저들이 같은 세션 파일이나 키를 두고 삭제·수정을 경쟁하게 되어 데이터 유실 및 파일 잠금(Lock) 오류가 발생합니다.
+*   **해결책**: 파일 세션(`FileSessionStoreFactoryBean`)은 반드시 컨텍스트(매니저)별로 유일한 **`storeDir`**을 지정하고(예: `%{system:aspectran.workPath:/work}/_sessions/root`, `_sessions/console`), Redis 세션(`DefaultLettuceSessionStoreFactoryBean`)을 사용할 때는 컨텍스트별로 Redis 데이터베이스 인덱스(`%{system:redis.uri}/10` vs `/11`) 등을 분리하십시오.
 
 ### ⚠️ `routeId` 설정과 L7 로드밸런서 연동 (권장)
 `SessionIdGenerator`에 `routeId`가 지정되면 생성되는 세션 ID 뒤에 접미사(`.routeId`)가 포함됩니다. 다중 WAS 노드로 클러스터링된 환경에서 L7 로드밸런서(HAProxy, Nginx, ALB 등)와 결합할 때 다음과 같은 이점이 있습니다.
@@ -63,25 +63,25 @@ Aspectran 세션 매니저에 대한 보다 상세한 아키텍처와 핵심 컴
 5.  하지만 브라우저에는 여전히 더 구체적인 경로를 가진 이전 쿠키가 우선순위로 남아있으므로, 다음 요청에서도 서버는 계속해서 세션을 새로 생성하게 됩니다. (세션 핑퐁 현상)
 
 #### 3) 해결책
-*   **쿠키 이름 분리 (가장 권장)**: 각 컨텍스트 또는 프로젝트마다 고유한 쿠키 이름을 부여하십시오 (예: `ROOT_JSESSIONID`, `APP_JSESSIONID`). 쿠키 이름이 다르면 경로가 겹치더라도 브라우저와 서버 간에 간섭이 전혀 발생하지 않습니다.
-*   **쿠키 경로 일치**: 쿠키 경로(`path`) 설정을 명시적으로 `/`로 강제하지 말고, 실제 해당 컨텍스트의 `contextPath`와 일치시키십시오.
+*   **쿠키 이름 분리 (가장 권장)**: 각 컨텍스트 또는 프로젝트마다 고유한 쿠키 이름을 부여하십시오 (예: `JSESSIONID`, `JSESSIONID_console`, `JSESSIONID_appmon`). Aspectow Console과 AppMon의 기본 내장 설정은 기본적으로 `JSESSIONID_console` / `JSESSIONID_appmon`과 컨텍스트 경로(`Path=/console`, `Path=/appmon`)를 사용하며, 동일 호스트 내 다중 포트 구동 시에도 `-Dtow.context.console.session.cookieName=JSESSIONID_8092` (Edge는 `-Dnetty.context.console.session.cookieName=...`)처럼 시스템 프로퍼티로 포트별 쿠키 이름을 손쉽게 분리할 수 있습니다.
+*   **쿠키 경로 일치**: 쿠키 경로(`path` / Netty의 `cookiePath`) 설정을 명시적으로 `/`로 강제하지 말고, 실제 해당 컨텍스트의 `contextPath`와 일치시키십시오.
 *   **세션 매니저 공유**: 데이터까지 공유해야 하는 설계라면 패턴 3과 같이 단일 `SessionManager` 인스턴스를 모든 컨텍스트가 공유하도록 설정하십시오.
 
 ### ⚠️ 별도 설정이 없는 경우의 기본 동작
-어떤 컨텍스트든 `SessionManager`를 명시적으로 설정하지 않으면 Undertow의 내장 세션 매니저가 기본으로 작동합니다. 정교한 세션 제어(신규 세션 타임아웃, 클러스터링 등)가 필요한 컨텍스트에만 Aspectran의 `SessionManager`를 설정하면 됩니다.
+Undertow나 Jetty와 같은 서블릿 기반 컨텍스트에서는 `SessionManager`를 명시적으로 설정하지 않으면 서블릿 컨테이너의 내장 인메모리 세션 매니저가 기본 작동합니다. 반면 **Netty 기반의 `Aspectow Edge`**는 서블릿 컨테이너가 아니므로 세션을 사용하려면 컨텍스트에 `NettySessionManager`를 명시적으로 연결해야 합니다. 정교한 세션 제어(신규 세션 타임아웃, 파일/Redis 영속화, 클러스터링 등)가 필요한 컨텍스트에 Aspectran의 `SessionManager`를 구성하십시오.
 
 ## 3. 설정 예시 (패턴 2: 세션 ID 공유, 데이터 격리)
 
-세션 저장소는 컨텍스트별로 분리되어 데이터는 격리되지만, 동일한 세션 ID를 공유하도록 설정하는 방식입니다. 이는 여러 컨텍스트를 넘나드는 사용자의 활동을 일관되게 추적(User Tracking)해야 하는 특수한 경우에 주로 사용됩니다.
+세션 저장소는 컨텍스트별로 분리되어 데이터는 격리되지만, 동일한 세션 ID를 공유하도록 설정하는 방식입니다. 이는 여러 컨텍스트를 넘나드는 사용자의 활동을 일관되게 추적(User Tracking)해야 하는 특수한 경우에 주로 사용됩니다. (Undertow의 `ServletSessionConfig`에서는 쿠키 이름 속성이 `name`이며, Netty의 `NettySessionConfig`에서는 `cookieName`임에 유의하십시오.)
 
 ```xml
 <!-- 공유할 세션 쿠키 설정 (보통 상위 경로로 설정) -->
 <bean id="tow.server.servletSessionConfig" class="io.undertow.servlet.api.ServletSessionConfig">
-    <property name="path">/</property>
-    <property name="cookieName">JSESSIONID</property>
+    <property name="path" value="/"/>
+    <property name="name" value="JSESSIONID"/>
 </bean>
 
-<!-- 컨텍스트 A의 매니저: 세션 ID는 공유하지만 데이터는 별도 디렉토리에 저장 -->
+<!-- 컨텍스트 A의 매니저: 세션 ID는 공유하지만 데이터는 별도 디렉터리에 저장 -->
 <bean id="tow.appmon.sessionManager" class="com.aspectran.undertow.server.session.TowSessionManager">
     <property name="sessionManagerConfig">
         <bean class="com.aspectran.core.context.config.SessionManagerConfig">
@@ -94,7 +94,7 @@ Aspectran 세션 매니저에 대한 보다 상세한 아키텍처와 핵심 컴
     </property>
     <property name="sessionStore">
         <bean class="com.aspectran.core.component.session.FileSessionStoreFactoryBean">
-            <property name="storeDir">/app/work/_sessions/appmon</property> <!-- 경로 분리 필수 -->
+            <property name="storeDir">%{system:aspectran.workPath:/work}/_sessions/appmon</property> <!-- 경로 분리 필수 -->
         </bean>
     </property>
 </bean>
@@ -102,4 +102,4 @@ Aspectran 세션 매니저에 대한 보다 상세한 아키텍처와 핵심 컴
 
 ## 4. 결론
 
-Aspectow의 세션 설정은 유연하지만, **"하나의 디렉토리는 하나의 SessionManager 인스턴스만 관리해야 한다"**는 원칙을 반드시 지켜야 합니다. 세션 공유가 필요한 경우 ID만 공유할지(패턴 2), 아니면 단일 매니저 공유를 통해 데이터까지 공유할지(패턴 3)를 설계 단계에서 명확히 결정하십시오.
+Aspectow의 세션 설정은 유연하지만, **"하나의 저장소 경로(`storeDir`) 또는 Redis DB 공간은 하나의 SessionManager 인스턴스만 관리해야 한다"**는 원칙을 반드시 지켜야 합니다. 세션 공유가 필요한 경우 ID만 공유할지(패턴 2), 아니면 단일 매니저 공유를 통해 데이터까지 공유할지(패턴 3)를 설계 단계에서 명확히 결정하십시오.
