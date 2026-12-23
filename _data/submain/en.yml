@@ -1,7 +1,7 @@
 aspectran:
   hero:
     title: Sustainable Simplicity
-    lead: Build flexible, environment-independent applications with a component-oriented framework designed for longevity.
+    lead: Build everything from lightweight CLI and daemon tools to Jakarta EE 11 web services and protocol-neutral SSE streams with one clean, environment-independent architecture.
     icon: bi-gear-wide-connected
     buttons:
       - title: Why Aspectran?
@@ -23,10 +23,10 @@ aspectran:
       cards:
         - title: Official User Guide
           url: /en/docs/guides/aspectran-user-guide/
-          description: A comprehensive guide to understanding Aspectran's core philosophy, architecture, and key components.
+          description: A comprehensive guide to Aspectran's core philosophy, architecture, and key components—from IoC/DI and AOP to Translets, scheduling, and streaming.
         - title: Technical Overview
           url: /en/docs/guides/aspectran-overview/
-          description: Understand the core design patterns and how Aspectran achieves true environmental independence.
+          description: Understand the core design patterns and adapter-based environmental independence spanning Shell, Daemon, Servlet, Netty, and Undertow.
       tags:
         - title: Basic Config
           url: /en/docs/guides/aspectran-configuration/
@@ -80,10 +80,10 @@ aspectran:
       cards:
         - title: Translets in Practice
           url: /en/docs/guides/practical-guide-to-translets/
-          description: Step-by-step instructions on effectively designing and implementing Translets for real-world scenarios.
+          description: Step-by-step instructions on designing Translets as unified entry points for REST APIs, views, and streaming responses.
         - title: Shell Greeting & Styling
           url: /en/docs/guides/practical-guide-to-shell-greetings/
-          description: Learn how to customize and style your CLI environment's greeting messages using ANSI markup and tokens.
+          description: Learn how to customize and style your Aspectran Shell startup greetings and prompts using ANSI markup and tokens.
       tags:
         - title: Standard REST Response
           url: /en/docs/guides/practical-guide-to-rest-response/
@@ -109,7 +109,7 @@ aspectran:
       cards:
         - title: Integrated Architecture
           url: /en/docs/guides/aspectran-architecture/
-          description: Comprehensive analysis of Aspectran's internal structure and design philosophy.
+          description: Deep dive into Aspectran's internal architecture—from ActivityContext building and lock-free bean scopes to lazy sessions and async execution.
         - title: Architecture Diagrams
           url: /en/docs/guides/aspectran-architecture-diagrams/
           description: Shows the architecture of Aspectran from various perspectives.
@@ -120,7 +120,7 @@ aspectran:
 aspectow:
   hero:
     title: High-Performance WAS & Management Platform
-    lead: A web application platform offering reliable enterprise web server features integrated with cluster control, remote commands, distributed scheduling, and real-time monitoring.
+    lead: An all-in-one enterprise Java platform uniting proven web runtimes (Undertow, Netty, Jetty) with cluster orchestration, automated setup & deployment, distributed scheduling, a Vue 3 Web Console, and real-time AppMon observability.
     icon: bi-layers-half
     buttons:
       - title: Why Aspectow?
@@ -147,16 +147,16 @@ aspectow:
       cards:
         - title: Aspectow Enterprise Configuration Guide
           url: /en/docs/aspectow/configuration-guide/
-          description: Systematic guide to the server structure and advanced configurations of Undertow-powered Aspectow Enterprise.
+          description: Systematic guide to the server structure and advanced configurations of JBoss Undertow (Jakarta EE 11)-powered Aspectow Enterprise.
         - title: Aspectow Edge Configuration Guide
           url: /en/docs/aspectow/edge-configuration-guide/
-          description: Configuration guide for Aspectow Edge, featuring Netty, Java 21 Virtual Threads, and a Headless Console context.
+          description: Configuration guide for Aspectow Edge, combining Netty, Java 21 Virtual Threads, and a Headless Console context without Servlet overhead.
         - title: Node Manager Guide
           url: /en/docs/aspectow/node-manager/
-          description: Detailed guide to the core Control Plane library that organically binds distributed multi-node clusters and controls routing.
+          description: Guide to the core control-plane library governing multi-node cluster membership, routing, and message relay across Direct and Redis Gateway topologies.
         - title: Deployment & Service Operations
           url: /en/docs/aspectow/deployment-and-operations/
-          description: Learn how to deploy and manage applications as services across different operating systems.
+          description: Covers automated builds, config recovery, and OS service registration (systemd / Windows Service) via the setup toolkit as well as manual daemon control.
       tags:
         - title: Aspectow Overview
           url: /en/docs/aspectow/overview/
@@ -172,16 +172,16 @@ aspectow:
       cards:
         - title: Console Overview & Architecture
           url: /en/docs/aspectow/console-overview/
-          description: Introduces the embedded console architecture, Direct & Gateway (Redis Pub/Sub) pipelines, and key configurations.
+          description: Introduces the No-Build Vue 3 hybrid SPA architecture, Direct & Gateway (Redis Pub/Sub) pipelines, and embedded management design.
         - title: Screen & Feature Guide
           url: /en/docs/aspectow/console/feature-guide/
-          description: Screen-by-screen guide for node health monitoring, bulk control, remote command center, scheduler, Vault, and developer tools.
+          description: Screen-by-screen guide for cluster control, remote build & deployment, command center, scheduler, Vault, and framework component inspectors.
         - title: Operational Security Guide
           url: /en/docs/aspectow/console/security-architecture/
-          description: Operational security guide covering dedicated management node architecture, IP restrictions, built-in security mechanisms, and checklists.
+          description: Operational security guide covering dedicated management nodes, session IP binding (STRICT/RELAXED/NONE), RBAC, PBE security, and checklists.
         - title: PWA & Web Push Notification Guide
           url: /en/docs/aspectow/console/pwa-and-notification-guide/
-          description: User guide for installing Console as a standalone desktop/mobile PWA and managing real-time Web Push and in-app notifications.
+          description: User guide for installing Console as a standalone PWA and managing background Web Push and foreground SSE real-time notifications.
       tags:
         - title: Console Config Guide
           url: /en/docs/aspectow/console/configuration-guide/
@@ -205,7 +205,7 @@ aspectow:
       cards:
         - title: Aspectow AppMon
           url: /en/docs/aspectow/appmon-overview/
-          description: Real-time monitoring solution providing Canvas traffic flow visualization, JVM resource metrics, and reverse log tailing.
+          description: Real-time monitoring solution delivering Black-Hole & Prism Canvas traffic flow, metric sparklines & inline charts, stateless request tracking, and reverse log tailing.
       tags:
         - title: Dashboard Guide
           url: /en/docs/aspectow/appmon/dashboard-guide/

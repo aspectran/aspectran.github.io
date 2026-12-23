@@ -1,7 +1,7 @@
 aspectran:
   hero:
     title: 지속 가능한 단순성
-    lead: 컴포넌트 기반 아키텍처와 환경 독립성을 통해 복잡한 애플리케이션 개발을 혁신하세요.
+    lead: 컴포넌트 기반 아키텍처와 환경 독립성을 바탕으로, 경량 CLI·데몬부터 Jakarta EE 11 웹·비동기 SSE 스트리밍까지 하나의 일관된 모델로 개발하세요.
     icon: bi-gear-wide-connected
     buttons:
       - title: Why Aspectran?
@@ -23,10 +23,10 @@ aspectran:
       cards:
         - title: 사용자 가이드
           url: /ko/docs/guides/aspectran-user-guide/
-          description: Aspectran의 핵심 철학과 아키텍처, 주요 구성 요소를 체계적으로 다루는 종합 가이드입니다.
+          description: IoC/DI 빈, AOP, Translet, 스케줄링과 스트리밍까지 Aspectran의 핵심 철학과 실행 모델을 체계적으로 다루는 공식 가이드입니다.
         - title: 프레임워크 개요
           url: /ko/docs/guides/aspectran-overview/
-          description: 핵심 설계 패턴과 컴포넌트 기반 관리 방식을 이해합니다.
+          description: 핵심 설계 패턴과 Shell·Daemon·Servlet·Netty·Undertow를 아우르는 어댑터 기반 환경 독립성을 이해합니다.
       tags:
         - title: 기본 구성
           url: /ko/docs/guides/aspectran-configuration/
@@ -80,10 +80,10 @@ aspectran:
       cards:
         - title: Translet 실무 활용
           url: /ko/docs/guides/practical-guide-to-translets/
-          description: 애플리케이션의 진입점인 Translet을 설계하고 구현하는 실무 지침입니다.
+          description: 요청 진입점인 Translet을 설계하고 REST·뷰·비동기 스트리밍 응답을 깔끔하게 구현하는 실무 지침입니다.
         - title: 쉘 그리팅 및 스타일링
           url: /ko/docs/guides/practical-guide-to-shell-greetings/
-          description: ANSI 마크업과 토큰을 사용하여 CLI 시작 메시지를 커스터마이징합니다.
+          description: ANSI 마크업과 토큰을 사용하여 Aspectran Shell 시작 메시지와 프롬프트를 개성 있게 스타일링합니다.
       tags:
         - title: 표준 REST 응답 처리
           url: /ko/docs/guides/practical-guide-to-rest-response/
@@ -109,7 +109,7 @@ aspectran:
       cards:
         - title: 통합 아키텍처
           url: /ko/docs/guides/aspectran-architecture/
-          description: Aspectran의 내부 구조와 설계 철학에 대한 심층 분석 보고서입니다.
+          description: ActivityContext 빌드부터 락 없는 빈 스코프, 지연 세션, 비동기 실행 엔진까지 내부 설계 철학을 심층 분석합니다.
         - title: 아키텍처 다이어그램
           url: /ko/docs/guides/aspectran-architecture-diagrams/
           description: Aspectran의 아키텍처를 다양한 관점에서 표현한 다이어그램입니다.
@@ -120,7 +120,7 @@ aspectran:
 aspectow:
   hero:
     title: 고성능 WAS & 관제 플랫폼
-    lead: 신뢰할 수 있는 엔터프라이즈 웹 서버 기능과 클러스터 관리, 원격 명령, 분산 스케줄링 및 실시간 관제를 통합 제공하는 웹 애플리케이션 플랫폼입니다.
+    lead: 검증된 Java 웹 런타임(Undertow·Netty·Jetty) 위에 클러스터 제어, 원격 빌드·배포, 분산 스케줄링, Vue 3 웹 콘솔(Console)과 실시간 모니터링(AppMon)을 통합 제공하는 올인원 엔터프라이즈 플랫폼입니다.
     icon: bi-layers-half
     buttons:
       - title: Why Aspectow?
@@ -147,16 +147,16 @@ aspectow:
       cards:
         - title: Aspectow Enterprise 구성 가이드
           url: /ko/docs/aspectow/configuration-guide/
-          description: JBoss Undertow와 서블릿/JSP 엔진을 탑재한 Aspectow Enterprise의 서버 구조 및 상세 설정 지침을 제공합니다.
+          description: JBoss Undertow(Jakarta EE 11)와 서블릿/JSP 엔진을 탑재한 Aspectow Enterprise의 서버 구조 및 상세 설정 지침을 제공합니다.
         - title: Aspectow Edge 구성 가이드
           url: /ko/docs/aspectow/edge-configuration-guide/
-          description: Netty와 Java 21 가상 스레드, 그리고 Headless Console 컨텍스트 기반의 초경량 마이크로서비스 서버 설정 지침을 제공합니다.
+          description: 서블릿 오버헤드 없이 Netty, Java 21 가상 스레드, Headless Console을 결합한 초경량 마이크로서비스 서버 구성 가이드입니다.
         - title: Node Manager 가이드
           url: /ko/docs/aspectow/node-manager/
-          description: 분산 멀티 노드 클러스터를 유기적으로 결합하고 라우팅 및 릴레이 패킷을 통제하는 핵심 제어 평면 라이브러리 가이드입니다.
+          description: Direct 및 Redis Gateway 토폴로지에서 멀티 노드 클러스터 멤버십, 라우팅, 릴레이 패킷을 제어하는 핵심 컨트롤 플레인 가이드입니다.
         - title: 배포 및 서비스 운영
           url: /ko/docs/aspectow/deployment-and-operations/
-          description: 애플리케이션을 배포하고 다양한 운영체제에서 데몬/서비스로 관리하는 방법을 배웁니다.
+          description: setup 툴킷을 활용한 격리 빌드·설정 복구·OS 서비스(systemd / Windows Service) 등록부터 수동 프로세스 제어까지 다룹니다.
       tags:
         - title: Aspectow 개요
           url: /ko/docs/aspectow/overview/
@@ -172,16 +172,16 @@ aspectow:
       cards:
         - title: Console 개요 및 아키텍처
           url: /ko/docs/aspectow/console-overview/
-          description: 노드 내장형 관제 아키텍처, Direct 및 Gateway (Redis Pub/Sub) 통신 파이프라인과 주요 구성을 소개합니다.
+          description: No-Build Vue 3 하이브리드 SPA 구조와 Direct·Gateway(Redis Pub/Sub) 통신 파이프라인, 내장형 관제 아키텍처를 소개합니다.
         - title: 주요 화면 및 기능 가이드
           url: /ko/docs/aspectow/console/feature-guide/
-          description: 노드 생존 감시, 일괄 제어, 원격 명령 센터, 분산 스케줄러, Vault 및 개발자 도구의 화면별 세부 안내서입니다.
+          description: 클러스터 노드 제어, 원격 빌드·배포, 원격 명령, 분산 스케줄러, Vault 및 프레임워크 인스펙터의 화면별 세부 안내서입니다.
         - title: 운영 보안 아키텍처 가이드
           url: /ko/docs/aspectow/console/security-architecture/
-          description: 엔터프라이즈 전용 관리 노드 분리 아키텍처, IP 통제 방안, 내장 보안 메커니즘 및 체크리스트 가이드입니다.
+          description: 관리 노드 분리 아키텍처, 세션 IP 바인딩(STRICT/RELAXED/NONE), RBAC·PBE 보안 메커니즘 및 운영 보안 체크리스트를 제공합니다.
         - title: PWA 앱 설치 및 Web Push 알림 가이드
           url: /ko/docs/aspectow/console/pwa-and-notification-guide/
-          description: Console을 독립형 데스크톱·모바일 앱(PWA)으로 설치하고, 표준 Web Push 및 실시간 인앱 알림을 수신·관리하는 안내서입니다.
+          description: Console을 독립형 앱(PWA)으로 설치하고, 백그라운드 Web Push와 포그라운드 SSE 실시간 알림을 수신·관리하는 안내서입니다.
       tags:
         - title: Console 구성 가이드
           url: /ko/docs/aspectow/console/configuration-guide/
@@ -205,7 +205,7 @@ aspectow:
       cards:
         - title: Aspectow AppMon
           url: /ko/docs/aspectow/appmon-overview/
-          description: Canvas 트래픽 시각화, JVM 리소스 메트릭 및 역방향 로그 테일링을 제공하는 실시간 관제 솔루션입니다.
+          description: 블랙홀·프리즘 Canvas 트래픽 플로우, 메트릭 스파크라인·인라인 차트, 무상태 요청 추적 및 역방향 로그 테일링을 제공하는 실시간 관제 솔루션입니다.
       tags:
         - title: 대시보드 가이드
           url: /ko/docs/aspectow/appmon/dashboard-guide/
