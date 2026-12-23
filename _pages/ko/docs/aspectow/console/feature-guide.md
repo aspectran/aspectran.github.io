@@ -9,26 +9,25 @@ Aspectow Console은 Aspectran 프레임워크 기반 애플리케이션의 모�
 
 ### 콘솔 레이아웃 구조
 
-*   **좌측 사이드바 (Sidebar)**: Management, Security, Framework, Utilities, Governance 섹션으로 구분된 계층형 내비게이션 메뉴입니다. 사용자의 계정 역할(Role) 및 권한(Permission)에 따라 접근 가능한 메뉴만 활성화됩니다.
-*   **상단 헤더 (Top Bar)**: 현재 페이지의 위치 경로(Breadcrumb), 글로벌 검색, 시스템 환경 프로필 정보와 함께, 실시간 미확인 알림 건수를 나타내는 **알림 벨(🔔) 버튼**, 시스템 모니터링 경보 및 수신 설정을 제어하는 **알림 센터 모달 호출기**, 그리고 데스크톱 앱으로 즉시 설치할 수 있는 **PWA 설치(`Install`) 버튼**이 위치합니다.
-*   **우측 하단 프로필 & 로그아웃**: 로그인한 사용자의 닉네임, 계정명, 아바타 및 로그아웃 버튼이 위치합니다.
+*   **좌측 사이드바 (Sidebar)**: `Management`(Cluster, Framework, Security), `Utilities`(Developer Tools), `Governance`(Accounts), `Administration`(System Settings) 그룹으로 구성된 계층형 내비게이션 메뉴입니다. 사용자의 계정 역할(Role) 및 권한(Permission)에 따라 접근 가능한 메뉴만 활성화됩니다. 사이드바 최하단 영역(`.user-container`)에는 로그인한 사용자의 닉네임, 역할, 프로필 메뉴 및 로그아웃 버튼이 위치합니다.
+*   **상단 헤더 (Top Bar)**: 좌측에 사이드바 접기/펼치기 토글 버튼과 현재 페이지의 위치 경로(Breadcrumb)가 위치하며, 우측에는 데스크톱·모바일 앱으로 즉시 설치할 수 있는 **PWA 설치(`Install`) 버튼**, 실시간 미확인 알림 건수를 나타내는 **알림 벨(🔔) 버튼**, Console 버전 및 라이선스 정보를 안내하는 **About Console(`?`) 버튼**, 그리고 라이트/다크/자동 테마를 전환하는 **테마 토글러(Light/Dark/Auto)**가 위치합니다.
 
 ## 2. 홈 대시보드
 
-Console에 로그인하면 처음 나타나는 중앙 제어판으로, 전체 시스템의 상태를 한눈에 파악하고 주요 모듈로 빠르게 진입할 수 있도록 돕습니다.
+Console에 로그인하면 처음 나타나는 중앙 제어판으로, 전체 시스템의 가동 상태를 한눈에 파악하고 주요 모듈로 빠르게 진입할 수 있도록 돕습니다.
 
 {% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-home-dashboard.png" alt="Aspectow Console Home Dashboard" %}
 
 ### 웰컴 헤드라인 및 안내
 
-화면 상단에는 `Aspectow Management Console` 타이틀과 함께 현재 가동 중인 시스템을 환영하는 메세지가 위치하며, 시스템 전체의 가동 헬스 스태터스를 시각적으로 전달합니다.
+화면 상단에는 `Aspectow Management Console` 타이틀과 함께 시스템 개요 안내가 위치하며, 하단의 클러스터 노드 상태 그리드를 통해 시스템 전체의 가동 헬스 스태터스를 시각적으로 전달합니다.
 
-### 핵심 모듈 바로가기 카드
+### 핵심 모듈 바로가기 카드 및 클러스터 상태 그리드
 
-*   **Live Monitoring 카드**: 실시간 트래픽, JVM 메모리 힙, 쓰레드 풀 및 액티비티 모니터링 화면(`Aspectow AppMon`)으로 즉시 이동합니다.
-*   **Cluster Operations 카드**: 클러스터 노드 상태 조회, 원격 명령 실행, 스케줄러 관리 화면으로 이동합니다.
-*   **Security & Vault 카드**: PBE 암호화 토큰 관리 및 시스템 암호화 설정 화면으로 이동합니다.
-*   **Developer Tools 카드**: AsEL 테스터, 와일드카드 검증기, APON 컨버터 등 런타임 개발 도구 모음으로 진입합니다.
+*   **Live Monitoring 카드**: 실시간 트래픽, JVM 메모리 힙, 스레드 풀, 활성 세션 및 로그 스트리밍 모니터링 화면(`Aspectow AppMon`)으로 즉시 이동합니다.
+*   **Cluster Nodes 카드**: 클러스터 노드 상태 조회, 헬스 체크, 일시 정지/재개 및 원격 재시작 제어 화면으로 이동합니다.
+*   **Identity & Access 카드**: 사용자 계정 생성·수정, 로그인 이력, 보안 감사 로그 및 역할별 권한 관리 화면으로 이동합니다.
+*   **Cluster Status 그리드**: 바로가기 카드 하단에 배치되어 클러스터 내 각 노드의 연결 상태(Live/Dead), 서비스 URL, 응답 지연 및 `direct` `Ping` 헬스 체크 결과를 실시간 카드로 표시합니다.
 
 ## 3. 클러스터 관리 화면군
 
@@ -138,6 +137,7 @@ Console에 로그인하면 처음 나타나는 중앙 제어판으로, 전체 �
 *   **검색 및 필터 패널**:
     *   **Target Node**: 특정 노드 또는 전체 노드로 필터링합니다.
     *   **Status**: 실행 결과 상태(`SUCCESS`, `FAILED`, `RUNNING`, `CANCELLED`)별로 조회합니다.
+    *   **Build Period**: `Today`, `7D`, `30D` 빠른 프리셋 버튼 및 시작일/종료일 날짜 범위를 지정하여 기간별 이력을 조회합니다.
     *   **Keyword Search**: Execution ID, 스크립트명, 커밋 해시, 실행자(Requester) 계정명 등 통합 키워드 검색을 지원합니다.
 *   **감사 이력 테이블**:
     *   각 행마다 Execution ID, 대상 노드, 스크립트명, 실행자, 실행 상태 뱃지, Git 커밋 변경 내역(Before 커밋 → After 커밋 및 브랜치명), 시작 시각, 소요 시간(Duration), SHA-256 무결성 검증 뱃지가 표시됩니다.
@@ -145,38 +145,43 @@ Console에 로그인하면 처음 나타나는 중앙 제어판으로, 전체 �
     *   **Integrity Check 배너**: SHA-256 암호학적 해시 검증을 통해 저장된 실행 기록과 로그가 위변조되지 않았음을 증명하는 `Cryptographically Valid & Untampered` 녹색 뱃지를 출력합니다.
     *   **상세 검증 속성**: Execution ID(빌드 콘솔 바로가기 링크 포함), 타겟 노드, 실행 스크립트, 실행자, 실행 상태 및 종료 코드(Exit Code), 시작/종료 시각, 정확한 소요 시간(초 단위), Git 브랜치, Before/After 커밋 해시, Git 커밋 메시지, SHA-256 Digest 해시 전문, 및 실행 실패 시 상세 에러 요약(Error Summary)을 제공합니다.
 *   **터미널 로그 뷰어 모달 (`Logs` 버튼)**:
-    *   데이터베이스에 영구 보존된 당시의 전체 콘솔 출력 스트림을 실시간 복원하여 ANSI 컬러 터미널 창으로 렌더링합니다.
+    *   데이터베이스에 영구 보존된 당시의 전체 콘솔 출력 스트림(`Console Output Stream`)을 실시간 복원하여 ANSI 컬러 터미널 창으로 렌더링합니다.
+    *   **Line Nos & Word Wrap 토글**: 로그 행 번호 표시(`Line Nos`) 및 긴 라인 자동 줄바꿈(`Word Wrap`) 옵션을 즉시 전환할 수 있습니다.
     *   **Download Full Log 버튼**: 당시 출력된 전체 텍스트 로그를 로컬 PC로 즉시 다운로드합니다.
 
 > **심화 가이드**: 원격 배포 파이프라인의 내부 아키텍처, 프로세스 독립적 안전 재시작(`DetachedRestartRunner`), 다중 노드 빌드 락 메커니즘 및 릴리즈 운영 정책에 대한 상세한 내용은 [Aspectow Console 빌드 및 배포 가이드](/ko/docs/aspectow/console/build-and-deployment/) 문서를 참조하십시오.
 
 ### 3.3. 원격 명령 센터
 
-클러스터 내의 원하는 대상 노드로 대화형 원격 명령(CLI/Shell Command)을 발송하고 결과를 확인하는 Command Center입니다.
+클러스터 내의 원하는 대상 노드로 원격 명령(System Info, Execute Translet, APON/JSON 기반 관리자 명령 등)을 발송하고 취합된 결과를 확인하는 Command Center입니다.
 
 {% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-remote-commands.png" alt="Remote Commands Center Screen" %}
 
 #### 화면 레이아웃
 
-좌측의 350px 고정 폭 **명령 히스토리 패널**과 우측의 **대상 선택기, 명령 에디터, 콘솔 출력 패널**로 분할되어 있습니다.
+좌측의 **명령 실행 이력(Execution History) 패널**과 우측의 **명령 작성(대상 노드·명령 입력) 및 통합 결과 출력(Command Result) 패널**로 분할되어 있습니다.
 
-#### 대상 선택기
+#### 대상 선택기 (`Target Nodes`)
 
-명령을 수행할 대상을 선택합니다. `All Active Nodes`를 선택하면 클러스터 전체 노드에서 동시 실행되며, 특정 노드를 선택하면 해당 단일 노드로만 명령이 수신됩니다.
+명령을 수행할 클러스터 대상을 4가지 모드로 유연하게 선택합니다:
+*   **All Service Nodes**: 콘솔 노드를 제외한 전체 서비스 노드로 명령을 발송합니다.
+*   **All Nodes in Cluster**: 콘솔 노드를 포함한 클러스터 내 모든 노드로 일괄 발송합니다.
+*   **Specific Group**: 특정 노드 그룹을 지정하여 해당 그룹 소속 노드들로 발송합니다.
+*   **Individual Node**: 특정 단일 노드만 지정하여 명령을 발송합니다.
 
-#### 명령 에디터
+#### 명령 에디터 및 템플릿 (`Load Template`)
 
-수행할 쉘 명령(Shell Command)이나 Aspectran 관리자 명령을 작성하는 입력창입니다. 멀티 라인 스크립트 작성을 지원하며 `Execute` 버튼을 누르면 비동기 명령 버스를 통해 명령이 수신 및 실행됩니다.
+수행할 프레임워크 명령이나 파라미터 페이로드를 작성하는 입력창입니다. 우측 상단의 **`Load Template`** 드롭다운을 통해 자주 쓰는 명령 템플릿(`System Info`, `Execute Translet`, 및 `SUPER_ADMIN` 전용 `Restart Daemon`)을 즉시 에디터에 채울 수 있습니다. 작성 후 **`Dispatch Command`** 버튼을 클릭하면 비동기 명령 버스를 통해 대상 노드로 명령이 전달 및 실행됩니다.
 
-#### 실시간 콘솔 출력
+#### 통합 명령 결과 출력 (`Command Result`)
 
-명령 실행 결과가 노드별 탭(Tab)으로 구분되어 실시간 스트리밍됩니다.
-*   **Standard Output**: 일반 실행 결과는 표준 흰색/밝은 텍스트로 출력됩니다.
-*   **Standard Error**: 실행 실패나 에러 메시지는 빨간색 텍스트로 명확히 구분 출력됩니다.
+대상 노드들로부터 반환된 실행 결과가 하나의 통합 결과 패널에 `[Node: {nodeId}]` 헤더 블록 단위로 구분되어 출력됩니다.
+*   **Success / Error 구분**: 정상 응답과 오류 응답이 시각적으로 구분되어 표시되며, 다중 노드 동시 실행 시 각 노드별 응답을 위아래로 한눈에 비교할 수 있습니다.
+*   **Copy All 버튼**: 패널 상단의 복사 버튼을 눌러 취합된 전체 노드 실행 결과를 클립보드로 일괄 복사할 수 있습니다.
 
-#### 명령 히스토리 패널
+#### 명령 실행 이력 패널 (`Execution History`)
 
-과거 실행했던 명령들의 기록이 타임스탬프, 타겟 노드, 성공/실패 뱃지, 명령 텍스트 미니 프리뷰 형태로 저장됩니다. 히스토리 항목을 클릭하면 작성 중이던 에디터에 해당 명령과 타겟 설정이 즉시 복원되어 손쉽게 재실행할 수 있습니다.
+과거 실행했던 명령들의 기록이 타임스탬프, 타겟 노드 요약, 성공/실패 뱃지, 명령 텍스트 미리보기 형태로 저장됩니다. 히스토리 항목을 클릭하면 작성 에디터에 해당 명령과 타겟 설정이 즉시 복원되어 손쉽게 재실행할 수 있습니다.
 
 ### 3.4. 스케줄러 관리자
 
@@ -194,24 +199,21 @@ Console에 로그인하면 처음 나타나는 중앙 제어판으로, 전체 �
 
 #### 상세 보기 뷰
 
-노드 셀렉터를 통해 선택한 특정 노드의 스케줄러 서비스를 집중 모니터링하고 잡(Job)을 동적으로 통제하는 뷰 모드입니다.
+노드 셀렉터를 통해 선택한 특정 노드의 스케줄러 서비스를 집중 모니터링하고 스케줄 및 잡(Job)을 동적으로 통제하는 뷰 모드입니다.
 
 {% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-scheduler-detail-view.png" alt="Scheduler Manager Detail View Screen" %}
 
-*   **스케줄러 서비스 카드**: 선택된 노드에 등록된 스케줄러 서비스명, 전체 잡 수, 활성 크론 수, Running/Paused 가동 상태 뱃지를 보여줍니다.
-*   **격리 모드 안내**: 해당 스케줄러 잡이 특정 노드에 전속되어 실행 중인지, 클러스터 공유 분산 락(Distributed Lock) 기반으로 구동 중인지를 황색 경고 아이콘으로 안내합니다.
-*   **스케줄 잡 상세 테이블**: 각 배치 잡의 이름, Trigger Type(Cron vs Simple Interval), Cron 표현식(예: `0 0/5 * * * ?` - 5분 주기로 실행), 다음 실행 예정 시각, 직전 실행 시각 및 수동 실행 상태 뱃지를 제공합니다.
-*   **잡 동적 제어 버튼**:
-    *   `Pause` / `Resume`: 특정 잡의 자동 실행을 일시 정지하거나 다시 재개합니다.
-    *   `Job Details`: 잡에 정의된 세부 파라미터 및 실행 히스토리 모달을 불러옵니다.
-*   **선택 노드 전용 스케줄러 로그 콘솔**: 선택한 특정 노드에서 발생하는 스케줄러 실행 로그만 필터링하여 실시간 테일링으로 관찰할 수 있습니다.
+*   **스케줄러 서비스 카드**: 선택된 노드에 등록된 스케줄러 서비스명(`serviceName`)과 소속 컨텍스트(`Context: {contextName}`), 전체 스케줄 및 활성 잡 수량을 한눈에 보여줍니다.
+*   **스케줄 목록 및 격리(`Isolated`) 상태 표시**: 각 스케줄 항목마다 **Schedule ID**, **Trigger / Expression**(예: Cron 표현식 `0 0/5 * * * ?` 또는 Simple Interval), 현재 상태 뱃지(`ACTIVE` / `DISABLED`), 그리고 활성/비활성 토글 스위치를 제공합니다. 특정 노드에 단독 격리 실행되도록 설정된 스케줄(`isolated`)에는 자물쇠(Lock) 아이콘이 함께 표시되며 원격 오조작을 막기 위해 토글 스위치가 비활성화(`disabled`) 상태로 보호됩니다.
+*   **확장 가능한 하위 잡 목록 (`Jobs in this Schedule`)**: 각 스케줄 행을 펼치면 해당 스케줄에 연결된 개별 잡(`translet` 실행 대상 및 개별 활성/비활성 스위치)이 하위 리스트로 표시되어 스케줄 단위뿐 아니라 개별 잡 단위까지 동적으로 제어할 수 있습니다.
+*   **실시간 스케줄러 로그 (`Live Scheduler Logs`)**: 선택한 특정 노드에서 발생하는 스케줄러 실행 로그만 필터링하여 실시간 테일링으로 관찰할 수 있으며, 로그 창 최상단으로 스크롤 시 과거 로그를 불러오는 **역방향 무한 스크롤(`Loading previous logs...`)**을 지원합니다.
 
 #### 스케줄러 일괄 제어 모달
 
 {% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-scheduler-bulk-control.png" alt="Scheduler Manager Bulk Control Modal" %}
 
-클러스터 내 여러 노드에 분산 등록된 특정 스케줄(Schedule)이나 잡(Job)을 상대로 한 번에 일괄 제어 명령을 하사합니다.
-*   **1. Select Target Nodes**: `Select All` / `Deselect All` 버튼을 통해 클러스터 내 모든 노드 또는 특정 그룹/노드 체크박스를 선택/해제합니다.
+클러스터 내 여러 노드에 분산 등록된 특정 스케줄(Schedule)이나 잡(Job)을 상대로 한 번에 일괄 제어 명령을 실행합니다.
+*   **1. Select Target Nodes**: `Select All` / `Deselect All` 버튼 및 **`Exclude Console`** 체크박스(콘솔 노드를 일괄 제어 대상에서 제외)를 통해 클러스터 내 대상 노드를 신속하게 선택합니다. 스케줄러 서비스가 등록되지 않은 노드는 **`[NO SCHEDULER]`** 인디케이터와 함께 선택 불가 상태로 명확히 구분됩니다.
 *   **2. Service Name (선택 사항)**: 제어를 적용할 스케줄러 서비스 이름을 지정합니다. (비워둘 경우 모든 서비스에 매칭 적용)
 *   **3. Target Type & ID**: 제어할 대상을 `Schedule` 또는 `Job` 단위로 선택하고, 대상 식별자(Schedule ID 또는 Job ID, 예: `SyncBackupSchedule`)를 입력합니다.
 *   **4. Action (일괄 제어 액션)**:
@@ -231,8 +233,8 @@ Console 내에 통합된 AppMon 엔진을 통해 애플리케이션의 실시간
 
 ### 4.2. 서버 리소스 및 성능 지표
 
-*   **Heap Status**: JVM 힙 메모리의 현재 사용량과 최대 한도를 비교하여 GC 상태와 메모리 누수를 감지합니다.
-*   **Undertow Thread Pool**: 활성 쓰레드와 전체 풀 크기를 비교하여 서버의 동시 처리 부하를 체크합니다.
+*   **CPU & Heap Status**: 서버 CPU 사용률과 JVM 힙 메모리의 현재 사용량 및 최대 한도를 게이지·수치 차트로 실시간 비교하여 리소스 병목, GC 상태 및 메모리 누수를 감지합니다.
+*   **Thread Pool & DB 커넥션 풀**: 인스턴스 런타임 구성에 따라 **Undertow Thread Pool** 또는 **Netty Thread Pool**의 활성·전체 스레드 수와 **HikariCP** 데이터베이스 커넥션 풀(Active, Idle, Total, Awaiting) 지표 등을 동적으로 모니터링하여 서버 동시 처리 부하를 점검합니다.
 *   **Activity Status**: Active Activity(현재 동시 처리 중인 실시간 요청 수, 예: `11`), Current Period Count(현재 5분 주기의 신규 유입 수, 예: `+94`), Cumulative Total(서버 가동 후 누적 전체 활동 수, 예: `12883893`).
 *   **5분 주기 집계 타이머**: 하단의 타이머(예: `280/300`)가 300초(5분) 집계 구간의 진행 상태를 나타냅니다. `300/300` 도달 시 집계 데이터를 DB에 저장하고 차트에 반영합니다.
 
@@ -289,11 +291,11 @@ Aspectran의 계층형 또는 다중 컨텍스트 구성을 완벽히 지원합�
 
 #### 우측 상세 스펙 패널 및 유형별 전용 뷰
 
-상단 헤더에는 컴포넌트 제목, 카테고리 뱃지와 함께 **Raw Data 토글 버튼**이 위치하여 구조화된 시각 뷰와 원시 JSON 뷰를 손쉽게 오갈 수 있습니다.
+상단 헤더에는 컴포넌트 제목, 카테고리 뱃지와 함께 **Raw Data 토글 버튼**이 위치하여 구조화된 시각 뷰와 원시 APON 뷰를 손쉽게 오갈 수 있습니다.
 
 *   **공통 일반 속성 (General Properties)**:
     *   컴포넌트 ID, 빈 구현 클래스 전체 경로(`className`), 빈 스코프(`singleton`, `prototype`, `request`, `session`), Lazy Init 활성화 여부, 팩토리 메서드 유무 등 기본적인 빈 라이프사이클 메타데이터를 테이블 형태로 제공합니다.
-*   **14종 핵심 컴포넌트 전용 시각화 뷰**:
+*   **17종 핵심 컴포넌트 전용 시각화 뷰 (및 범용 APON 뷰)**:
     1.  **Multipart Form Data Parser (`MultipartFormDataParser`)**:
         *   웹 파일 업로드 처리기의 핵심 파라미터를 시각화합니다.
         *   **임시 저장 디렉터리 (`Temp File Dir`)**: 파일 업로드 시 사용되는 디렉터리 경로.
@@ -335,10 +337,10 @@ Aspectran의 계층형 또는 다중 컨텍스트 구성을 완벽히 지원합�
         *   **엔드포인트 정보**: 접속 호스트, 포트 번호, 타겟 데이터베이스 인덱스 번호.
         *   **커넥션 풀 설정**: 최대 커넥션 수(`Max Total`), 최소 유휴 커넥션 수(`Min Idle`), 최대 유휴 커넥션 수(`Max Idle`).
         *   **보안 및 마스킹된 URI**: SSL/TLS 보안 프로토콜 활성화 여부와 함께, 계정 비밀번호가 암호학적으로 마스킹된 접속 URI(`redis://:********@host:port/db`)를 안전하게 표출합니다.
-    9.  **프레임워크 코어 레지스트리 (`ActivityContext`, `BeanRegistry`, `TransletRegistry`, `AspectRegistry` 등)**:
-        *   컨텍스트의 기본 식별자, 활성화된 프로필 목록, 등록된 싱글톤/프로토타입 빈 개수, 트랜슬릿 총수, 어스펙트 룰 수 등 코어 엔진의 통계 데이터를 체계적으로 집계하여 제공합니다.
+    9.  **프레임워크 코어 및 확장 인프라 컴포넌트 (`DataSource`, `EntityManagerFactory`, `AsyncTaskExecutor`, `EventPublisher`, `MessageSource`, `ApplicationAdapter`, `ViewDispatcher`, `SseEmitterRegistry`, `Server` 등)**:
+        *   위 상세 항목 외에도 **DataSource**, **AsyncTaskExecutor**, **EventPublisher**, **MessageSource**, **ApplicationAdapter**, **EntityManagerFactory**, **ViewDispatcher**, **SseEmitterRegistry**, **Server**를 포함한 총 **17종 전용 스펙 렌더러**가 제공되며, 컨텍스트의 기본 식별자·프로필·풀/큐 사양·스레드/네트워크 바인딩·SSE 구독 레지스트리 통계를 체계적으로 시각화합니다. 전용 렌더러에 해당하지 않는 기타 컴포넌트는 **범용(Generic) APON 스펙 뷰**로 자동 렌더링됩니다.
 *   **원시 데이터(Raw Data) 뷰어 모드**:
-    *   상단의 `Raw Data` 버튼을 클릭하면 파싱된 원시 스펙 JSON 데이터가 구문 강조 코드 블록으로 즉시 전환되어, 세부 디버깅이나 자동화 스크립트 연동 시 필요한 전체 속성 트리를 직접 점검할 수 있습니다.
+    *   상단의 `Raw Data` 버튼을 클릭하면 파싱된 원시 스펙 데이터가 **APON(Aspectran Parameters Object Notation)** 구문 강조 코드 블록으로 즉시 전환되어, 세부 디버깅이나 설정 파일 이식 시 필요한 전체 속성 트리를 직접 점검하고 복사할 수 있습니다.
 
 ### 5.2. 프레임워크 해부 뷰어
 
@@ -426,18 +428,19 @@ Aspectran의 PBE 암호화 기반 보안 토큰을 안전하게 보관하는 전
 *   **Total Tokens 뱃지**: 등록된 전체 보안 토큰 수를 표시합니다.
 *   **검색 필드**: 토큰 이름이나 키워드로 실시간 검색합니다.
 *   **Page Size Select**: 페이지당 표시할 토큰 수(Auto, 10, 20, 30, 50, 100)를 선택합니다.
-*   **Hide Expired 토글 스위치**: 만료된 토큰을 목록에서 숨기거나 표시합니다.
+*   **Vault Tool 버튼**: 대화형 PBE 암/복호화 실험실 도구([6.2. Vault Tool](#62-vault-tool))로 즉시 이동하는 링크 버튼입니다.
 *   **New Token 버튼**: 신규 보안 토큰 발급 모달을 호출합니다.
 
 #### System Encryption Configuration 카드
 
-현재 애플리케이션에 설정된 시스템 암호화 구성을 검증하는 헤더 카드입니다.
-*   **PBE Algorithm**: 적용된 암호화 알고리즘 (예: `PBEWithHmacSHA256AndAES_256`).
-*   **Key Parameters**: Key Length, Iteration Count 및 Salt 생성기 렌더링 상태 표시.
+현재 애플리케이션에 설정된 시스템 PBE 암호화 구성을 확인하는 헤더 카드입니다.
+*   **Algorithm**: 적용된 PBE 암호화 알고리즘 (예: `PBEWithHmacSHA256AndAES_256`).
+*   **Password**: 시스템 마스터 암호화 패스워드. 기본적으로 마스킹되어 표시되며, **`SUPER_ADMIN` 역할**의 관리자에게만 우측 눈 모양 **`Show/Hide Password`** 토글 버튼이 노출됩니다. 비밀번호를 열람하면 감사 로그에 `ENCRYPTION_PASSWORD_VIEW` 이벤트가 기록됩니다.
+*   **Salt**: 시스템 암호화에 구성된 Salt 값을 확인합니다.
 
 #### 토큰 상세 목록
 
-각 토큰의 이름, 암호화된 키/값 미니 프리뷰, 생성 일자, 만료 일자 및 상태(Active/Expired 뱃지)가 표시되며, 키 복사(Copy Key), 상세 보기, 토큰 폐기(Revoke) 액션을 제공합니다.
+각 토큰의 라벨, 유형 뱃지(`SIMPLE`, `PERSISTENT`, `TIME_LIMITED`), 암호화된 키/값 미니 프리뷰, 생성 일자, 만료 일자 및 상태(Active/Expired 뱃지)가 표시되며, 키 복사(Copy Key), **`Verify Decryption` (실시간 복호화 정상 동작 검증)**, 상세 보기, 토큰 폐기(Revoke) 액션을 제공합니다.
 
 #### 신규 보안 토큰 발급 모달
 
@@ -449,9 +452,9 @@ Aspectran의 PBE 암호화 기반 보안 토큰을 안전하게 보관하는 전
     *   `SIMPLE`: 단순 원시 암호화(Raw Encryption) 토큰으로 암호화 문자열을 직접 보관합니다.
     *   `PERSISTENT`: APON 데이터 구조 기반의 지속성 보안 토큰으로 보관합니다.
     *   `TIME_LIMITED`: APON 데이터 구조와 만료 시간이 함께 적용되는 시한성 토큰입니다.
-*   **Plain Text Value**: PBE 암호화하여 Vault 저장소에 기록할 평문(Plaintext) 데이터를 입력합니다. (다중 행 입력 필드)
+*   **Plain Text Value / APON Payload**: PBE 암호화하여 Vault 저장소에 기록할 데이터를 입력하는 다중 행 입력 필드입니다. `SIMPLE` 선택 시 **`Plain Text Value`** 레이블로 표시되며, `PERSISTENT` 또는 `TIME_LIMITED` 선택 시 구조화된 APON 데이터를 입력하도록 **`APON Payload`** 레이블로 자동 전환됩니다.
 *   **Description**: 토큰의 사용 목적 및 비고 설명을 작성합니다.
-*   **Expiration (Minutes)**: 토큰의 유효 기간을 분 단위로 설정합니다. `0` 입력 시 만료 시간이 적용되지 않는 영구 토큰으로 발급됩니다.
+*   **Expiration (Minutes)**: `Token Type`을 **`TIME_LIMITED`**로 선택한 경우에만 조건부로 표시되는 필드로, 토큰의 유효 기간을 분 단위로 설정합니다.
 *   **보안 제약 및 수정 정책**: `Save & Encrypt` 버튼 클릭 시 평문 데이터가 즉시 PBE 암호화되어 기록됩니다. 보안 유지를 위해 발급 완료된 토큰은 **토큰 유형(Token Type), 유효 기간, 평문 데이터의 수정이 불가능(Read-only)**하며, 라벨 및 설명 수정만 허용됩니다.
 
 ### 6.2. Vault Tool
@@ -471,19 +474,23 @@ Aspectran 프레임워크 기반 애플리케이션 개발 시 표현식, 패턴
 
 {% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-wildcard-tester.png" alt="Wildcard Pattern Tester Tool" %}
 
-Aspectran의 와일드카드 패턴 매처 동작을 실시간 검증하는 도구입니다. 화면 상단의 **Wildcard Guide** 버튼을 통해 [Aspectran 와일드카드 패턴 매칭 가이드](https://aspectran.com/ko/docs/guides/aspectran-wildcard-matching/) 공식 문서로 바로 이동하여 패턴 문법을 상세히 참조할 수 있습니다.
-*   **Pattern Input**: 검증할 패턴(예: `/users/**/details`, `*.do`)을 입력합니다.
-*   **Test Paths**: 테스트할 여러 경로들을 입력창에 주입합니다.
-*   **Match Results**: 각 경로별 매칭 성공(Success) / 실패(Mismatch) 여부와 패턴 매칭 시 추출된 변수(Extracted Variables) 바인딩 결과를 실시간 시연합니다.
+Aspectran의 와일드카드 패턴 매처 동작을 실시간 검증하는 도구입니다. 화면 상단의 **Match Guide** 버튼을 통해 [Aspectran 와일드카드 패턴 매칭 가이드](https://aspectran.com/ko/docs/guides/aspectran-wildcard-matching/) 공식 문서로 바로 이동하여 패턴 문법을 상세히 참조할 수 있습니다.
+*   **Test Configuration (패턴 테스트 설정)**:
+    *   `Pattern`: 검증할 와일드카드 패턴(`*`, `**`, `?`, `+` 토큰 지원, 예: `/static/**`)을 입력합니다.
+    *   `Input String`: 매칭 여부를 검사할 대상 문자열이나 경로를 입력합니다.
+    *   `Separator (Optional)`: 선택적 구분자(경로의 경우 `/`, 패키지명의 경우 `.`)를 지정합니다.
+*   **Result Detail (매칭 검증 결과)**: `Test Match` 실행 시 매칭 성공(`MATCHED`) / 실패(`NOT MATCHED`) 상태와 함께 **추출된 마스킹 데이터(`Masked (Extracted Data)`)** 및 **패턴 가중치(`Pattern Weight`)**를 즉시 출력합니다.
+*   **Quick Examples & Execution History**: 우측 패널에서 자주 쓰는 예제 클릭 적용(`Quick Examples`), 와일드카드 토큰 레퍼런스(`Token Reference`) 및 로컬 스토리지에 저장된 실행 이력(`Execution History`, 복원 및 초기화)을 제공합니다.
 
 ### 7.2. AsEL Tester
 
 {% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-asel-tester.png" alt="AsEL Expression Tester Tool" %}
 
 Aspectran Expression Language (AsEL) 문법을 대화형으로 실행하고 평가하는 도구입니다. 상단의 **AsEL Guide** 버튼을 통해 [AsEL(Aspectran Expression Language) 소개](https://aspectran.com/ko/docs/guides/introduce-asel/) 공식 가이드 문서로 이동하여 표현식 객체 평가 규칙 및 문법 구조를 확인할 수 있습니다.
-*   **Expression Input**: AsEL 표현식(예: `#{sysProps['user.home']}`, `@{beanId.methodName()}`) 입력.
-*   **Context Variables**: 평가 시 사용할 샘플 변수 데이터 입력.
-*   **Evaluation Result**: 평가된 결과값, 리턴 객체 데이터 타입, 실행 소요 시간(ms)을 출력합니다.
+*   **Expression Evaluation (표현식 입력)**: AsEL 표현식(예: `#{aselTestBean^metadata}['version']`)을 작성하고 `Evaluate Expression` 버튼으로 실행합니다. `#{...}`, `@{...}` 토큰으로 객체를 탐색하고 중괄호 외부에서 OGNL(`. `, `[]`, `?:`, `+`) 문법을 조합하여 테스트할 수 있습니다.
+*   **Evaluation Result (평가 결과)**: 평가된 결과값과 반환 객체의 Java 데이터 타입 배지(또는 오류 발생 시 에러 메시지)를 즉시 출력합니다.
+*   **Quick Examples & Execution History**: 우측 패널에서 표현식 예제를 한 번에 적용할 수 있으며, 과거 실행했던 표현식과 결과를 로컬 이력에서 복원(`Restore`)하거나 지울(`Clear`) 수 있습니다.
+*   **Sandbox Context Information**: 하단 정보 카드에 샌드박스 테스트용으로 등록된 `#{aselTestBean}` (`AselTestBean` Java 소스 코드) 등 컨텍스트 내 가용 데이터가 함께 공개되어 있어 별도 설정 없이 곧바로 다양한 표현식 호출을 실습할 수 있습니다.
 
 ### 7.3. APON Converter
 
@@ -494,7 +501,7 @@ APON(Aspectran Parameter Object Notation) 데이터와 JSON 형식 간의 양방
 *   **JSON 패널 (우측)**: JSON 데이터를 입력하고 APON 출력 스타일(`PRETTY`, `SINGLE_LINE`, `COMPACT`)을 선택한 뒤 `APON` 버튼을 통해 APON으로 변환합니다.
 *   **Quick Tools**: 데이터 초기화(`Clear All`) 및 샘플 데이터 로드(`Load Sample`) 유틸리티를 제공합니다.
 
-> **참고**: PBE 암/복호화 실험실 도구인 **Vault Tool**은 [5.2. Vault Tool](#52-vault-tool)에 기술되어 있으며, 상단 내비게이션의 Developer Tools 메뉴를 통해서도 즉시 접근할 수 있습니다.
+> **참고**: PBE 암/복호화 실험실 도구인 **Vault Tool**은 [6.2. Vault Tool](#62-vault-tool)에 기술되어 있으며, 사이드바의 `Utilities` > `Developer Tools` 메뉴를 통해서도 즉시 접근할 수 있습니다.
 
 ## 8. 계정 관리 및 감사
 
@@ -520,9 +527,12 @@ Console 사용자 계정과 보안 감사 로그를 관장하는 섹션입니다
     *   `Nickname`: 콘솔 상단 및 프로필에 표시될 사용자 별칭.
     *   `Email`: 알림 수신 및 계정 식별용 이메일 주소.
     *   `Status`: 계정 상태(`NORMAL`, `LOCKED`, `EXPIRED`). 비밀번호 5회 연속 오류 등으로 자동 잠긴(`LOCKED`) 계정은 모달에서 상태를 `NORMAL`로 변경하면 실패 횟수(`failedAttempts`)가 즉시 0으로 초기화되며 잠금이 해제됩니다.
-*   **접속 허용 IP 제한 (`Allowed IPs`) 설정**:
-    *   개별 운영자 계정별로 콘솔 접속이 허용되는 IP 패턴(`allowedIps`)을 지정하여 무단 접속을 엄격히 방어합니다.
-    *   단일 IP(`192.168.1.50`, `10.0.0.100`), IP 대역 와일드카드(`192.168.1.*`, `10.0.*.*`), 쉼표 또는 공백으로 구분된 다중 패턴 입력을 지원합니다. (비워둘 경우 IP 제약 없이 어디서나 접속 허용)
+*   **세션 IP 바인딩 (`Session IP Binding`) 및 접속 허용 IP 제한 (`Allowed IPs`) 설정**:
+    *   **Session IP Binding**: 로그인 이후 활성 HTTP 세션에 대한 클라이언트 IP 검증 엄격도(`IpBindingMode`)를 계정별로 설정합니다:
+        *   `STRICT`: 로그인 시점의 IP와 완전히 동일할 때만 세션을 유지하며, IP가 변경되면 세션을 즉시 무효화합니다.
+        *   `RELAXED`: 동일 IPv4 `/24` 서브넷 또는 IPv6 `/64` 대역 내의 IP 변경(예: 모바일/VPN 환경의 미세 대역 변동)을 허용합니다.
+        *   `NONE`: 세션에 대한 IP 바인딩 검사를 수행하지 않습니다.
+    *   **Allowed IPs**: 개별 운영자 계정별로 콘솔 접속이 허용되는 IP 패턴(`allowedIps`)을 지정하여 무단 접속을 엄격히 방어합니다. CIDR 표기(`192.168.1.0/24`), 단일 IP(`192.168.1.50`, `10.0.0.100`), 와일드카드(`192.168.1.*`, `10.0.*.*`), 쉼표 또는 공백으로 구분된 다중 패턴 입력을 지원합니다. (비워둘 경우 IP 제약 없이 어디서나 접속 허용)
     *   지정된 IP 패턴과 일치하지 않는 환경에서 접속 시도 시 비밀번호가 맞더라도 로그인이 즉시 거부되며 보안 감사 로그에 실시간으로 기록됩니다.
 *   **역할 (Roles) 부여**:
     *   사용자에게 적용할 역할(Role)을 체크박스로 다중 선택하여 부여합니다.
@@ -556,7 +566,9 @@ Console 사용자 계정과 보안 감사 로그를 관장하는 섹션입니다
 
 {% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-login-history.png" alt="Login History Audit Screen" %}
 
-콘솔에 로그인했던 사용자들의 접속 일시, 클라이언트 IP 주소, IP 기반 Geo Location(국가 국기 아이콘), 로그인 성공/실패 여부, 실패 사유 및 User-Agent 정보를 감사(Audit) 로그로 제공하여 시스템 접근 보안을 철저히 검증합니다.
+콘솔에 로그인했던 사용자들의 접속 일시, 계정명(Username 클릭 시 해당 계정으로 즉시 필터링), 클라이언트 IP 주소(`DEMO` 계정은 개인정보 보호를 위해 IP 일부 마스킹), IP 기반 Geo Location(국가 국기 아이콘), **`Auto Login` 여부(`AUTO` 자동 로그인/Remember-Me 뱃지)**, 로그인 성공/실패 상태(`SUCCESS` / `FAILED`) 및 User-Agent 정보를 감사(Audit) 로그로 제공하여 시스템 접근 보안을 철저히 검증합니다. (로그인 실패 원인 등 세부 보안 이벤트는 [8.3. 보안 감사 로그](#83-보안-감사-로그)에서 확인할 수 있습니다.)
+
+*   **기간 및 키워드 필터**: 상단 `Today`, `7D`, `30D` 빠른 기간 프리셋 버튼과 시작일/종료일 날짜 범위 필터, 그리고 계정명/IP 키워드 검색을 지원합니다. (`SUPER_ADMIN` 역할은 전체 사용자 이력을 조회하며, 일반 계정은 본인의 로그인 이력만 조회할 수 있습니다.)
 
 ### 8.3. 보안 감사 로그
 
@@ -567,28 +579,30 @@ Console 사용자 계정과 보안 감사 로그를 관장하는 섹션입니다
 *   **실시간 감사 대상 이벤트**:
     *   사용자 계정 생성, 수정, 삭제 및 계정 잠금/해제 처리
     *   역할(Role) 및 핀포인트 권한(Permission) 변경
-    *   Vault 보안 토큰 발급, 수정, 폐기 및 System Encryption 설정 조회
+    *   자동 로그인 토큰 발급·갱신·만료 (`REMEMBER_ME_*`)
+    *   Vault 보안 토큰 발급, 수정, 폐기 및 마스터 암호화 비밀번호 열람 (`ENCRYPTION_PASSWORD_VIEW`)
     *   비허용 IP 접속 시도 차단 및 로그인 실패 이력 기록
-*   **검색 및 필터링**: 실행자 계정(Username), 작업 유형 키워드(Action), 처리 결과(Success/Failed) 및 기간 조건으로 감사 로그를 정밀 조회합니다.
-*   **감사 상세 정보 모달**: 감사 항목 클릭 시 실행자 ID, 접속자 IP 주소, 대상 자원(Target Resource), 작업 수행 전/후 데이터 패킷 및 상세 사유를 JSON/텍스트 뷰어로 확인하여 보안 인시던트 조사를 지원합니다.
+*   **검색 및 필터링**: `Today`, `7D`, `30D` 기간 프리셋 버튼 및 시작일/종료일 날짜 범위 필터, 실행자 계정(테이블 내 Username 클릭 필터링 지원), 작업 유형 및 대상 리소스 키워드(`Keyword Search`) 조건으로 감사 로그를 정밀 조회합니다. (`SUPER_ADMIN` 이외의 계정은 본인의 감사 로그만 조회되며, `DEMO` 계정 접속 시 IP 마스킹이 적용됩니다.)
+*   **감사 내역 표시 컬럼**: 별도의 팝업 모달 없이 테이블 행 내에서 실행 일시, 실행자 계정, 클라이언트 IP, 수행 액션(`Action`), 대상 자원(`Target Resource`), 상세 요약(`Details`)을 즉시 확인하여 신속한 보안 인시던트 추적을 지원합니다.
 
 ## 9. 실시간 알림 센터 및 PWA 관리
 
-Aspectow Console은 브라우저 탭이나 창을 닫아두어도 시스템 장애 및 주요 운영 이벤트를 실시간으로 감지할 수 있도록 데스크톱 네이티브 앱 수준의 **프로그레시브 웹 앱(PWA)**과 W3C 표준 **Web Push 및 실시간 인앱 알림 시스템**을 제공합니다.
+Aspectow Console은 브라우저 탭이나 창을 닫아두어도 시스템 장애 및 주요 운영 이벤트를 실시간으로 감지할 수 있도록 데스크톱·모바일 네이티브 앱 수준의 **프로그레시브 웹 앱(PWA)**과 **실시간 SSE 동기화 및 W3C 표준 Web Push 알림 시스템**을 제공합니다.
 
 ### 9.1. 상단 헤더 알림 컴포넌트 & PWA 앱 설치
 
-화면 상단 네비게이션 헤더 우측(`theme-toggler` 좌측)에는 알림 상태를 실시간으로 모니터링할 수 있는 전용 컨트롤 바가 위치합니다.
+화면 상단 네비게이션 헤더 우측(`About Console (?)` 및 `theme-toggler` 좌측)에는 알림 상태를 실시간으로 모니터링하고 앱을 설치할 수 있는 전용 컨트롤 바가 위치합니다.
 
 *   **실시간 알림 벨 버튼 (🔔)**:
     *   부트스트랩 아이콘 `bi-bell`이 적용된 상시 노출 버튼입니다.
     *   **미확인 알림 뱃지**: 읽지 않은 알림이 1건 이상 존재할 경우 버튼 우측 상단에 빨간색 원형 뱃지(예: `3`, 99건 초과 시 `99+`)가 표시됩니다.
-    *   **실시간 동기화**: 브라우저 푸시 수신 시 또는 백그라운드 이벤트 폴링을 통해 신규 알림이 도착하면 벨 아이콘에 진동 애니메이션 효과가 적용되며 뱃지 카운트가 즉시 갱신됩니다.
+    *   **실시간 동기화**: 포그라운드에서 브라우저를 사용 중일 때는 **실시간 SSE(Server-Sent Events) 스트림**을 통해 신규 알림을 즉시 수신하고 멀티 탭 간 읽음 상태를 실시간 동기화하며, 브라우저나 앱이 백그라운드에 있을 때는 **Web Push(VAPID)**를 통해 OS 푸시를 수신합니다. 새 알림 도착 시 벨 아이콘에 진동 애니메이션이 적용되고 뱃지 카운트가 즉시 갱신됩니다.
     *   클릭 시 [알림 내역]과 [알림 설정]을 제어할 수 있는 2-Tab 모달 창(`#notificationModal`)을 호출합니다.
-*   **PWA 데스크톱 앱 설치 (`Install`) 버튼**:
-    *   Chromium 브라우저(Chrome, Edge 등)에서 접속 시 브라우저의 PWA 설치 가능 상태를 감지하여 다운로드 아이콘이 포함된 `Install` 버튼이 자동으로 노출됩니다.
-    *   클릭 시 브라우저 설치 다이얼로그를 호출하며, 설치 완료 시 주소창이나 탭 바가 없는 깔끔한 **독립 창(Standalone Window)** 모드로 실행됩니다.
-    *   작업 표시줄(Taskbar)이나 시작 메뉴에 고정해 두고 데스크톱 전용 관리 프로그램처럼 원클릭으로 기동할 수 있습니다.
+*   **PWA 앱 설치 (`Install`) 및 모바일 지원**:
+    *   데스크톱 Chromium 브라우저(Chrome, Edge 등) 및 Android Chrome에서 접속 시 브라우저의 PWA 설치 가능 상태를 감지하여 다운로드 아이콘이 포함된 `Install` 버튼이 자동으로 노출됩니다. iOS(16.4+) Safari에서는 **공유 → 홈 화면에 추가**를 통해 동일한 Web Push 및 독립 앱 환경을 사용할 수 있습니다.
+    *   설치 완료 시 주소창이나 탭 바가 없는 **독립 창(Standalone Window)** 모드로 실행되며, **앱 아이콘 뱃지 카운트(`App Badging API`) 동기화** 및 OS 작업 표시줄/홈 화면 롱프레스 **앱 바로가기(App Shortcuts: Live Monitoring, Cluster Nodes, Build & Deployment)**를 지원합니다.
+
+> **심화 가이드**: PWA 서비스 워커, VAPID Web Push 암호화 아키텍처, 실시간 SSE 동기화, 모바일 환경별 설치 절차 및 알림 트러블슈팅에 대한 상세한 내용은 [Aspectow Console PWA 및 푸시 알림 가이드](/ko/docs/aspectow/console/pwa-and-notification-guide/) 문서를 참조하십시오.
 
 ### 9.2. 알림 센터 모달 (Notification Modal)
 
@@ -598,9 +612,10 @@ Aspectow Console은 브라우저 탭이나 창을 닫아두어도 시스템 장�
 
 최근 시스템에서 발생한 경보 및 주요 이벤트 내역을 타임라인 카드 형태로 최신순 열람합니다.
 
-*   **심각도(Severity) 시각적 아이콘**:
+*   **심각도(Severity) 및 테스트 뱃지**:
     *   초록색 체크 (`RESOLVED`): 리소스 임계치 정상 회복 또는 클러스터 노드 재합류(Joined).
     *   파란색 정보 (`INFO`): 빌드 & 배포 성공 완료, 원격 일괄 명령 성공 완료.
+    *   파란색 테스트 (`TEST`): 알림 인프라 및 기기 수신 점검용 테스트 푸시 알림.
     *   노란색 경고 (`WARN`): 스케줄러 배치 잡 실패/예외, 비인가 IP 접근, 계정 잠김.
     *   빨간색 위험 (`CRITICAL`): 클러스터 노드 오프라인(Node Down), CPU/메모리 한계치 초과, 빌드 실패.
 *   **카테고리 및 NEW 뱃지**:
@@ -611,50 +626,61 @@ Aspectow Console은 브라우저 탭이나 창을 닫아두어도 시스템 장�
     *   상대 시간 항목에 마우스를 올리면(`title`) 브라우저의 현지 시간대(Local Timezone)로 변환된 전체 일시(예: "2026년 11월 23일 오후 9:45:10")를 툴팁으로 즉시 확인할 수 있습니다.
 *   **스마트 딥링크(Deep Link) 클릭 액션**:
     *   알림 카드를 클릭하면 해당 알림이 즉시 **읽음(Read)** 처리되어 뱃지 카운트가 감소함과 동시에, 문제가 발생한 타깃 관리 화면으로 자동 이동합니다:
-        *   노드 오프라인 알림 ➔ 클러스터 노드 관리 화면 (`/cluster/nodes/`)
-        *   CPU/메모리 경보 ➔ AppMon 실시간 모니터링 화면 (`/appmon/dashboard/?nodeId={nodeId}`)
-        *   스케줄러 실패 ➔ 분산 스케줄러 화면 (`/cluster/scheduler/`)
-        *   빌드 결과 ➔ 빌드 & 배포 화면 (`/cluster/build/`)
-        *   보안 감사 이상 ➔ 보안 감사 로그 화면 (`/user/audit-log`)
+        *   노드 오프라인/복구 (`NODE_DOWN`, `NODE_RECOVERED`) ➔ 클러스터 노드 관리 화면 (`/cluster/nodes/`)
+        *   CPU/메모리 경보 및 정상화 (`CPU_HIGH`, `MEMORY_HIGH`, `CPU_NORMAL`, `MEMORY_NORMAL`) ➔ AppMon 실시간 모니터링 화면 (`/appmon/dashboard/?nodeId={nodeId}`)
+        *   스케줄러 실패 (`SCHEDULER_FAILED`) ➔ 분산 스케줄러 화면 (`/cluster/scheduler/`)
+        *   빌드 완료/실패 (`BUILD_COMPLETED`, `BUILD_FAILED`) ➔ 빌드 & 배포 화면 (`/cluster/build/`)
+        *   계정 잠금 (`USER_LOCKED`) ➔ 사용자 계정 관리 화면 (`/user/`)
+        *   보안 감사 이상 (`AUDIT_WARN`, `SECURITY`) ➔ 보안 감사 로그 화면 (`/user/audit-log/`)
+        *   원격 명령 완료 (`COMMAND_COMPLETED`, `COMMAND`) ➔ 원격 명령 센터 화면 (`/cluster/commands/`)
+        *   테스트 알림 (`TEST`) ➔ 관리자 알림 센터(`/admin/notification/`) 또는 홈 대시보드(`/`)
 *   **목록 일괄 관리 유틸리티**:
     *   **Mark All as Read (모두 읽음)**: 모든 미확인 알림을 일괄 읽음 처리하고 상단 헤더 벨 뱃지를 0으로 초기화합니다.
-    *   **Clear (전체 삭제)**: 확인 대화상자를 거쳐 축적된 알림 이력을 DB에서 깨끗하게 영구 삭제합니다.
+    *   **Clear ➔ Confirm? (2단계 안전 삭제)**: `Clear` 버튼을 누르면 별도의 브라우저 팝업 대신 버튼이 **`Confirm?`** 상태로 전환되며, 3.5초 내에 다시 클릭할 경우 축적된 알림 이력을 DB에서 깨끗하게 영구 삭제합니다.
 
-#### Settings 탭 (알림 수신 및 임계치 설정)
+#### Settings 탭 (알림 수신 및 전역 임계치 확인)
 
-기기별 푸시 수신 여부와 리소스 경보 임계치, 이벤트 소스를 맞춤형으로 설정합니다.
+기기별 푸시 수신 여부와 수신 이벤트 소스를 맞춤형으로 설정하고, 시스템 전역 모니터링 경보 임계치를 확인합니다.
 
 *   **Web Push 알림 마스터 스위치 (이 기기)**:
     *   스위치를 켜면 브라우저의 `Notification.requestPermission()`을 호출하여 푸시 권한을 획득하고, 서버의 VAPID 공개키를 기반으로 브라우저 푸시 서비스(FCM/APNs)에 암호화 구독 엔드포인트를 등록합니다.
     *   브라우저에서 권한이 차단된 경우 설정 가이드가 안내됩니다.
-*   **모니터링 경보 임계치 설정 (Monitoring Alert Thresholds)**:
-    *   `CPU Usage Alert Threshold (%)`: 50~99% 범위의 숫자 입력 (기본값: 85%).
-    *   `Memory Usage Alert Threshold (%)`: 50~99% 범위의 숫자 입력 (기본값: 85%).
-    *   **상태 머신 기반 Throttling 및 정상 복구 1회 알림**: 임계치를 초과하는 순간 경보를 1회 발송하고 상태 지속 중에는 발송을 억제하며, 수치가 정상 범위로 내려오면 `[RESOLVED]` 정상 복구 알림을 단 1회 발송합니다.
+*   **모니터링 경보 임계치 정책 (Monitoring Alert Thresholds - Global Policy)**:
+    *   `CPU Usage Alert Threshold (%)` 및 `Memory Usage Alert Threshold (%)`가 **시스템 전역 정책(Global Policy)**에 따라 읽기 전용(Read-only) 배지로 표시됩니다(기본값: 85%).
+    *   `SUPER_ADMIN`(또는 미리보기용 `DEMO`) 역할의 관리자에게는 전역 임계치를 변경할 수 있는 **`Configure` 바로가기 링크**(`/admin/notification/`)가 함께 노출됩니다.
+    *   **상태 머신 기반 2회 연속 초과 감지 및 정상 복구 1회 알림**: 평가 엔진이 **30초 주기로 연속 2회 임계치를 초과**할 때 `CRITICAL` 경보를 1회 발송하고 상태 지속 중에는 발송을 억제하며, 수치가 정상 범위로 내려오면 `[RESOLVED]` 정상 복구 알림을 단 1회 발송합니다.
 *   **5대 이벤트 소스별 맞춤 선택 스위치**:
     *   `Cluster Node Offline (Node Down)`: 노드 비정상 중단 즉시 통보.
     *   `Scheduler Job Failure / Exception`: 분산 스케줄러 잡 실행 실패 즉시 통보.
     *   `Build & Deployment Completion / Failure`: 빌드 및 배포 성공/실패 결과 통보.
     *   `Security Audit & Login Anomaly`: 계정 잠김, 비인가 IP 접근 등 보안 이상 통보.
     *   `Remote Batch Commands Completion`: 원격 일괄 명령 실행 완료 통보.
-*   **Send Test Notification (테스트 알림 발송)**: 현재 기기로 즉시 테스트 Web Push 메시지를 발송하여 OS 우측 하단 푸시 배너 정상 동작 여부를 검증합니다.
-*   **Save Settings (설정 저장)**: 변경된 설정과 임계치를 DB(`asc_user_notification_setting`)에 영구 보존합니다.
+*   **Send Test Notification (테스트 알림 발송)**: 현재 기기로 즉시 테스트 Web Push 메시지를 발송하여 OS 푸시 배너 정상 동작 여부를 검증합니다.
+*   **Save Settings (설정 저장)**: 변경된 개인별 알림 수신 설정을 DB(`asc_user_notification_setting`)에 영구 보존합니다.
 
 #### 역할 및 권한(RBAC) 기반 동적 설정 UI
 
 알림 설정 화면은 사용자의 권한(Permissions)에 따라 동적으로 구성되어, 사용자가 소유하지 않은 비인가 설정 항목은 화면에서 자동으로 숨김 처리됩니다:
 
-*   `MONITOR_VIEW` 또는 `MONITOR_CONTROL` 권한이 없는 경우: 모니터링 임계치(CPU/메모리) 섹션과 노드 상태 스위치가 숨겨집니다.
+*   `MONITOR_VIEW` 또는 `MONITOR_CONTROL` 권한이 없는 경우: 모니터링 경보 임계치(`Monitoring Alert Thresholds`) 섹션이 숨겨집니다.
+*   `MONITOR_VIEW` 권한이 없는 경우: `Cluster Node Offline` 스위치가 숨겨집니다.
 *   `BUILD_VIEW` 권한만 가진 빌드 엔지니어(`BUILDER`): 모니터링, 스케줄러, 보안, 명령 스위치가 숨겨지고 **빌드 및 배포 결과 스위치만 깔끔하게 노출**됩니다.
 *   `NODE_MANAGE` 권한: 스케줄러 실패 스위치 노출.
 *   `USER_MANAGE` 권한: 보안 이상 및 계정 잠김 스위치 노출.
 *   `COMMAND_EXECUTE` 권한: 원격 일괄 명령 스위치 노출.
 *   수신 가능한 카테고리가 0건인 제한된 역할의 경우 안내 메시지 박스가 자동으로 표출됩니다.
 
-### 9.3. 관리자 전용 알림 및 기기 구독 관리 (`/admin/notification`)
+### 9.3. 관리자 전용 알림 인프라 및 기기 구독 관리 (`/admin/notification/`)
 
-`USER_MANAGE` 권한 또는 `SUPER_ADMIN` 역할을 가진 관리자가 시스템 전역의 알림 인프라와 등록된 모든 사용자 단말기 엔드포인트를 모니터링하고 제어하는 관리자 전용 화면입니다.
+`SUPER_ADMIN` 역할의 최고 관리자가 시스템 전역의 Web Push VAPID 인프라, 모니터링 경보 임계치 및 등록된 모든 사용자 단말기 엔드포인트를 중앙에서 관리하는 관리자 전용 화면(`Administration` > `Notifications`)입니다. (`DEMO` 역할은 읽기 조회 및 테스트 푸시 시뮬레이션만 가능하며 키 재생성·임계치 수정·구독 삭제는 차단됩니다.)
 
+*   **VAPID Infrastructure Status (VAPID 암호화 키 인프라 관리)**:
+    *   Web Push 메시지 서명 및 페이로드 암호화에 사용되는 VAPID 공개키/개인키 인프라 가동 상태와 공개키 프리뷰/복사 기능을 제공합니다.
+    *   **Regenerate Keys (키 쌍 안전 재발급)**: 키 유출 의심 등 보안 대응 시 확인 입력창에 **`REGENERATE`** 문자열을 입력하여 새 VAPID 키 쌍을 발급할 수 있습니다. (재발급 시 기존 모든 브라우저 구독 토큰이 무효화되므로 주의가 필요합니다.)
+*   **Send Test Notification (전체 구독 브로드캐스트 테스트)**:
+    *   등록된 전체 기기를 대상으로 제목과 메시지를 지정해 테스트 Web Push 알림을 일괄 발송하는 검증 패널입니다.
+*   **Monitoring Alert Thresholds (전역 모니터링 경보 임계치 설정)**:
+    *   클러스터 전역의 CPU 및 메모리 경보 임계치를 **`10% ~ 100%`** 범위 내에서 중앙 설정(`Save Thresholds`)합니다. 저장된 임계치는 전체 노드에 공통 글로벌 정책으로 적용되며 알림 센터 모달의 Settings 탭에 즉시 반영됩니다.
 *   **Active Device Subscriptions (기기 구독 목록 테이블)**:
     *   시스템에 등록된 모든 사용자 브라우저 및 모바일 기기의 푸시 구독(`asc_push_subscription`) 목록을 실시간 출력합니다.
 *   **"This Device (현재 기기)" 자동 식별 뱃지**:

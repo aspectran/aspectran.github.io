@@ -5,652 +5,697 @@ subheadline: Aspectow Console
 
 ## 1. Overview & Overall Console Layout
 
-Aspectow Console is an integrated operations and governance system that unifies real-time monitoring, cluster orchestration, distributed scheduling, security asset vaults, and developer diagnostics across Aspectran framework-based applications into a single visual web interface. This guide details each screen's specific capabilities, UI components, operation procedures, and production management practices.
+Aspectow Console is a unified visual operations and governance platform that consolidates real-time monitoring, clustering, scheduling, security management, and developer utilities for Aspectran framework-based applications into a single web interface. This guide covers the concrete features, UI components, usage procedures, and production operations practices provided by each screen in Console.
 
 ### Console Layout Structure
 
-*   **Left Navigation Sidebar**: A hierarchical navigation menu organized into Management, Security, Framework, Utilities, and Governance sections. Menus activate dynamically based on the logged-in user's role and assigned permissions.
-*   **Top Navigation Header**: Displays breadcrumbs, global search, and active environment profiles alongside the **Notification Bell (🔔) button** showing unread alert counts, the **Notification Center Modal Trigger** for managing alerts and thresholds, and the **PWA Install (`Install`) button** for one-click desktop app installation.
-*   **Bottom-Right User Profile & Logout**: Displays the authenticated user's nickname, username, avatar, and logout button.
+*   **Left Navigation Sidebar**: A hierarchical navigation menu organized into `Management` (Cluster, Framework, Security), `Utilities` (Developer Tools), `Governance` (Accounts), and `Administration` (System Settings) groups. Only the menus accessible under the authenticated user's roles and permissions are activated. The bottom area of the sidebar (`.user-container`) displays the logged-in user's nickname, role, profile menu, and logout button.
+*   **Top Header Bar (Top Bar)**: On the left side are the sidebar collapse/expand toggle button and the current page breadcrumb trail. On the right side are the **PWA Install (`Install`) button** for instant desktop/mobile app installation, the **Notification Bell (🔔) button** displaying the real-time unread alert count, the **About Console (`?`) button** presenting Console version and license information, and the **Theme Toggler (Light/Dark/Auto)** for switching UI themes.
 
 ## 2. Home Dashboard
 
-The central command dashboard presented immediately upon login, offering an instant overview of overall system health and quick entry points into key subsystems.
+The central command dashboard displayed immediately after logging in to Console, helping you assess overall system operational health at a glance and navigate quickly into key modules.
 
 {% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-home-dashboard.png" alt="Aspectow Console Home Dashboard" %}
 
-### Welcome Headline & Status
+### Welcome Headline & Guidance
 
-The top section displays the `Aspectow Management Console` title and welcome message, communicating the operational health status of the entire ecosystem.
+The top area presents the `Aspectow Management Console` title alongside a system overview notice, while the cluster node status grid underneath visually communicates the live operational health of the entire ecosystem.
 
-### Core Module Shortcut Cards
+### Core Module Shortcut Cards & Cluster Status Grid
 
-*   **Live Monitoring Card**: Direct entry point to `Aspectow AppMon` for inspecting real-time traffic, JVM heap utilization, thread pools, and active sessions.
-*   **Cluster Operations Card**: Navigates to cluster node health grids, remote command centers, and distributed scheduler management.
-*   **Security & Vault Card**: Accesses PBE-encrypted security tokens and system encryption configurations.
-*   **Developer Tools Card**: Launches interactive runtime developer utilities including AsEL testers, wildcard matchers, and APON converters.
+*   **Live Monitoring Card**: Navigates directly to the real-time traffic, JVM memory heap, thread pool, active session, and live log streaming screen (`Aspectow AppMon`).
+*   **Cluster Nodes Card**: Navigates to the cluster node status inspection, health check, pause/resume, and remote restart control screen.
+*   **Identity & Access Card**: Navigates to user account creation/editing, login history, security audit log, and role-based permission management screens.
+*   **Cluster Status Grid**: Positioned beneath the shortcut cards, displaying real-time cards for each node in the cluster showing connection status (Live/Dead), service URL, response latency, and `direct` `Ping` health check results.
 
-## 3. Cluster Operations & Management Views
+## 3. Cluster Operations & Management Screens
 
-A suite of centralized operational screens designed to oversee and control distributed server instances and scheduled tasks across clusters.
+A suite of screens for centrally overseeing and controlling server instances participating in a distributed cluster as well as distributed scheduling tasks.
 
 ### 3.1. Cluster Nodes Management
 
-Monitors the real-time heartbeat and availability of all active cluster nodes and dispatches bulk lifecycle commands.
+Monitors the live operational status of every active node in the cluster in real time and dispatches bulk control commands.
 
 {% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-cluster-nodes.png" alt="Cluster Nodes Management Screen" %}
 
-#### Header Control Bar
+#### Top Control Bar
 
-*   **Total Node Count Badge**: Displays the total count of connected cluster nodes in real time (e.g., `0 Nodes`).
-*   **Node Search Field**: Instantly filters nodes by name, host IP address, or node ID.
-*   **Bulk Control Button**: Available to administrators holding `NODE_MANAGE`, `SUPER_ADMIN`, or `DEMO` privileges to launch multi-node batch command dialogs.
-*   **Refresh Button**: Manually queries and refreshes the live status of all cluster nodes.
+*   **Total Node Count Badge**: Displays the total number of nodes currently connected to the cluster in real time in the `0 Nodes` format.
+*   **Node Search Field**: Immediately filters target nodes by node name, IP address, or node ID.
+*   **Bulk Control Button**: Exposed to administrators holding `NODE_MANAGE`, `SUPER_ADMIN`, or `DEMO` authority, opening a modal to issue concurrent control commands across multiple nodes.
+*   **Refresh Button**: Immediately re-queries cluster node status and refreshes the screen.
 
 #### Cluster Group Tabs
 
-When operating in Gateway cluster mode, navigation tabs are generated automatically for each configured server group. The `All Nodes` tab displays the entire cluster, while individual `Group Title` tabs isolate nodes belonging to specific functional tiers. Group tabs feature live badges indicating node counts.
+When running in Gateway cluster mode, tabs are automatically generated by node group. The `All Nodes` tab observes every node together, while `Group Title` tabs filter down to only nodes belonging to a specific server group. Each tab displays a badge with the count of nodes in that group.
 
 #### Node Information Cards
 
-Each node is rendered as an independent card providing detailed runtime telemetry and operational action buttons:
-*   **Node Title & ID Badge**: Human-readable name and monospace node identifier.
-*   **Status Dot & Status Text**: Visual status indicator (green `LIVE`: running normally; orange `PAUSED`/`STOPPING`: paused or shutting down; red `DEAD`: disconnected/down).
-*   **Console Badge**: A distinct cyan `Console` badge highlights nodes currently operating as the management control plane.
-*   **Host Address & Service Port**: Host IP address and listening service port.
-*   **Node Group**: Group assignment in Gateway mode.
-*   **Metrics Button**: Opens a dedicated real-time AppMon monitoring popup window for the selected node.
-*   **Commands Button**: Navigates to the Remote Command Center with the target node pre-selected.
+Each node is rendered as an independent card providing the following detailed information and individual action buttons:
+*   **Node Title & ID Badge**: The node's display title and unique node ID rendered in monospace font.
+*   **Status Dot & Status Text**: Clearly indicates the node's operational state with a colored LED indicator and status text (Green `LIVE`: operating normally; Orange `PAUSED`/`STOPPING`: paused or stopping; Red `DEAD`: disconnected/down).
+*   **Console Badge**: When a node acts as the management console control plane, a sky-blue `Console` badge is shown alongside it.
+*   **Host Address & Service Port**: The node's host IP address and service port number.
+*   **Node Group**: In Gateway cluster mode, the name of the node group to which the node belongs.
+*   **Metrics Button**: Clicking opens a new real-time AppMon monitoring popup window for that node.
+*   **Commands Button**: Clicking navigates directly to the Remote Command Center with that node pre-selected as the target.
 *   **Actions Dropdown Menu**:
-    *   **Pause Node** (Visible when `LIVE`): Temporarily halts transaction acceptance on the target node.
-    *   **Resume Node** (Visible when `PAUSED`): Restores the paused node to active service.
-    *   **Restart Service (Hot)**: Smoothly recreates the `ActivityContext` without terminating the JVM process, hot-reloading bean configurations and classes.
-    *   **Restart Server (Cold)**: Fully terminates OS daemon processes and cold-reboots the JVM. The console automatically polls `/cluster/build/health/{nodeId}` until the node recovers to `LIVE` status.
-    *   **Audit Trail**: Opens the build and deployment audit trail popup (`cluster/build/audit/?nodeId=...`) for authorized operators.
+    *   **Pause Node** (shown when the node is `LIVE`): Temporarily suspends incoming transaction handling and execution on the node.
+    *   **Resume Node** (shown when the node is `PAUSED`): Restores a paused node back to normal active operation.
+    *   **Restart Service (Hot)**: Smoothly recreates the `ActivityContext` without terminating the JVM process to hot-reload application bean rules and classes.
+    *   **Restart Server (Cold)**: Completely terminates the OS daemon/service process and performs a cold JVM reboot. After dispatching the restart command, `/cluster/build/health/{nodeId}` is periodically polled in the background until the node recovers (`LIVE`) automatically.
+    *   **Audit Trail**: If you hold build/deployment permissions, opens the build and deployment audit history popup window (`cluster/build/audit/?nodeId=...`) filtered for that node.
 
 #### Bulk Control Modal
 
 {% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-cluster-nodes-bulk-control.png" alt="Cluster Nodes Bulk Control Modal" %}
 
-Allows selecting multiple nodes to execute lifecycle actions concurrently with one click:
+Allows multi-selecting nodes and issuing batch control commands in a single click:
 *   **1. Select Target Nodes**:
-    *   `Select All` / `Deselect All` buttons easily toggle checkboxes across the cluster or specific groups.
-    *   **Exclude Console Checkbox**: Automatically excludes management console nodes from batch commands to prevent accidental termination of the control plane.
-    *   **Group-Level Selection**: Selects or deselects entire worker groups via parent folder checkboxes.
-*   **2. Action Cards**:
-    *   **PAUSE**: Suspends traffic intake and background workers across selected nodes (management nodes excluded).
-    *   **RESUME**: Restores selected paused nodes to active traffic processing.
-    *   **RESTART SERVICE (Hot)**: Recreates `ActivityContext` instances without dropping JVMs to apply configuration updates cleanly.
-    *   **RESTART SERVER (Cold)**: Completely restarts daemon processes across selected nodes, tracking post-reboot health checks automatically.
+    *   Use `Select All` / `Deselect All` buttons to select or clear all nodes or specific group checkboxes easily.
+    *   **Exclude Console Checkbox**: Safely excludes the management Console node from batch targets to prevent cutting off control-plane visibility while executing bulk commands.
+    *   **Group-Level Hierarchical Selection**: Select all worker nodes belonging to a group in one action via the group folder checkbox.
+*   **2. Action (4 Control Action Cards)**:
+    *   **PAUSE**: Temporarily suspends incoming traffic handling and background activity on selected nodes (the Console node is automatically excluded for safety).
+    *   **RESUME**: Restores paused target nodes to normal operation so they resume processing traffic.
+    *   **RESTART SERVICE (Hot)**: Safely recreates `ActivityContext` without stopping the JVM to hot-apply updated configurations.
+    *   **RESTART SERVER (Cold)**: Performs a full restart of the OS daemon process on selected nodes and automatically detects node recovery via health checks once restart completes.
 
 ### 3.2. Build & Deployment Management
 
-Asynchronously executes remote Git source updates, Maven builds, configuration synchronization, and webapp deployments across cluster nodes, accompanied by live ANSI terminal streaming.
+Asynchronously executes remote Git source pulls, Maven builds, configuration deployments, and web application deployment scripts across cluster nodes, monitoring live progress through a web terminal.
 
 {% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-build-deploy-main.png" alt="Build & Deployment Screen" %}
 
-#### Header Control Bar
+#### Top Control Bar
 
 *   **Target Selector**:
-    *   `All Service Nodes` (Default): Targets all business service nodes excluding the console.
-    *   `All Nodes in Cluster`: Targets all nodes including the console.
-    *   `Specific Group`: Targets a designated server group (e.g., `api-group`, `batch-group`).
-    *   `Individual Node`: Targets a single specific node.
-*   **Manage Nodes Button**: Opens the cluster node management popup window (`cluster/nodes/popup/`).
-*   **Audit Trail Button**: Opens the build audit trail window (`cluster/build/audit/`) to query and download historical build runs.
-*   **Quick Action Bar**: One-click execution shortcuts for common operational scripts (`Full Build & Deploy`, `1. Pull`, `2. Maven Build`, `3. Config Deploy`, `4. Webapps Deploy`).
+    *   `All Service Nodes` (default): Batch deployment targeting all business service nodes excluding the Console node.
+    *   `All Nodes in Cluster`: Deployment targeting every node in the cluster, including the Console node.
+    *   `Specific Group`: Deployment targeting a designated server group (e.g., `api-group`, `batch-group`).
+    *   `Individual Node`: Deployment targeting a single specific node.
+*   **Manage Nodes Button**: Opens a dedicated popup window (`cluster/nodes/popup/`) to check and manage cluster node status.
+*   **Audit Trail Button**: Opens the Build Audit Trail popup window (`cluster/build/audit/`) to inspect and download past build/deployment records and detailed logs.
+*   **Quick Action Bar**:
+    *   Shortcut buttons to immediately invoke frequently used core deployment scripts in one click (`Full Build & Deploy`, `1. Pull`, `2. Maven Build`, `3. Config Deploy`, `4. Webapps Deploy`).
 
 #### Left Control & Metadata Panel
 
-*   **Script Execution Options**:
-    *   **Standard Deploy**: Full build and deployment (`5-pull_build_deploy.sh`), fast deployment skipping builds (`6-pull_deploy.sh`).
+*   **Script Selection (Script Execution)**:
+    *   **Standard Deploy**: Full pull-build-deploy (`5-pull_build_deploy.sh`), fast deploy skipping build (`6-pull_deploy.sh`).
     *   **Single Step**: Git Pull (`1-pull.sh`), Maven Build (`2-build.sh`), Config Deploy (`3-deploy_config.sh`), Webapps Deploy (`4-deploy_webapps.sh`).
     *   **Selective Deploy**: Config only (`7-pull_deploy_config_only.sh`), Webapps only (`8-pull_deploy_webapps_only.sh`), Config + Webapps (`9-pull_deploy_config_webapps_only.sh`).
-*   **Pipeline Flow Preview**: Displays visual badges representing sequential execution stages (e.g., `Git Pull` → `Maven Build` → `Config Deploy` → `Webapps Deploy`).
-*   **Git Branch / Tag (Optional)**: Specifies a target branch (e.g., `main`, `release/v2.0`), tag (`v1.2.0`), or commit hash. Defaults to the latest commit on the current branch.
-*   **Execution Controls**: `Execute Script` starts the asynchronous pipeline; while running, `Abort / Cancel` activates to transmit safe cancellation signals.
-*   **Current Execution Summary**:
-    *   Individual Node View: Displays Execution ID, Target Node, Git Branch, Before/After Commit Hashes, Start Time, Real-time Duration, and Exit Code.
-    *   All Nodes View: Provides comparative card summaries showing execution states across the cluster.
+*   **Pipeline Flow Preview**: Previews the internal pipeline steps performed by the selected script (e.g., `Git Pull` → `Maven Build` → `Config Deploy` → `Webapps Deploy`) as visual badges.
+*   **Git Branch / Tag (Optional)**: Specifies a Git branch (e.g., `main`, `release/v2.0`), release tag (e.g., `v1.2.0`), or commit hash to deploy. When omitted, the latest commit of the default branch is applied.
+*   **Execute & Abort Buttons**: Starts asynchronous deployment via `Execute Script`; while running, `Abort / Cancel` activates so a safe cancellation signal can be delivered to remote nodes.
+*   **Current Execution (Execution Metadata Summary)**:
+    *   When an individual node tab is selected: Precisely displays Execution ID, Target Node, Git Branch, Before/After Commit Hash, Started At, live Duration elapsed time, and process Exit Code.
+    *   When the `All Nodes` tab is selected: Renders a summary card list comparing execution status and duration across all nodes in the cluster at a glance.
 
-#### Right Live Terminal Panel
+#### Right Real-Time Terminal Panel
 
-*   **Dynamic Node Tab Bar**: Generates an aggregated `All Nodes` tab and dedicated per-node tabs (`node1`, `node2`), updating real-time state badges (`RUNNING`, `SUCCESS`, `FAILED`) dynamically.
-*   **Terminal Utilities**:
-    *   **Daemon Logs Dropdown**: Loads the last 200 lines of `daemon-stderr.log` or `daemon-stdout.log` directly into the terminal to diagnose restart anomalies.
-    *   **Auto-scroll Toggle**: Controls automatic scrolling to the latest log output.
-    *   **Clear Terminal**: Empties terminal output for the active tab.
-    *   **Download Logs**: Downloads the active tab's full text log as a `.log` file.
-*   **ANSI Color Terminal**: Parses ANSI color codes in real time to render readable logs with distinct success (green), error (red), warning (yellow), and info (blue) highlights.
+*   **Dynamic Node Tab Bar**:
+    *   During multi-node deployments, an integrated `All Nodes` tab and per-node tabs (`node1`, `node2`, etc.) are automatically generated at the top. Each tab dynamically updates live execution status badges (`RUNNING`, `SUCCESS`, `FAILED`).
+*   **Terminal Control Tools**:
+    *   **Daemon Logs Dropdown**: Directly loads the latest 200 lines of `daemon-stderr.log` and `daemon-stdout.log` from the target node into the terminal so anomalies during deployment or restart can be diagnosed immediately.
+    *   **Auto-scroll Toggle Switch**: Controls automatic scrolling to the bottom as new logs stream in.
+    *   **Clear Terminal Button**: Clears terminal output in the currently selected tab.
+    *   **Download Logs Button**: Downloads the full terminal text log of the active tab locally as a `.log` file.
+*   **ANSI Color Terminal**: Parses ANSI color codes emitted by deployment scripts in real time to render a readable live stream console highlighting success (green), errors (red), warnings (yellow), and info (blue).
 
 #### Build & Deployment Audit Trail Modal
 
-Clicking `Audit Trail` opens the verification popup window (`cluster/build/audit/`) to audit past pipelines and cryptographic integrity.
+Clicking `Audit Trail` in the header toolbar opens the dedicated audit popup window (`cluster/build/audit/`) to review deployment history and verify cryptographic integrity.
 
 {% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-build-audit-trail.png" alt="Build & Deployment Audit Trail Screen" %}
 
-*   **Header Toolbar**:
-    *   **Go to Build Console**: Returns to the live build console while preserving the current Execution ID.
-    *   **Print Report**: Formats and triggers the browser print dialog, hiding navigation elements for clean reporting.
-    *   **Export CSV Report**: Exports filtered audit records as a spreadsheet-compatible CSV file.
-*   **Search & Filter Controls**: Filters records by target node, status (`SUCCESS`, `FAILED`, `RUNNING`, `CANCELLED`), or keyword (Execution ID, script name, commit hash, requester username).
-*   **Audit History Table**: Displays Execution ID, target node, script name, operator, status badge, Git commit diffs (before → after hash with branch), timestamp, duration, and SHA-256 verification badges.
-*   **Detailed Verification Modal (`Detail` Button)**:
-    *   **Integrity Check Banner**: Validates log records cryptographically, displaying a green `Cryptographically Valid & Untampered` badge.
-    *   **Audit Attributes**: Outlines Execution ID, target node, script name, operator, status, exit code, start/finish times, exact duration in seconds, Git branch, before/after commit hashes, commit message, full SHA-256 digest, and error summaries.
-*   **Terminal Log Viewer (`Logs` Button)**: Restores the complete historical terminal output from the database into an ANSI color terminal viewer with a **Download Full Log** option.
+*   **Top Toolbar**:
+    *   **Go to Build Console**: Switches directly to the live build console screen while preserving the execution context (Execution ID) of a selected audit entry.
+    *   **Print Report**: Opens the browser print dialog and automatically hides headers and filter panels to produce a high-contrast print-optimized audit report.
+    *   **Export CSV Report**: Downloads the audit history dataset matching the current search filters (node, status, keyword) as a spreadsheet-compatible CSV file.
+*   **Search & Filter Panel**:
+    *   **Target Node**: Filters by a specific node or all nodes.
+    *   **Status**: Filters by execution outcome (`SUCCESS`, `FAILED`, `RUNNING`, `CANCELLED`).
+    *   **Build Period**: Quick preset buttons (`Today`, `7D`, `30D`) and start/end date range selectors to query history by time period.
+    *   **Keyword Search**: Supports unified keyword search across Execution ID, script name, commit hash, requester username, and more.
+*   **Audit History Table**:
+    *   Each row displays Execution ID, target node, script name, operator, status badge, Git commit diffs (Before commit → After commit with branch name), start timestamp, duration, and SHA-256 integrity verification badge.
+*   **Detailed Verification Report Modal (`Detail` Button)**:
+    *   **Integrity Check Banner**: Verifies saved execution records and logs via SHA-256 cryptographic hashing, displaying a green `Cryptographically Valid & Untampered` badge.
+    *   **Detailed Verification Attributes**: Provides Execution ID (with direct link to Build Console), target node, script executed, operator, execution status and Exit Code, start/end timestamps, exact duration in seconds, Git branch, Before/After commit hashes, Git commit message, full SHA-256 Digest hash, and detailed Error Summary on failure.
+*   **Terminal Log Viewer Modal (`Logs` Button)**:
+    *   Restores the full historical console output stream (`Console Output Stream`) persisted in the database into an ANSI color terminal window.
+    *   **Line Nos & Word Wrap Toggles**: Immediately toggles line numbers (`Line Nos`) and line wrapping (`Word Wrap`) in the log viewer.
+    *   **Download Full Log Button**: Immediately downloads the complete historical text log to your local PC.
 
-> **Deep Dive**: For internal pipeline architectures, detached restarts (`DetachedRestartRunner`), multi-node locking, and release practices, refer to the [Aspectow Console Build and Deployment Guide](/en/docs/aspectow/console/build-and-deployment/).
+> **Deep Dive**: For the internal architecture of the remote deployment pipeline, process-independent safe restarts (`DetachedRestartRunner`), multi-node build locking mechanisms, and release operations policies, refer to the [Aspectow Console Build and Deployment Guide](/en/docs/aspectow/console/build-and-deployment/).
 
 ### 3.3. Remote Command Center
 
-Dispatches interactive CLI and shell commands directly to cluster nodes without requiring external SSH access.
+A Command Center for dispatching remote commands (System Info, Execute Translet, APON/JSON-based administrative commands, etc.) to chosen nodes in the cluster and inspecting aggregated results.
 
 {% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-remote-commands.png" alt="Remote Commands Center Screen" %}
 
-#### Layout Structure
+#### Screen Layout
 
-Consists of a 350px fixed-width **Command History Panel** on the left and **Target Selector, Command Editor, and Console Output Panels** on the right.
+Divided into the **Execution History Panel** on the left and the **Command Authoring (Target Nodes & Command Input) and Unified Result Output (`Command Result`) Panel** on the right.
 
-#### Target Selector
+#### Target Selector (`Target Nodes`)
 
-Selects destination nodes: `All Active Nodes` broadcasts commands across the cluster concurrently, while individual node selection directs execution exclusively to that target.
+Flexibly selects cluster execution targets using 4 modes:
+*   **All Service Nodes**: Dispatches the command to all service nodes excluding the Console node.
+*   **All Nodes in Cluster**: Broadcasts the command to all nodes in the cluster, including the Console node.
+*   **Specific Group**: Selects a specific node group to dispatch to all nodes in that group.
+*   **Individual Node**: Selects a single node for targeted execution.
 
-#### Command Editor
+#### Command Editor & Templates (`Load Template`)
 
-Supports multi-line shell or Aspectran management scripts, dispatched asynchronously across the message bus upon clicking `Execute`.
+Provides an input area for writing framework commands and parameter payloads. The **`Load Template`** dropdown in the upper right populates the editor with common command templates (`System Info`, `Execute Translet`, and `SUPER_ADMIN`-only `Restart Daemon`). Clicking **`Dispatch Command`** delivers and executes the command on the target nodes via the asynchronous command bus.
 
-#### Live Console Output
+#### Unified Command Result Output (`Command Result`)
 
-Streams command execution output into tabbed views per node:
-*   **Standard Output**: Rendered in clean white/light text.
-*   **Standard Error**: Failures and stderr messages are highlighted distinctly in red text.
+Responses returned from target nodes are rendered inside a single unified output panel grouped by `[Node: {nodeId}]` header blocks:
+*   **Success / Error Differentiation**: Normal responses and error responses are visually distinguished, allowing responses from multiple nodes to be compared top-to-bottom at a glance during multi-node execution.
+*   **Copy All Button**: Copies the aggregated execution results across all nodes to the clipboard in one click.
 
-#### Command History Panel
+#### Execution History Panel (`Execution History`)
 
-Stores executed command history with timestamps, target nodes, outcome badges, and syntax previews. Clicking an item restores the command text and target configuration to the editor for quick re-execution.
+Records previously executed commands with timestamps, target node summaries, success/failure badges, and command text previews. Clicking a history entry immediately restores the command and target settings into the editor for easy re-execution.
 
 ### 3.4. Scheduler Management
 
-Monitors and controls distributed batch jobs and Aspectran Scheduler services. Features a toggle between a cluster-wide **Dashboard View** and an intensive **Detail View**.
+Monitors and controls Aspectran Scheduler services and distributed jobs registered across the cluster. Supports two view modes via the top view switcher: a **Dashboard View** for observing all nodes at a glance and a **Detail View** for focused control over a specific node.
 
 #### Dashboard View
 
-Provides macro-level visibility into scheduler services and cluster-wide logging.
+A view mode for comprehensively observing scheduler operational status and consolidated logs across every node in the cluster.
 
 {% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-scheduler-dashboard.png" alt="Scheduler Manager Dashboard View" %}
 
-*   **Summary Metric Counters**: Summarizes Active Schedules, Active Jobs, Isolated Items, and Target Nodes across the cluster.
-*   **Node Card Grid**: Displays cards for each node showing titles, groups, health indicators (Live/Dead/Connecting), and running job counts. Clicking a card navigates to its Detail View with pulsing animations.
-*   **Cluster-Wide Scheduler Console**: A dark-themed terminal streaming scheduler start, stop, execution, and error events from **all nodes across the cluster** in real time, with pause, clear, and full-screen controls.
+*   **Summary Metric Counters**: Displays cluster-wide totals for Active Schedules, Active Jobs, Isolated Items, and Target Nodes at a glance.
+*   **Full Node Card Grid**: Renders each node in the cluster as a grid card displaying node title, group, health indicator (Live/Dead/Connecting LED), and running schedule/job counts. Clicking a node card triggers a pulsing animation and switches directly to that node's Detail View.
+*   **Cluster-Wide Integrated Scheduler Log Console**: A dark-themed console box at the bottom of the screen that collects and streams **scheduler start, stop, trigger execution, and error logs occurring on every node in the cluster** in real time, supporting Pause, Clear, and Expanded full-screen mode.
 
 #### Detail View
 
-Focuses on monitoring and dynamically controlling scheduler services on a specific node.
+A view mode for intensively monitoring scheduler services on a specific node chosen via the node selector and dynamically controlling schedules and jobs.
 
 {% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-scheduler-detail-view.png" alt="Scheduler Manager Detail View Screen" %}
 
-*   **Scheduler Service Card**: Displays service names, total jobs, active Cron counts, and Running/Paused state badges.
-*   **Isolation Mode Indicator**: Clarifies whether jobs run exclusively on the target node or coordinate across distributed cluster locks.
-*   **Scheduled Jobs Table**: Details job names, trigger types (Cron vs Simple Interval), Cron expressions (e.g., `0 0/5 * * * ?`), next fire times, last execution times, and manual trigger states.
-*   **Job Action Controls**:
-    *   `Pause` / `Resume`: Suspends or resumes automated job execution.
-    *   `Job Details`: Opens modal dialogs showing job parameters and execution histories.
-*   **Node-Specific Scheduler Console**: Tails live scheduler log streams filtered exclusively to the active node.
+*   **Scheduler Service Card**: Displays the scheduler `serviceName` registered on the selected node, parent context (`Context: {contextName}`), and counts of total schedules and active jobs.
+*   **Schedules List & Isolation (`Isolated`) Status Indicator**: Each schedule entry shows its **Schedule ID**, **Trigger / Expression** (e.g., Cron expression `0 0/5 * * * ?` or Simple Interval), current status badge (`ACTIVE` / `DISABLED`), and an enable/disable toggle switch. Schedules configured to run exclusively in isolation on a single node (`isolated`) display a **Lock icon** with their toggle switch set to `disabled` to protect against accidental remote tampering.
+*   **Expandable Sub-Job List (`Jobs in this Schedule`)**: Expanding a schedule row reveals the individual jobs bound to that schedule (`translet` target and individual enable/disable toggle switches) so operators can dynamically control not only schedules but also individual jobs.
+*   **Live Scheduler Logs (`Live Scheduler Logs`)**: Tails live scheduler execution logs filtered strictly to the selected node and supports **reverse infinite scrolling (`Loading previous logs...`)** when scrolling to the top of the log box to load older logs.
 
-#### Bulk Scheduler Control Modal
+#### Scheduler Bulk Control Modal
 
 {% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-scheduler-bulk-control.png" alt="Scheduler Manager Bulk Control Modal" %}
 
-Applies batch controls to distributed schedules or jobs across multiple nodes:
-*   **1. Select Target Nodes**: Selects/deselects all nodes or specific groups.
-*   **2. Service Name (Optional)**: Specifies target scheduler services (empty applies across all).
-*   **3. Target Type & ID**: Selects `Schedule` or `Job` scope and inputs target IDs (e.g., `SyncBackupSchedule`).
-*   **4. Action**:
-    *   **ENABLE**: Concurrently activates target schedules or jobs on selected nodes.
-    *   **DISABLE**: Concurrently pauses target schedules or jobs on selected nodes.
+Executes batch control commands against specific schedules or jobs registered across multiple cluster nodes at once:
+*   **1. Select Target Nodes**: Quickly selects target nodes via `Select All` / `Deselect All` buttons and the **`Exclude Console`** checkbox (excluding the Console node from bulk control). Nodes without a registered scheduler service are marked **`[NO SCHEDULER]`** and disabled for selection.
+*   **2. Service Name (Optional)**: Specifies the scheduler service name to target (leave empty to match across all services).
+*   **3. Target Type & ID**: Chooses `Schedule` or `Job` granularity and enters the target identifier (Schedule ID or Job ID, e.g., `SyncBackupSchedule`).
+*   **4. Action (Bulk Control Action)**:
+    *   **ENABLE (Bulk Enable)**: Concurrently activates target schedules/jobs on selected nodes.
+    *   **DISABLE (Bulk Disable)**: Concurrently disables (pauses) target schedules/jobs on selected nodes.
 
-## 4. Live Telemetry & Observability (Aspectow AppMon)
+## 4. Real-Time Monitoring (Aspectow AppMon)
 
-Provides real-time application telemetry, JVM resource monitoring, session analysis, and log tailing via the embedded AppMon engine.
+Monitors real-time application activity, JVM resources, active sessions, and log streams through the AppMon engine embedded inside Console.
 
 {% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/appmon-v4-dashboard-dark.png" alt="AppMon Live Monitoring Dashboard" %}
 
-### 4.1. Navigation Tabs
+### 4.1. Node Group & Application Tab Navigation
 
-*   **Node Group Tabs**: Switches logically separated server clusters or tiers.
-*   **Application Tabs**: Navigates between individual webapps, preserving telemetry synchronization seamlessly.
+*   **Node Group Tabs**: Switches between logically separated server groups or clusters.
+*   **Application Tabs**: Switches between individual application instances within a domain while seamlessly keeping telemetry data synchronized.
 
-### 4.2. Resource Metrics & Operational Health
+### 4.2. Server Resources & Performance Metrics
 
-*   **Heap Status**: Monitors current and maximum JVM heap allocation to identify GC pressure and memory leaks.
-*   **Undertow Thread Pool**: Tracks active worker threads against maximum pool capacity to evaluate concurrent workload pressure.
-*   **Activity Status**: Displays Active Activities (concurrent requests, e.g., `11`), Current Period Count (requests in active 5-minute interval, e.g., `+94`), and Cumulative Total (total requests since boot, e.g., `12,883,893`).
-*   **5-Minute Aggregation Timer**: Displays interval progress (e.g., `280/300`), persisting summaries to the database upon reaching `300/300`.
+*   **CPU & Heap Status**: Compares live server CPU utilization as well as current and maximum JVM heap usage via gauges and metric charts to detect resource bottlenecks, GC pressure, and memory leaks.
+*   **Thread Pool & DB Connection Pool**: Dynamically monitors active/total thread counts for the **Undertow Thread Pool** or **Netty Thread Pool** (depending on the instance runtime) alongside **HikariCP** database connection pool metrics (Active, Idle, Total, Awaiting) to inspect concurrent server load.
+*   **Activity Status**: Displays Active Activity (current concurrent live requests, e.g., `11`), Current Period Count (new arrivals in the current 5-minute window, e.g., `+94`), and Cumulative Total (total cumulative activities since server boot, e.g., `12883893`).
+*   **5-Minute Aggregation Timer**: The timer at the bottom (e.g., `280/300`) indicates progress within the 300-second (5-minute) aggregation interval. Upon reaching `300/300`, aggregated metrics are persisted to the database and reflected on the charts.
 
 ### 4.3. Canvas-Based Traffic Visualization
 
-Visualizes incoming requests (Activities) as animated "bullets" traveling from left to right:
-*   **Latency Deceleration**: Higher request latency decelerates bullet animation by up to 60%, visually exposing bottlenecks.
-*   **Dwell Time & Hot Core**: Heavy requests remain lodged against the right boundary longer; intensive requests feature a distinctive white **Hot Core** center.
-*   **Status Color Coding**: Green (Normal), Yellow (Latency > 500ms), Red (Errors).
+User requests (Activities) are visualized in real time as animated "bullets" moving from the left side of the screen to the right:
+*   **Response-Time Proportional Slowdown**: Longer response times slow bullet speed by up to 60%, making system latency immediately perceptible.
+*   **Dwell Time & Hotspots (Hot Core)**: Heavier requests linger longer on the right wall, while requests from high-activity heavy users render with a bright white **Hot Core** at the center of the bullet for instant visual identification.
+*   **Status-Based Colors**: Green (normal), Yellow (delayed 500ms or more), Red (error occurred).
 
-### 4.4. Session Tracking & Geolocation
+### 4.4. Session Management & IP-Based Geolocation
 
-*   **IP-Based Geolocation**: Resolves client IPs to display ISO country flags in real time.
-*   **Session Activity Counters**: Lists active sessions with real-time transaction counters to detect abusive traffic.
+*   **IP-Based Geolocation**: Resolves client IP addresses and displays corresponding national flag icons in real time.
+*   **Per-Session Activity Counts**: Displays active session lists paired with live activity counts generated by each session to help pinpoint heavy users.
 
-### 4.5. Multi-Dimensional Charts & Log Streaming
+### 4.5. Multi-Dimensional Charts & Full Log Console
 
-*   **Time-Series Trends**: Analyzes traffic patterns across 5-minute, hourly, daily, monthly, and yearly aggregations.
-*   **Socket-Based Log Tailing**: Streams live server logs with pause, clear, and full-screen utilities.
-*   **Reverse Infinite Scrolling (Previous Logs)**: Scrolling to the top reveals a "Load Previous Logs" button to navigate historical log contexts without interrupting live streams.
+*   **Time-Series Analytics Charts**: Switches Activities & Sessions trends across 5-minute, hourly, daily, monthly, and yearly granularities to analyze short- and long-term traffic patterns.
+*   **Live Log Tailing**: Streams server logs over WebSockets without delay, supporting Pause, Clear, and Full-screen controls.
+*   **Reverse Infinite Scroll (Previous Logs)**: Scrolling to the top of the log box activates a "Load previous logs" control so you can trace back into historical log data even while live streaming continues.
 
 ## 5. Framework Diagnostics
 
-A dedicated operational section designed to inspect framework component runtime configurations, diagnostic parameters, core engines, and internal architectural blueprints across the Aspectran ecosystem.
+A section for precisely diagnosing runtime configurations and operational specs of core Aspectran framework engines and infrastructure components, and analyzing internal application architecture in depth.
 
 ### 5.1. Framework Components Viewer
 
 {% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-framework-components.png" alt="Framework Components Viewer" %}
 
-An interactive diagnostic utility that inspects and visualizes live runtime configurations, operating parameters, and connectivity specifications for core framework components registered in `ActivityContext` and `BeanRegistry`.
+A diagnostic tool that inspects and visualizes runtime configuration states, operational parameters, and connection specs of core framework components registered in the running application's `ActivityContext` and `BeanRegistry` in real time.
 
-Powered by `ComponentInspectorService` within `aspectow-node`, it safely extracts specification data via runtime reflection and a structured component inspector (`ComponentInspector`) architecture without imposing unwanted hard dependencies on external modules or interrupting service.
+Powered by `aspectow-node`'s `ComponentInspectorService`, it uses runtime reflection and a safe `ComponentInspector` mechanism to extract specification data non-disruptively without requiring hard compile-time dependencies on external modules.
 
-#### Header Controls & Target Selector
+#### Top Control Bar & Target Selector
 
 *   **Target Group (Cluster Target Node Group Selector)**:
-    *   `Local Node`: Directly inspects framework components of the local node currently running the management console.
-    *   `Remote Target Group`: In cluster environments (Gateway Mode, etc.), selecting a specific server group issues inspection queries across the asynchronous remote command bus (`RemoteCommandManager`), collecting and centralizing component specifications for remote diagnosis.
-*   **Refresh Button**: Re-queries target node components, invalidating caches and updating the view with live specifications.
-*   **Status Pill Badge**: Displays telemetry retrieval states (`READY`, `LOADING`, `ERROR`) in real time.
+    *   `Local Node`: Directly inspects framework components on the local node running Console.
+    *   `Remote Node Group (Target Group)`: In clustered environments (such as Gateway Mode), choosing a specific server group gathers component specifications from those remote nodes over the asynchronous remote command bus (`RemoteCommandManager`) for centralized remote diagnostics.
+*   **Refresh Button**: Immediately re-queries component states on the target node, invalidating caches and refreshing the UI with the latest specifications.
+*   **Status Pill Badge**: Displays data retrieval status (`READY`, `LOADING`, `ERROR`) in real time.
 
 #### Multi-Context Tab Navigation (Context Tabs)
 
-Fully supports hierarchical and multi-context Aspectran topologies. All loaded `ActivityContext` instances (e.g., `root`, subcontexts) are listed dynamically as top-level tabs. Clicking a tab instantly switches the catalog to components registered within that context scope.
+Fully supports hierarchical or multi-context Aspectran configurations. All loaded `ActivityContext` instances (e.g., `root`, sub-contexts) are listed automatically as tabs along the top bar; clicking a tab immediately switches to the beans and components registered within that context scope.
 
 #### Left Component Catalog Panel
 
-*   **Live Component Filter**: Filters components instantly by name, bean ID, or category via the search input (`Filter components...`).
+*   **Live Component Filter**: Type component names, bean IDs, or categories into the search input (`Filter components...`) to filter immediately.
 *   **Component List Cards**:
-    *   **Component Type & Icon**: Displays visual icons matched to component types (database, renderer, scheduler, session, security, etc.).
-    *   **Display Name & Bean ID**: Renders friendly names alongside monospace bean registration IDs.
-    *   **Category Badge**: Categorizes components into distinct badges (`Core`, `Web`, `Data`, `Session`, `Schedule`, `Template`, etc.).
-    *   **Active Selection State**: Highlights the selected component and synchronizes it with the detail specification panel on the right.
+    *   **Component Type & Icon**: Displays an intuitive icon matched to the component category (database, renderer, scheduler, session, security, etc.).
+    *   **Display Name & Bean ID**: Shows the component display name alongside its registered bean ID in monospace font.
+    *   **Category Badge**: Indicates the component's category (`Core`, `Web`, `Data`, `Session`, `Schedule`, `Template`, etc.) as a badge.
+    *   **Active Selection State**: Highlights the active component and synchronizes it with the right detail specification panel.
 
-#### Right Detail Specification Panel & Component Visualizers
+#### Right Detail Specification Panel & Type-Specific Visualizers
 
-The header bar displays the component title, category badge, and a **Raw Data toggle button** to effortlessly switch between structured visual views and raw JSON data.
+The top header contains the component title, category badge, and a **Raw Data toggle button** allowing effortless switching between structured visual views and the raw APON view.
 
-*   **Common General Properties**:
-    *   Presents fundamental bean lifecycle metadata in a structured table, including Component ID, fully qualified bean implementation class path (`className`), bean scope (`singleton`, `prototype`, `request`, `session`), Lazy Init activation flags, and factory method declarations.
-*   **Dedicated Visualizers for 14 Core Components**:
+*   **General Properties**:
+    *   Presents fundamental bean lifecycle metadata in table form, including component ID, full bean implementation class path (`className`), bean scope (`singleton`, `prototype`, `request`, `session`), Lazy Init activation flag, and factory method details.
+*   **Dedicated Visualizers for 17 Core Components (and Generic APON View)**:
     1.  **Multipart Form Data Parser (`MultipartFormDataParser`)**:
-        *   Visualizes core parameters of web file upload processors.
-        *   **Temporary Upload Directory (`Temp File Dir`)**: Filesystem path utilized during file upload processing.
-        *   **Capacity Limit Metrics**: Explicitly renders maximum request size (`Max Request Size`), maximum single file size (`Max File Size`), and in-memory buffer threshold (`Max In-Memory Size`) formatted into human-readable byte sizes (e.g., `10 MB`, `100 MB`, `256 KB`, or `Unlimited`).
-        *   **Extension Whitelist / Blacklist**: Renders allowed file extensions (`Allowed Extensions`) and blocked file extensions (`Denied Extensions`) as green/red tag badges to audit file upload security policies immediately.
+        *   Visualizes key parameters of the web file upload processor.
+        *   **Temporary Storage Directory (`Temp File Dir`)**: Directory path used when handling file uploads.
+        *   **Capacity Limit Metrics**: Displays maximum request size (`Max Request Size`), maximum single file size (`Max File Size`), and in-memory buffer threshold (`Max In-Memory Size`) in human-readable byte formatting (e.g., `10 MB`, `100 MB`, `256 KB`, or `Unlimited`).
+        *   **Extension Whitelist / Blacklist**: Renders allowed extensions (`Allowed Extensions`) and denied extensions (`Denied Extensions`) as green/red tag badges for instant security policy review.
     2.  **MyBatis SQL Session Factory (`SqlSessionFactory`)**:
-        *   Diagnoses MyBatis mappers and database integration environments.
-        *   **Environment & DataSource**: MyBatis Environment ID (`Environment ID`), transaction factory, and data source class specifications.
-        *   **Mapper Metric Counter Cards**: Displays total mapped statement counts, type alias totals, and registered type handler counts on summary cards.
-        *   **Engine Execution Flags**: Visualizes executor modes (`Executor Type`: `SIMPLE`, `REUSE`, `BATCH`), second-level cache flags (`Cache Enabled`), and lazy loading flags (`Lazy Loading Enabled`) via toggle badges.
+        *   Deeply inspects MyBatis mappers and database integration environments.
+        *   **Environment & DataSource**: Displays MyBatis Environment ID (`Environment ID`), transaction factory, and DataSource class information.
+        *   **Mapper Metrics Summary Cards**: Outputs counter cards for total registered Mapped Statements, Type Aliases, and Type Handlers.
+        *   **Engine Execution Options**: Visualizes default executor type (`Executor Type`: `SIMPLE`, `REUSE`, `BATCH`), second-level cache (`Cache Enabled`), and lazy loading (`Lazy Loading Enabled`) via toggle badges.
     3.  **Template Renderer (`TemplateRenderer`)**:
-        *   Validates configurations across template view engines (FreeMarker, Pebble, Thymeleaf).
-        *   **Engine Implementation Details**: Renderer implementation class and default character encoding (`Default Encoding`, e.g., `UTF-8`).
-        *   **Template Rule Metrics**: Total registered template rules count (`Template Rules Count`) and cache enablement state.
-        *   **Registered Template Rules List**: Renders all defined template rule names as inline tag badges for rapid inspection.
+        *   Validates configurations across template view engines such as FreeMarker, Pebble, and Thymeleaf.
+        *   **Engine Implementation Info**: Template renderer implementation class and default character encoding (`Default Encoding`, e.g., `UTF-8`).
+        *   **Template Rule Metrics**: Total registered template rule count (`Template Rules Count`) and cache status.
+        *   **Registered Template Rules List**: Lists individual template rule names defined in the application as inline tag badges for rapid inspection.
     4.  **Scheduler Service (`SchedulerService`)**:
-        *   Monitors internal execution states across Quartz-based background scheduling engines.
-        *   **Lifecycle Badges**: Reflects actual runtime states (`ACTIVE`, `BUSY`, `PAUSED`) in real time.
-        *   **Threads & JobStores**: Worker thread pool size (`Thread Pool Size`), JobStore implementation class, and cumulative completed jobs count (`Executed Jobs Count`).
-        *   **Registered Schedule Rules Table**: Summarizes all registered schedule rules (ID, trigger type `Cron` vs `Simple Interval`, Cron expressions, and execution queue states) in an organized table.
+        *   Monitors internal runtime states of the Quartz-based background scheduling engine.
+        *   **Lifecycle Badge**: Reflects the scheduler's actual runtime state (`ACTIVE`, `BUSY`, `PAUSED`) in real time.
+        *   **Threads & Storage**: Worker thread pool size (`Thread Pool Size`), JobStore class type, and cumulative executed jobs count (`Executed Jobs Count`).
+        *   **Registered Schedule Rules Table**: Summarizes all registered schedule rules by ID, trigger type (`Cron` vs `Simple Interval`), Cron expression, and execution queue status in tabular form.
     5.  **Session Manager & Cache (`SessionManager` & `SessionCache`)**:
-        *   Inspects static configuration specifications, cache thresholds, and persistence store properties for HTTP and web session management. Real-time dynamic session monitoring is handled by `AppMon`, while the Component Viewer focuses on declarative specifications across node groups.
-        *   **Core Specification Highlights**: Converts default session idle timeout (`Default Max Idle Seconds`) into human-readable durations (`30m`, `1h`), visualizing max active session limits per node (`Max Active Sessions Limit`), clustering modes (`Cluster` vs `Standalone`), and store types on top summary cards.
-        *   **Session Policy & Cache Specification Grid**: Details session cache implementations (`DefaultSessionCache`), store implementations (`FileSessionStore`, `RedisSessionStore`, `In-Memory`), new unauthenticated session idle timeouts (`Max Idle for New Sessions`), background scavenging intervals (`Scavenging Interval`), cache eviction idle times (`Cache Eviction Idle Time`), save-on-create flags (`Save On Create`), and unloadable session cleanup policies (`Remove Unloadable Sessions`).
-        *   **Store Locations & Connection URIs**: Renders absolute filesystem storage directories (`Store Dir`) or securely masked Redis connection URIs (`Store URI`).
+        *   Inspects core static specifications, cache limits, and persistent store properties for HTTP and web session management. Live dynamic session telemetry is delegated to `AppMon`, while Component Viewer focuses on declarative node-group specs.
+        *   **Core Specification Highlights**: Top summary cards visualize default idle timeout (`Default Max Idle Seconds`, formatted cleanly from seconds into `30m`, `1h`, etc.), max active sessions limit per node (`Max Active Sessions Limit`), session clustering mode (`Cluster` vs `Standalone`), and store type.
+        *   **Session Policy & Cache Spec Grid**: Detailed grid covering session cache implementation (`DefaultSessionCache`, etc.), session store implementation (`FileSessionStore`, `RedisSessionStore`, `In-Memory`), idle timeout for new unauthenticated sessions (`Max Idle for New Sessions`), background scavenging interval (`Scavenging Interval`), cache eviction idle time (`Cache Eviction Idle Time`), `Save On Create`, and `Remove Unloadable Sessions`.
+        *   **Store Location & Connection Details**: Clearly shows filesystem storage path (`Store Dir`) or password-masked Redis connection URI (`Store URI`).
     6.  **Locale Resolver (`LocaleResolver`)**:
-        *   Verifies multilingual resolution and timezone policies.
-        *   **Default Context**: System default locale (`Default Locale`, e.g., `ko_KR`, `en_US`) and default timezone (`Default TimeZone`).
-        *   **Supported Locales List**: Lists all formally supported locales as tag badges.
-        *   **Cookie Resolver Specifications**: For cookie-based resolvers, details cookie name (`Cookie Name`), maximum lifetime (`Max-Age`), target path (`Path`), domain (`Domain`), `Secure` flags, and `HttpOnly` security attributes.
+        *   Checks multilingual support and timezone resolution policies.
+        *   **Default Environment**: System default locale (`Default Locale`, e.g., `ko_KR`, `en_US`) and default timezone (`Default TimeZone`).
+        *   **Supported Locales List**: Displays officially supported locales as tag badges.
+        *   **Cookie Resolver Details**: When using cookie-based locale resolution, provides a configuration table with `Cookie Name`, `Max-Age`, `Path`, `Domain`, `Secure`, and `HttpOnly` security flags.
     7.  **CORS Processor (`CorsProcessor`)**:
         *   Validates Cross-Origin Resource Sharing (CORS) security rules.
-        *   **Allowed Origins (`Allowed Origins`)**: List of allowed domains and wildcard patterns.
-        *   **Allowed HTTP Methods (`Allowed Methods`)**: Visualizes supported request methods (`GET`, `POST`, `PUT`, `DELETE`, `OPTIONS`) with color-coded badges.
-        *   **Header Policies**: Lists client allowed headers (`Allowed Headers`) and exposed response headers (`Exposed Headers`).
-        *   **Security Credentials**: Outlines credential allowance policies (`Allow Credentials`: `true`/`false`) and browser preflight cache validity periods (`Max Age`).
+        *   **Allowed Origins**: Permitted domain and wildcard patterns.
+        *   **Allowed HTTP Methods**: Permitted request methods (`GET`, `POST`, `PUT`, `DELETE`, `OPTIONS`, etc.) rendered as colored badges.
+        *   **Header Policies**: Lists `Allowed Headers` and `Exposed Headers` permitted for browser responses.
+        *   **Security Credentials**: Shows `Allow Credentials` (`true`/`false`) and browser preflight cache `Max Age`.
     8.  **Redis Client & Connection Pool (`RedisConnectionPoolConfig` & `RedisURI`)**:
-        *   Diagnoses Lettuce-based Redis connectivity and pooling infrastructure.
-        *   **Endpoint Specifications**: Host, port number, and target database index.
-        *   **Connection Pool Parameters**: Maximum total connections (`Max Total`), minimum idle connections (`Min Idle`), and maximum idle connections (`Max Idle`).
-        *   **Security & Masked URI**: Indicates SSL/TLS activation and securely displays connection URIs with masked credentials (`redis://:********@host:port/db`).
-    9.  **Framework Core Registries (`ActivityContext`, `BeanRegistry`, `TransletRegistry`, `AspectRegistry`, etc.)**:
-        *   Aggregates statistical metrics covering context identifiers, active profiles, singleton/prototype counts, total translets, and aspect definitions.
+        *   Diagnoses Lettuce-based Redis connections and pooling infrastructure.
+        *   **Endpoint Details**: Host, port number, and target database index.
+        *   **Connection Pool Settings**: `Max Total`, `Min Idle`, and `Max Idle` connections.
+        *   **Security & Masked URI**: Shows whether SSL/TLS is enabled along with a cryptographically password-masked URI (`redis://:********@host:port/db`).
+    9.  **Core Framework & Extended Infrastructure Components (`DataSource`, `EntityManagerFactory`, `AsyncTaskExecutor`, `EventPublisher`, `MessageSource`, `ApplicationAdapter`, `ViewDispatcher`, `SseEmitterRegistry`, `Server`, etc.)**:
+        *   In addition to the visualizers detailed above, a total of **17 dedicated specification renderers**—including **DataSource**, **AsyncTaskExecutor**, **EventPublisher**, **MessageSource**, **ApplicationAdapter**, **EntityManagerFactory**, **ViewDispatcher**, **SseEmitterRegistry**, and **Server**—systematically visualize context identifiers, active profiles, pool/queue specs, thread/network bindings, and SSE emitter registry statistics. Components outside these 17 dedicated renderers are automatically presented via a **Generic APON Spec View**.
 *   **Raw Data Viewer Mode**:
-    *   Clicking `Raw Data` instantly converts parsed component specifications into syntax-highlighted JSON code blocks for in-depth debugging or integration script development.
+    *   Clicking `Raw Data` at the top immediately converts parsed raw specifications into a syntax-highlighted **APON (Aspectran Parameters Object Notation)** code block so you can inspect and copy the full property tree for deep debugging or transferring settings into config files.
 
 ### 5.2. Framework Anatomy Viewer
 
 {% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-framework-anatomy.png" alt="Framework Anatomy Viewer" %}
 
-Performs deep architectural analysis and visualization on rules loaded into `ActivityContext`—the core heart of Aspectran.
+A diagnostic tool that deeply analyzes and visualizes all framework settings, beans, translets, AOP aspects, schedulers, templates, and type conversion rules loaded into Aspectran's core `ActivityContext` from an anatomical perspective.
 
-Powered by `AnatomyDataService` within `aspectow-node`, it completely deserializes in-memory rule objects (`*Rule`) into Aspectran's native **APON (Aspectran Parameters Object Notation)** data format, providing transparent visibility into the operational blueprint of the application.
+Through `aspectow-node`'s `AnatomyDataService`, in-memory rule objects (`*Rule`) are completely deserialized into Aspectran's native **APON (Aspectran Parameters Object Notation)** structure so operators can transparently inspect the exact runtime blueprint of the application.
 
-#### Header Controls & Target Selector
+#### Top Control Bar & Target Selector
 
 *   **Target Group (Cluster Target Node Group Selector)**:
-    *   `Local Node`: Queries internal anatomy data from the `ActivityContext` running on the local console node.
-    *   `Remote Target Group`: In cluster environments, selecting a remote node group dispatches anatomy data collection queries over the asynchronous remote command bus (`RemoteCommandManager`), collecting and centralizing results for remote analysis.
-*   **Refresh Button**: Re-collects anatomy data from target nodes in real time to refresh the screen.
-*   **Status Pill Badge**: Displays data retrieval and parsing states (`READY`, `LOADING`, `ERROR`) via LED status badges.
+    *   `Local Node`: Inspects anatomy data inside the `ActivityContext` of the local node running Console.
+    *   `Remote Node Group (Target Group)`: Choosing a remote node group in the cluster dispatches anatomy collection commands over the asynchronous `RemoteCommandManager` bus and centralizes the results for remote diagnostics.
+*   **Refresh Button**: Re-collects anatomy data from target nodes in real time and updates the screen.
+*   **Status Pill Badge**: Indicates retrieval and parsing status (`READY`, `LOADING`, `ERROR`) using LED-style colored badges.
 
 #### Multi-Context Tab Navigation (Context Tabs)
 
-Supports multi-context architectures where multiple `ActivityContext` instances run hierarchically or independently within a single JVM. All loaded context names are rendered as top tabs, allowing instantaneous switching between isolated rule registries.
+Supports environments where multiple `ActivityContext` instances run hierarchically or coexist independently within a single JVM. Every loaded context name appears automatically as a top tab for instant switching between isolated rule sets.
 
-#### Left Hierarchical Rules Catalog Panel
+#### Left Hierarchical Rule Explorer Panel
 
-*   **Live Rules Filter**: Quickly searches rules by rule name, bean ID, class name, or translet path via the search input (`Filter items...`).
-*   **Category Accordion Trees**: Anatomy data is categorized across core framework domains, with total rule count badges displayed alongside each category header:
-    *   Categories expand and collapse smoothly, and clicking individual rule items synchronizes immediately with the detail viewer on the right.
+*   **Live Rule Filter**: Use the top search bar (`Filter items...`) to filter rules in real time by rule name, bean ID, class name, or translet path.
+*   **Categorized Accordion Tree**: Anatomy data is grouped across core framework areas, with total rule counts badged beside each category header:
+    *   Clicking smoothly expands or collapses a category, and clicking any individual rule item immediately displays it in the right detail viewer.
 
 #### 8 Core Anatomy Data Categories
 
-1.  **Configuration (Framework Environment Configuration)**:
-    *   Visualizes root and sub-configurations utilized to bootstrap the application in APON structures.
-    *   `Full Configuration`: Integrated system-wide configuration tree.
-    *   `System Config`: System-level infrastructure and global parameters.
-    *   `Context Config`: Root context, profile, and parameter rules.
-    *   `Scheduler Config`: Scheduler service bootstrapping and thread pool parameters.
-    *   `Web Config`: Web module, session, servlet/Netty integrations, and request handler configurations.
-    *   `Daemon Config` / `Shell Config` / `Embed Config`: Runtime-specific operational configurations.
-    *   Sensitive parameters (passwords, secret keys) are masked automatically using regex filters for safe display.
-2.  **Translet Rules (Request Routing Rules)**:
-    *   Audits request routing blueprints registered in `TransletRuleRegistry`.
-    *   URL path patterns, allowed HTTP request methods (`GET`, `POST`, etc.), and parameter mapping specifications.
-    *   Action execution pipelines: action sequencing, bean method invocations, and parameter binding.
-    *   Response and view forwarding rules: view templates (Thymeleaf, FreeMarker, Pebble), redirect targets, and REST transform specifications.
-3.  **Bean Rules (Component Bean Rules)**:
-    *   Analyzes lifecycle and configuration rules registered in `DefaultBeanRegistry`.
+1.  **Configuration (Framework Environment Settings)**:
+    *   Visualizes full and partial Aspectran configuration trees used to bootstrap the application in APON format.
+    *   `Full Configuration`: Complete integrated configuration tree.
+    *   `System Config`: System-level infrastructure and global settings.
+    *   `Context Config`: Base context, profile, and parameter rules.
+    *   `Scheduler Config`: Scheduler service startup and worker thread pool settings.
+    *   `Web Config`: Web module, session, Servlet/Netty integration, and request processor settings.
+    *   `Daemon Config` / `Shell Config` / `Embed Config`: Runtime-specific configurations.
+    *   Sensitive entries such as passwords and secret keys are automatically masked via regex rules for safe presentation.
+2.  **Translet Rules**:
+    *   Inspects request routing blueprints registered in `TransletRuleRegistry`.
+    *   Request path patterns (URL patterns), allowed HTTP request methods (`GET`, `POST`, etc.), and parameter mapping rules.
+    *   Action execution pipeline: action execution order, bean method invocations, and argument bindings.
+    *   Response and view forwarding rules: template views (Thymeleaf, FreeMarker, Pebble), redirect targets, and REST response transform definitions.
+3.  **Bean Rules**:
+    *   Analyzes component lifecycles and configuration rules of all beans registered in `DefaultBeanRegistry`.
     *   Covers ID-based beans (`id`), type-based beans (`type`), and dynamically configurable beans (`configurable`).
-    *   Unique identifiers, fully qualified implementation class paths (`className`), scopes (`singleton`, `prototype`, `request`, `session`), and Lazy Init flags.
-    *   Constructor arguments (`constructor`), property injection specifications (`property`), factory methods (`factoryMethod`), and Init/Destroy lifecycle callbacks.
+    *   Bean unique identifier, fully qualified implementation class name (`className`), scope (`singleton`, `prototype`, `request`, `session`), and Lazy Init flags.
+    *   Constructor arguments (`constructor`) and property injection specs (`property`), factory methods (`factoryMethod`), and Init/Destroy lifecycle callbacks.
 4.  **Event Listeners**:
-    *   Inspects event listener mappings registered in `EventListenerRegistry`.
-    *   Maps listener methods (`ListenerMethod`) reacting to context lifecycle events and bean events across target classes.
-5.  **Aspect Rules (AOP Aspect Rules)**:
-    *   Dissects Aspect-Oriented Programming (AOP) aspect definitions registered in `AspectRuleRegistry`.
-    *   Pointcut target translet patterns and bean method execution criteria.
-    *   Advice execution timings: `Before`, `After`, `Around`, and `Finally` invocation triggers.
-    *   Exception handling rules (`Exception Rule`) and pre/post transaction flow control rules.
-6.  **Schedule Rules (Batch Scheduling Rules)**:
-    *   Reviews batch and background job specifications registered in `ScheduleRuleRegistry`.
-    *   Schedule IDs, trigger types (`Cron` vs `Simple Interval`), and Cron expression intervals.
-    *   Target jobs executed upon trigger firing and parameters injected into each job.
+    *   Analyzes event listener mappings registered in `EventListenerRegistry`.
+    *   Provides listener method (`ListenerMethod`) mappings by target class responding to framework context lifecycle and bean events.
+5.  **Aspect Rules (AOP)**:
+    *   Dissects Aspect-Oriented Programming (AOP) aspect execution rules registered in `AspectRuleRegistry`.
+    *   Pointcut target translet patterns and bean method execution conditions.
+    *   Advice execution timings: `Before`, `After`, `Around`, and `Finally` execution trigger points.
+    *   Exception handlers (`Exception Rule`) and pre/post-processing transaction flow control rules.
+6.  **Schedule Rules**:
+    *   Verifies batch and background job definitions registered in `ScheduleRuleRegistry`.
+    *   Unique schedule ID, trigger type (`Cron` vs `Simple Interval`), and Cron expression schedule.
+    *   List of target jobs to execute when the schedule triggers and parameter rules injected into each job.
 7.  **Template Rules**:
-    *   Inspects template definitions registered in `DefaultTemplateRenderer`.
-    *   Template names, source file resource paths, template engine specifications, and inline template content.
+    *   Reviews individual template definitions registered in `DefaultTemplateRenderer`.
+    *   Template identifier name, template source file resource path, assigned template engine, and inline template content.
 8.  **Type Converters**:
-    *   Audits data type conversion mappings registered in `TypeConverterRegistry`.
-    *   Details custom `TypeConverter` implementations transforming strings and arbitrary objects into target Java types.
+    *   Checks data type conversion mappings registered in `TypeConverterRegistry`.
+    *   Displays custom `TypeConverter` implementations that convert string or multi-type inputs into target Java types alongside their target class bindings.
 
 #### Right APON Detail Viewer Panel
 
-*   **APON Syntax Highlighting**: Selecting any rule from the left catalog renders its raw definition with syntax highlighting in **APON (Aspectran Parameters Object Notation)**—Aspectran's readable, structured object notation.
-*   **Copy to Clipboard Button**: Copies the entire displayed APON text to the local clipboard for easy portability into local configuration files (`.xml`, `.apon`) or test suites.
+*   **APON Syntax Highlighting**: Selecting a rule on the left renders its raw definition immediately on the right with syntax highlighting in Aspectran's structured **APON (Aspectran Parameters Object Notation)** format.
+*   **Copy to Clipboard Button**: Copies the full displayed APON text to your clipboard so exact runtime rules can be ported effortlessly into local config files (`.xml`, `.apon`) or test cases.
 
-## 6. Security & Vault Asset Management
+## 6. Security & Vault Management
 
-Centrally registers and secures sensitive credentials using Aspectran's built-in PBE (Password-Based Encryption) engine, governing system-wide encryption configurations.
+A section built on Aspectran's built-in PBE (Password-Based Encryption) engine for securely registering and storing security tokens while centrally governing system encryption configurations.
 
 ### 6.1. Vault Management
 
-A centralized management view for securing credentials within Aspectran's PBE-encrypted Vault. Sensitive assets (database credentials, API keys) are stored as isolated encrypted tokens adhering to framework specifications, eliminating plaintext exposure risks.
+A dedicated management screen overseeing Aspectran's PBE-based encrypted Vault. Rather than depending on external vault products, sensitive assets (DB passwords, API keys, etc.) are isolated and stored as framework-compliant encrypted tokens, preventing plaintext exposure at the source.
 
 {% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-vault-management.png" alt="Vault Management Screen" %}
 
-#### Header Control Bar
+#### Top Control Bar
 
-*   **Total Tokens Badge**: Displays the total count of registered security tokens.
-*   **Search Field**: Searches tokens by label or keywords in real time.
-*   **Page Size Select**: Sets items per page (Auto, 10, 20, 30, 50, 100).
-*   **Hide Expired Toggle**: Toggles visibility of expired tokens.
-*   **New Token Button**: Launches the security token creation modal.
+*   **Total Tokens Badge**: Displays the total number of registered security tokens.
+*   **Search Field**: Real-time search by token name or keywords.
+*   **Page Size Select**: Chooses tokens displayed per page (Auto, 10, 20, 30, 50, 100).
+*   **Vault Tool Button**: A link button jumping straight to the interactive PBE encryption/decryption workbench ([6.2. Vault Tool](#62-vault-tool)).
+*   **New Token Button**: Opens the modal for issuing a new security token.
 
 #### System Encryption Configuration Card
 
-A header card verifying active system encryption configurations:
-*   **PBE Algorithm**: Active cryptographic algorithm (e.g., `PBEWithHmacSHA256AndAES_256`).
-*   **Key Parameters**: Key lengths, iteration counts, and salt generator states.
+A header card displaying the active PBE encryption settings configured for the application:
+*   **Algorithm**: Active PBE cryptographic algorithm (e.g., `PBEWithHmacSHA256AndAES_256`).
+*   **Password**: System master encryption password. Masked by default; the eye-shaped **`Show/Hide Password`** toggle button on the right is visible exclusively to **`SUPER_ADMIN`** operators. Revealing the password records an `ENCRYPTION_PASSWORD_VIEW` event in the security audit log.
+*   **Salt**: Configured system encryption salt value.
 
 #### Token Detailed List
 
-Displays token labels, encrypted key/value previews, creation dates, expiration timestamps, and status badges (Active/Expired), offering Copy Key, View Details, and Revoke actions.
+Displays each token's label, type badge (`SIMPLE`, `PERSISTENT`, `TIME_LIMITED`), encrypted key/value preview, creation date, expiration timestamp, and status (`Active`/`Expired` badge), along with actions to Copy Key, **`Verify Decryption`** (live decryption integrity check), View Details, and Revoke.
 
-#### New Token Generation Modal
+#### New Security Token Issuance Modal
 
 {% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-vault-new-token.png" alt="Vault Management New Token Modal" %}
 
-Creates new security tokens and encrypts single or multi-line credentials via PBE:
-*   **Label**: Unique identifier (e.g., `DB_PASSWORD`, `API_SECRET_KEY`).
+Creates new security tokens and stores single or multi-line encrypted data via PBE:
+*   **Label**: Identifier name for the security token (e.g., `DB_PASSWORD`, `API_SECRET_KEY`).
 *   **Token Type**:
-    *   `SIMPLE`: Raw encrypted string storage.
-    *   `PERSISTENT`: Persistent security token backed by APON structures.
-    *   `TIME_LIMITED`: APON-backed token enforced with expiration dates.
-*   **Plain Text Value**: Multi-line plaintext credential input encrypted via PBE upon saving.
-*   **Description**: Purpose and administrative notes.
-*   **Expiration (Minutes)**: Validity duration in minutes (`0` issues permanent tokens).
-*   **Security Constraints & Modification Policy**: Clicking `Save & Encrypt` immediately encrypts and records data. For security hygiene, issued tokens are **strictly immutable regarding Token Type, expiration, and plaintext values (Read-only)**; only labels and descriptions may be updated.
+    *   `SIMPLE`: Simple raw encryption token storing an encrypted string directly.
+    *   `PERSISTENT`: Persistent security token structured with APON data.
+    *   `TIME_LIMITED`: APON-structured token governed by an expiration period.
+*   **Plain Text Value / APON Payload**: Multi-line input field for the data to encrypt and save into the Vault. Labeled **`Plain Text Value`** when `SIMPLE` is chosen, and automatically switches to **`APON Payload`** when `PERSISTENT` or `TIME_LIMITED` is selected for structured APON input.
+*   **Description**: Purpose and administrative notes for the token.
+*   **Expiration (Minutes)**: Shown conditionally only when **`TIME_LIMITED`** is selected as the Token Type, setting the validity window in minutes.
+*   **Security Constraints & Modification Policy**: Clicking `Save & Encrypt` immediately PBE-encrypts and persists the payload. To preserve strict security hygiene, issued tokens are **immutable regarding Token Type, expiration period, and plaintext payload (Read-only)**; only the label and description can be updated later.
 
 ### 6.2. Vault Tool
 
 {% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-vault-tool.png" alt="Vault Interactive Tool Screen" %}
 
-An interactive testing laboratory allowing developers and operators to encrypt or decrypt sensitive strings:
+An interactive testing workbench enabling developers and administrators to encrypt or decrypt sensitive strings such as database passwords or API keys:
 
-*   **Execution Form**: Configures algorithm, password, salt, and mode (Encrypt/Decrypt) to test text transformations.
-*   **Results & Execution History**: Provides one-click copying of computed results and maintains an execution history list (timestamp, mode, algorithm) allowing past executions to be restored easily.
+*   **Encryption / Decryption Form**: Configures Algorithm, Password, Salt, and Mode (`Encrypt` / `Decrypt`) and executes the transformation.
+*   **Execution Result & History**: Copies computed results in one click and maintains an execution history list (timestamp, mode, algorithm) supporting quick `Restore`.
 
-## 7. Developer Utilities
+## 7. Developer Tools
 
-Interactive utilities designed to test expressions, pattern matching, and data transformations directly within runtime contexts.
+A suite of interactive runtime developer utilities for testing expressions, wildcard matching, and data serialization formats directly inside the Aspectran runtime environment to maximize productivity.
 
 ### 7.1. Wildcard Tester
 
 {% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-wildcard-tester.png" alt="Wildcard Pattern Tester Tool" %}
 
-Tests Aspectran wildcard path matching in real time. The **Wildcard Guide** button links directly to official documentation.
-*   **Pattern Input**: Input patterns (e.g., `/users/**/details`, `*.do`).
-*   **Test Paths**: Multiple test path inputs.
-*   **Match Results**: Demonstrates success/mismatch outcomes and extracted path variable bindings.
+Tests Aspectran's wildcard pattern matcher in real time. The **Match Guide** button at the top opens the official [Aspectran Wildcard Pattern Matching Guide](https://aspectran.com/en/docs/guides/aspectran-wildcard-matching/) documentation directly.
+*   **Test Configuration**:
+    *   `Pattern`: Wildcard pattern supporting `*`, `**`, `?`, and `+` tokens (e.g., `/static/**`).
+    *   `Input String`: Target string or path to test against the pattern.
+    *   `Separator (Optional)`: Optional segment separator character (`/` for paths, `.` for package names).
+*   **Result Detail**: Upon clicking `Test Match`, displays `MATCHED` / `NOT MATCHED` along with **`Masked (Extracted Data)`** and **`Pattern Weight`**.
+*   **Quick Examples & Execution History**: The right panel provides clickable `Quick Examples`, a wildcard `Token Reference`, and local storage `Execution History` with restore and `Clear`.
 
-### 7.2. AsEL Expression Tester
+### 7.2. AsEL Tester
 
 {% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-asel-tester.png" alt="AsEL Expression Tester Tool" %}
 
-Evaluates Aspectran Expression Language expressions interactively. The **AsEL Guide** button provides syntax references.
-*   **Expression Input**: Inputs expressions (e.g., `#{sysProps['user.home']}`, `@{beanId.methodName()}`).
-*   **Context Variables**: Sample context variable inputs.
-*   **Evaluation Result**: Displays evaluated values, returned Java types, and execution durations (ms).
+Interactively executes and evaluates Aspectran Expression Language (AsEL) syntax. The **AsEL Guide** button opens the official [Introducing AsEL (Aspectran Expression Language)](https://aspectran.com/en/docs/guides/introduce-asel/) guide detailing token lookup and expression evaluation rules.
+*   **Expression Evaluation**: Enter AsEL expressions (e.g., `#{aselTestBean^metadata}['version']`) and run `Evaluate Expression`. Supports finding objects via `#{...}` / `@{...}` tokens and applying OGNL operators (`.`, `[]`, `?:`, `+`) outside the braces.
+*   **Evaluation Result**: Outputs the evaluated value paired with a Java return type badge (or error details on failure).
+*   **Quick Examples & Execution History**: Click preset examples on the right to populate expressions, and `Restore` or `Clear` past evaluations stored in local history.
+*   **Sandbox Context Information**: The lower info card publishes available sandbox objects—including the Java source code of `#{aselTestBean}` (`AselTestBean`)—so operators can immediately practice expression calls without setup.
 
 ### 7.3. APON Converter
 
 {% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-apon-converter.png" alt="APON Data Converter Tool" %}
 
-Performs bidirectional conversions between APON and JSON formats. The **APON Guide** button opens documentation.
-*   **APON Panel (Left)**: Inputs APON and converts it to JSON via `Parse to JSON`.
-*   **JSON Panel (Right)**: Inputs JSON and converts it to APON formatting (`PRETTY`, `SINGLE_LINE`, `COMPACT`) via `APON`.
-*   **Quick Tools**: `Clear All` and `Load Sample` utilities.
+A bidirectional converter between APON (Aspectran Parameters Object Notation) and JSON formats. The **APON Guide** button opens the official [Introducing APON](https://aspectran.com/en/docs/guides/introduce-apon/) specification.
+*   **APON Panel (Left)**: Inputs APON text and converts it to JSON via `Parse to JSON`.
+*   **JSON Panel (Right)**: Inputs JSON text, selects an APON style (`PRETTY`, `SINGLE_LINE`, `COMPACT`), and converts it to APON via `APON`.
+*   **Quick Tools**: Includes `Clear All` and `Load Sample` utilities.
 
-> **Note**: The **Vault Tool** is detailed in [6.2. Vault Tool](#62-vault-tool) and is also directly accessible via Developer Tools in the top navigation.
+> **Note**: The interactive PBE encryption/decryption workbench **Vault Tool** is documented in [6.2. Vault Tool](#62-vault-tool) and can also be accessed directly from `Utilities` > `Developer Tools` in the left navigation sidebar.
 
-## 8. User Account Governance & Security Auditing
+## 8. Account Management & Auditing
 
-Oversees administrator accounts, RBAC permissions, login histories, and security audit trails.
+Governs Console user accounts, RBAC role permissions, login histories, and security audit logs.
 
-### 8.1. User Account Governance
+### 8.1. User Account Management
 
 #### User Accounts Table
 
 {% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-user-management.png" alt="User Management Screen" %}
 
-*   **User Directory & Filtering**: Lists and searches console accounts (Username, Nickname, Email, Status, Roles).
-*   **Role Permissions Button**: Available to administrators with `USER_MANAGE` or `SUPER_ADMIN` authority to configure RBAC permission mappings.
-*   **New User Button**: Opens the user creation modal.
+*   **User List & Search**: Manages and filters Console user accounts (`Username`, `Nickname`, `Email`, `Status`, `Roles`) in real time.
+*   **Role Permissions Button**: Visible to administrators with `USER_MANAGE` permission or the `SUPER_ADMIN` role to configure fine-grained role-permission mappings.
+*   **New User Button**: Opens the user account creation modal.
 
 #### User Creation & Modification Modal
 
 {% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-user-management-modal.png" alt="User Management Modal Screen" %}
 
-*   **Profile Properties**:
-    *   `Username`: Unique account identifier (read-only in edit mode).
-    *   `Password`: Required for creation; leave blank in edit mode to retain existing passwords. Includes visibility toggle.
-    *   `Nickname`: Display alias shown in headers and profiles.
-    *   `Email`: Notification address and identity verification.
-    *   `Status`: Status selection (`NORMAL`, `LOCKED`, `EXPIRED`). Setting a `LOCKED` account back to `NORMAL` resets `failedAttempts` to 0 immediately.
-*   **Allowed IPs Restrictions (`Allowed IPs`)**:
-    *   Defines allowed IP patterns (`allowedIps`) per operator account.
-    *   Supports single IPs (`192.168.1.50`), wildcards (`192.168.1.*`), and comma/space-separated lists (empty allows unrestricted access).
-    *   Logins from non-matching IPs are rejected immediately and logged to security audit trails.
+*   **Basic Account Profile**:
+    *   `Username`: Unique user identifier (safely locked as read-only in edit mode).
+    *   `Password`: Account password (required when creating a user; leave blank in edit mode to keep the current password, with an eye icon toggle to show/hide input).
+    *   `Nickname`: Display alias rendered in the sidebar profile and audit views.
+    *   `Email`: Email address for alerts and account identification.
+    *   `Status`: Account status (`NORMAL`, `LOCKED`, `EXPIRED`). Accounts auto-locked after 5 consecutive password failures (`LOCKED`) can be unlocked simply by changing status back to `NORMAL`, which immediately resets `failedAttempts` to `0`.
+*   **Session IP Binding & Allowed IPs Restrictions**:
+    *   **Session IP Binding (`IpBindingMode`)**: Configures how strictly active HTTP sessions remain bound to the login IP address per account:
+        *   `STRICT`: Retains the session only if the client IP matches identically; any IP change immediately invalidates the session.
+        *   `RELAXED`: Permits client IP shifts within the same IPv4 `/24` or IPv6 `/64` subnet (e.g., minor IP drift on mobile or VPN networks).
+        *   `NONE`: Disables session IP binding verification.
+    *   **Allowed IPs (`allowedIps`)**: Restricts Console login access by source IP patterns per account, supporting CIDR notation (`192.168.1.0/24`), single IPs (`192.168.1.50`, `10.0.0.100`), wildcards (`192.168.1.*`, `10.0.*.*`), and comma- or space-separated lists (leave blank for unrestricted access).
+    *   Login attempts from non-matching IPs are rejected immediately even with valid credentials and logged in real time to the security audit log.
 *   **Role Assignments**:
-    *   `SUPER_ADMIN`: Full unrestricted system authority.
-    *   `ADMIN`: General administration (cluster nodes, remote commands, CI/CD).
-    *   `VIEWER`: Read-only access to monitoring and build status.
-    *   `DEMO`: Sandboxed demonstration role (state modifications blocked).
-    *   `BUILDER`: Dedicated authority for build and deployment pipelines.
+    *   Multi-select role checkboxes:
+    *   `SUPER_ADMIN`: Full top-level administrative authority across the entire system.
+    *   `ADMIN`: Operational administrator authority (cluster nodes, remote commands, builds, deployments).
+    *   `VIEWER`: Read-only authority for monitoring dashboards and build status.
+    *   `DEMO`: Sandboxed demonstration role (modifications and deletions blocked).
+    *   `BUILDER`: Dedicated engineer authority for executing CI/CD build/deployment scripts and viewing history.
 
 #### Role Permissions Management Modal
 
 {% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-role-permissions-modal.png" alt="Role Permissions Modal Screen" %}
 
-*   **Role Selector Dropdown**: Selects roles (`SUPER_ADMIN`, `ADMIN`, `BUILDER`, `VIEWER`, `DEMO`) to inspect and modify permissions.
-*   **Granular Permissions List**:
-    *   `MONITOR_VIEW`: Read-only access to AppMon live dashboards, metrics, and log tailing.
-    *   `MONITOR_CONTROL`: Authority to modify monitoring configurations and manage sessions.
-    *   `USER_MANAGE`: Authority to manage users and edit role-permission mappings.
-    *   `NODE_MANAGE`: Full node lifecycle controls (pause, resume, hot/cold restarts).
-    *   `COMMAND_EXECUTE`: Authority to execute interactive CLI and shell scripts in Remote Commands.
-    *   `BUILD_VIEW`: Read-only access to build dashboards, live terminal streams, and audit trails.
-    *   `BUILD_EXECUTE`: Authority to trigger and abort remote Git checkouts, Maven builds, and deployments.
-*   **Dynamic Persistence**: Saving updates `asc_role_permission` records immediately without requiring server restarts.
+Opened via the **Role Permissions** button in the top toolbar so administrators with `USER_MANAGE` or `SUPER_ADMIN` privileges can dynamically manage role-based feature permissions (RBAC):
+
+*   **Role Selector Dropdown**:
+    *   Select a target role (`SUPER_ADMIN`, `ADMIN`, `BUILDER`, `VIEWER`, `DEMO`, etc.) to automatically load its currently assigned permissions.
+*   **Granular Feature Permissions**:
+    *   `MONITOR_VIEW`: Read access to AppMon live monitoring dashboards, resource metrics, and live log viewer.
+    *   `MONITOR_CONTROL`: Authority to modify monitoring configurations and manage active sessions.
+    *   `USER_MANAGE`: Authority to create, update, and delete user accounts and configure role-permission mappings.
+    *   `NODE_MANAGE`: Cluster node health supervision and pause, resume, hot reload, and cold reboot controls.
+    *   `COMMAND_EXECUTE`: Authority to execute remote commands via the Remote Command Center.
+    *   `BUILD_VIEW`: Read access to build/deployment dashboards, live terminal streams, and Build Audit Trails.
+    *   `BUILD_EXECUTE`: Authority to execute and abort remote Git checkouts, Maven builds, and deployment scripts.
+*   **Dynamic Persistence**:
+    *   Clicking `Save Changes` updates `asc_role_permission` mappings in the database and takes effect immediately at runtime without server restarts.
 
 ### 8.2. Login History Auditing
 
 {% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-login-history.png" alt="Login History Audit Screen" %}
 
-Tracks authentication timestamps, client IP addresses, ISO country flags, login success/failure status, denial reasons, and browser User-Agent strings.
+Inspects login timestamps, operator usernames (clicking a username filters immediately), client IP addresses (partially masked for `DEMO` accounts to protect privacy), IP-based Geo Location country flag icons, **`Auto Login` (`AUTO` remember-me badge)**, `SUCCESS` / `FAILED` login status, and User-Agent details. (Detailed failure reasons and related security events can be inspected in [8.3. Security Audit Logging](#83-security-audit-logging).)
+
+*   **Period & Keyword Filters**: Supports `Today`, `7D`, and `30D` quick preset buttons, start/end date range filters, and username/IP keyword search. `SUPER_ADMIN` views all user histories, whereas standard accounts can only query their own login history.
 
 ### 8.3. Security Audit Logging
 
 {% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-audit-log.png" alt="Security Audit Log Screen" %}
 
-Tracks high-risk administrative operations in real time across the console:
-*   **Audited Events**: Account creation/modification/lockout, role permission changes, Vault token creation/revocation, blocked IP access attempts, and authentication failures.
-*   **Filtering**: Queries audit logs by operator, action keywords, outcome (Success/Failed), and date ranges.
-*   **Audit Detail Modal**: Inspects operator IDs, client IPs, target resources, pre/post data payloads, and execution notes in JSON format.
+Real-time security monitoring screen tracking high-risk actions across Console such as privilege usage, account updates, and Vault asset changes:
+
+*   **Audited Events in Real Time**:
+    *   User account creation, updates, deletion, and lockout/unlock operations
+    *   Role and granular permission changes
+    *   Auto-login token issuance, renewal, and expiration (`REMEMBER_ME_*`)
+    *   Vault security token issuance, updates, revocation, and master encryption password views (`ENCRYPTION_PASSWORD_VIEW`)
+    *   Blocked unauthorized IP login attempts and authentication failures
+*   **Search & Filtering**: Queries audit logs using `Today`, `7D`, `30D` period presets, start/end date ranges, clickable operator usernames, and action/target-resource keywords (`Keyword Search`). Non-`SUPER_ADMIN` accounts view only their own audit records, and client IPs are masked when signed in as `DEMO`.
+*   **Inline Audit Columns**: Displays execution timestamp, operator username, client IP, `Action`, `Target Resource`, and `Details` directly in table rows without a separate popup modal for fast incident tracking.
 
 ## 9. Real-Time Notification Center & PWA Management
 
-Aspectow Console provides a **Progressive Web App (PWA)** desktop-native experience coupled with a **W3C/IETF-standard Web Push and in-app notification infrastructure** to ensure critical server alerts reach operators even when browser tabs are closed.
+Aspectow Console offers a **Progressive Web App (PWA)** desktop/mobile native experience paired with **real-time SSE synchronization and a W3C-standard Web Push notification system** so operators never miss outages or critical operational events even when browser tabs or windows are closed.
 
-### 9.1. Header Notification Controls & PWA Installation
+### 9.1. Header Notification Controls & PWA App Installation
 
-Located on the right side of the navigation header:
-*   **Notification Bell Button (🔔)**:
-    *   A persistent header button featuring the `bi-bell` icon.
-    *   **Unread Counter Badge**: Displays a red badge with the unread alert count (e.g., `3`, or `99+` if exceeding 99).
-    *   **Real-Time Synchronization**: Animates and increments badge counts immediately upon receiving push payloads or background evaluation events.
-    *   Clicking opens the 2-tab `#notificationModal` dialog.
-*   **PWA Desktop App Installation (`Install`) Button**:
-    *   Detects PWA installability on Chromium browsers (Chrome, Edge), displaying an `Install` button with a download icon.
-    *   Clicking triggers the browser installation dialog. Once installed, Aspectow Console launches in an independent **standalone window** without browser omniboxes or tab bars.
-    *   Can be pinned to the Windows Taskbar, macOS Dock, or Start Menu for one-click access like a dedicated desktop application.
+Situated on the right side of the top navigation bar (to the left of `About Console (?)` and `theme-toggler`):
+
+*   **Real-Time Notification Bell Button (🔔)**:
+    *   Persistent header button rendered with `bi-bell`.
+    *   **Unread Counter Badge**: Shows a red circular badge (e.g., `3`, or `99+` over 99) whenever one or more unread alerts exist.
+    *   **Real-Time Synchronization**: In the foreground, new alerts arrive instantly via a **real-time Server-Sent Events (SSE) stream** and synchronize read status across open tabs; in the background, OS notifications arrive via **Web Push (VAPID)**. Incoming notifications animate the bell icon and update badge counts immediately.
+    *   Clicking opens the 2-tab `#notificationModal` dialog covering Notifications and Settings.
+*   **PWA Installation (`Install`) & Mobile Support**:
+    *   On desktop Chromium browsers (Chrome, Edge) and Android Chrome, Console detects PWA installability and displays the `Install` button with a download icon. On iOS (16.4+) Safari, operators can add Console via **Share → Add to Home Screen** with identical standalone behavior and Web Push support.
+    *   Once installed, Console runs in an independent **standalone window** free of browser address bars or tab strips, synchronizes icon badge counters via the **App Badging API**, and exposes OS taskbar/home-screen **App Shortcuts** (`Live Monitoring`, `Cluster Nodes`, `Build & Deployment`).
+
+> **Deep Dive**: For detailed documentation covering the PWA Service Worker, VAPID Web Push encryption architecture, real-time SSE synchronization, mobile installation procedures, and notification troubleshooting, see the [Aspectow Console PWA and Push Notification Guide](/en/docs/aspectow/console/pwa-and-notification-guide/).
 
 ### 9.2. Notification Center Modal (`#notificationModal`)
 
-The integrated notification center modal (`#notificationModal`), opened by clicking the bell icon on the navigation header, consists of two operational tabs: **Notifications** and **Settings**.
+Opened in the center of the screen by clicking the notification bell button, `#notificationModal` contains two tabs: **Notifications** and **Settings**.
 
-#### Notifications Tab (Event Timeline Feed)
+#### Notifications Tab (Alert History Feed)
 
-Displays recent system alerts and major operational events in reverse-chronological order in a timeline card format:
+Reviews recent system alerts and operational events in reverse chronological timeline cards:
 
-*   **Severity Visual Icons**:
-    *   Green Check (`RESOLVED`): Resource utilization returned below threshold or cluster node reconnected (Joined).
-    *   Blue Information (`INFO`): Successful build and deployment completion, remote batch command success.
-    *   Yellow Warning (`WARN`): Scheduler batch job failure/exception, unauthorized IP access, account lockout.
+*   **Severity & Test Badges**:
+    *   Green Check (`RESOLVED`): Resource utilization returned to normal or cluster node rejoined.
+    *   Blue Info (`INFO`): Build & deployment succeeded, remote batch command completed.
+    *   Blue Test (`TEST`): Diagnostic push alert verifying infrastructure and device delivery.
+    *   Yellow Warning (`WARN`): Scheduler job failed/errored, unauthorized IP access, account locked.
     *   Red Critical (`CRITICAL`): Cluster node offline (Node Down), CPU/memory threshold breach, build failure.
-*   **Category and NEW Badges**:
-    *   Displays originating event source badges (`MONITORING`, `SCHEDULER`, `BUILD`, `SECURITY`, `COMMAND`).
-    *   Unread notifications are highlighted with a distinct blue `NEW` badge and a subtle soft-blue background for effortless identification.
-*   **Intuitive Relative Timestamps and Local Time Tooltips**:
-    *   Displays human-friendly relative elapsed times in the top-right of each card (e.g., `just now`, `5m ago`, `3h ago`, `2d ago`, `45d ago`).
-    *   Hovering over the relative timestamp (`title`) reveals the full date and time converted to the browser's local timezone (e.g., "Nov 23, 2026, 9:45:10 PM") in an instant tooltip.
-*   **Smart Deep Linking Navigation**:
-    *   Clicking an alert card immediately marks it as **Read** (decrementing the unread badge count) and automatically navigates to the relevant administrative view:
-        *   Node Offline Alert ➔ Cluster Nodes (`/cluster/nodes/`)
-        *   CPU/Memory Alert ➔ AppMon Live Monitoring (`/appmon/dashboard/?nodeId={nodeId}`)
-        *   Scheduler Failure ➔ Distributed Scheduler (`/cluster/scheduler/`)
-        *   Build Outcome ➔ Build & Deployment (`/cluster/build/`)
-        *   Security Anomaly ➔ Security Audit Log (`/user/audit-log`)
-*   **Batch Utilities**:
-    *   **Mark All as Read**: Marks all unread alerts as read at once and resets the header bell badge count to 0.
-    *   **Clear**: Permanently deletes accumulated notification history from the database after a confirmation prompt.
+*   **Category & NEW Badges**:
+    *   Indicates event category (`MONITORING`, `SCHEDULER`, `BUILD`, `SECURITY`, `COMMAND`).
+    *   Unread entries are highlighted with a blue `NEW` badge and soft blue tint for quick scanning.
+*   **Intuitive Relative Times & Local Timezone Tooltips**:
+    *   Shows human-readable relative time (`just now`, `5m ago`, `3h ago`, `2d ago`, `45d ago`) in the top right of each card.
+    *   Hovering over the relative timestamp (`title`) displays the exact date and time formatted in your browser's local timezone (e.g., "Nov 23, 2026, 9:45:10 PM").
+*   **Smart Deep Linking on Click**:
+    *   Clicking an alert card immediately marks it as **Read** (updating the badge count) and navigates directly to the target operational screen:
+        *   Node Offline / Recovered (`NODE_DOWN`, `NODE_RECOVERED`) ➔ Cluster Nodes (`/cluster/nodes/`)
+        *   CPU / Memory Alert & Recovery (`CPU_HIGH`, `MEMORY_HIGH`, `CPU_NORMAL`, `MEMORY_NORMAL`) ➔ AppMon Live Monitoring (`/appmon/dashboard/?nodeId={nodeId}`)
+        *   Scheduler Failure (`SCHEDULER_FAILED`) ➔ Distributed Scheduler (`/cluster/scheduler/`)
+        *   Build Result (`BUILD_COMPLETED`, `BUILD_FAILED`) ➔ Build & Deployment (`/cluster/build/`)
+        *   User Account Locked (`USER_LOCKED`) ➔ User Account Management (`/user/`)
+        *   Security Audit Anomaly (`AUDIT_WARN`, `SECURITY`) ➔ Security Audit Log (`/user/audit-log/`)
+        *   Remote Command Completed (`COMMAND_COMPLETED`, `COMMAND`) ➔ Remote Command Center (`/cluster/commands/`)
+        *   Test Alert (`TEST`) ➔ Notification Admin (`/admin/notification/`) or Home Dashboard (`/`)
+*   **Batch Management Utilities**:
+    *   **Mark All as Read**: Marks all unread notifications as read at once and resets the header badge counter to 0.
+    *   **Clear ➔ Confirm? (Two-Step Confirmation)**: Clicking `Clear` switches the button to **`Confirm?`** (reverting automatically after 3.5 seconds if unconfirmed). Clicking again permanently clears stored notifications from the database without using browser confirmation popups.
 
-#### Settings Tab (Notification Preferences & Threshold Configuration)
+#### Settings Tab (Subscription Preferences & Global Thresholds)
 
-Customizes device-specific push notification reception, resource alert thresholds, and event sources:
+Configures per-device push delivery and event category subscriptions while displaying the system-wide resource alert thresholds:
 
 *   **Web Push Master Switch (This Device)**:
-    *   Toggling on invokes the browser's `Notification.requestPermission()` to obtain push permissions and registers an encrypted push endpoint with the browser push service (FCM/APNs) using the server's VAPID public key.
-    *   Provides clear configuration guidance if push permissions are blocked in the browser.
-*   **Monitoring Alert Thresholds**:
-    *   `CPU Usage Alert Threshold (%)`: Numeric input in the 50–99% range (default: 85%).
-    *   `Memory Usage Alert Threshold (%)`: Numeric input in the 50–99% range (default: 85%).
-    *   **State Machine-Based Throttling & One-Time Auto-Recovery Notification (`RESOLVED`)**: Fires an alert immediately when the threshold is exceeded, suppresses repeated alerts while the state persists, and fires exactly one `[RESOLVED]` notification once metrics return to the normal range.
-*   **5 Domain Event Category Toggles**:
-    *   `Cluster Node Offline (Node Down)`: Immediate notification on abnormal node termination.
-    *   `Scheduler Job Failure / Exception`: Immediate notification on distributed scheduler job failure.
-    *   `Build & Deployment Completion / Failure`: Notification on build and deployment success or failure.
-    *   `Security Audit & Login Anomaly`: Notification on security anomalies such as account lockout or unauthorized IP access.
-    *   `Remote Batch Commands Completion`: Notification on remote batch command execution completion.
-*   **Send Test Notification**: Sends an immediate test Web Push message to the current device to verify native OS notification delivery.
-*   **Save Settings**: Persists modified preferences and thresholds permanently in the database (`asc_user_notification_setting`).
+    *   Turning on invokes `Notification.requestPermission()` to acquire permission and registers an encrypted push endpoint with the browser push service (FCM/APNs) using the server's VAPID public key.
+    *   Displays recovery guidance if notifications are blocked in browser settings.
+*   **Monitoring Alert Threshold Policy (`Monitoring Alert Thresholds - Global Policy`)**:
+    *   Displays `CPU Usage Alert Threshold (%)` and `Memory Usage Alert Threshold (%)` as **read-only Global Policy badges** (default: 85%).
+    *   Administrators with **`SUPER_ADMIN`** (or preview `DEMO`) authority see a **`Configure` shortcut link** (`/admin/notification/`) to adjust global thresholds.
+    *   **2-Consecutive Breach State Machine & One-Time Recovery Notice**: The evaluation engine sends one `CRITICAL` alert only after observing **2 consecutive threshold breaches at 30-second intervals**, throttles duplicate alerts while the breach persists, and emits exactly one `[RESOLVED]` notification when utilization recovers.
+*   **5 Domain Event Source Toggles**:
+    *   `Cluster Node Offline (Node Down)`: Immediate alert on unexpected node downtime.
+    *   `Scheduler Job Failure / Exception`: Immediate alert on distributed scheduler job failures.
+    *   `Build & Deployment Completion / Failure`: Notification on build/deployment success or failure.
+    *   `Security Audit & Login Anomaly`: Notification on security anomalies such as lockouts or unauthorized IP attempts.
+    *   `Remote Batch Commands Completion`: Notification when remote batch commands complete.
+*   **Send Test Notification**: Dispatches an immediate test Web Push message to the current device to confirm OS notification banner delivery.
+*   **Save Settings**: Persists your personal notification settings in the database (`asc_user_notification_setting`).
 
-#### Role-Based Access Control (RBAC) Dynamic Settings UI
+#### Role & Permission (RBAC) Dynamic Settings UI
 
-The notification settings interface dynamically adapts to the user's assigned permissions, automatically hiding unauthorized settings:
+The Settings tab dynamically filters options based on user permissions, hiding unauthorized settings automatically:
 
-*   Without `MONITOR_VIEW` or `MONITOR_CONTROL`: The monitoring threshold section (CPU/Memory) and cluster node status switches are hidden.
-*   Build Engineer (`BUILDER`) holding only `BUILD_VIEW`: Monitoring, scheduler, security, and command switches are hidden, and **only the build and deployment toggle is cleanly displayed**.
-*   `NODE_MANAGE` permission: Reveals the scheduler failure toggle.
-*   `USER_MANAGE` permission: Reveals the security anomaly and account lockout toggle.
-*   `COMMAND_EXECUTE` permission: Reveals the remote batch command toggle.
-*   An informational notice box is automatically shown if a restricted role has 0 receivable event categories.
+*   Without `MONITOR_VIEW` or `MONITOR_CONTROL`: The read-only `Monitoring Alert Thresholds` section is hidden.
+*   Without `MONITOR_VIEW`: The `Cluster Node Offline` switch is hidden.
+*   `BUILD_VIEW` only (e.g., `BUILDER` role): Monitoring, scheduler, security, and command switches are hidden, exposing **only the Build & Deployment toggle cleanly**.
+*   `NODE_MANAGE`: Exposes the scheduler failure switch.
+*   `USER_MANAGE`: Exposes the security anomaly & account lockout switch.
+*   `COMMAND_EXECUTE`: Exposes the remote batch command switch.
+*   If a restricted role has 0 receivable event categories, an informational notice box is displayed automatically.
 
-### 9.3. Administrator Notification & Device Subscription Management (`/admin/notification`)
+### 9.3. Administrator Notification Infrastructure & Device Subscription Management (`/admin/notification/`)
 
-A dedicated administrative view for operators holding `USER_MANAGE` permissions or the `SUPER_ADMIN` role to monitor and manage system-wide notification infrastructure and all registered user client endpoints:
+A dedicated administrative screen (`Administration` > `Notifications`) for top-level **`SUPER_ADMIN`** administrators to centrally manage Web Push VAPID infrastructure, global monitoring alert thresholds, and all registered client device endpoints (`DEMO` accounts are allowed read-only inspection and test push simulation, while key rotation, threshold edits, and subscription deletions are blocked).
 
+*   **VAPID Infrastructure Status**:
+    *   Shows status and public key preview/copy tools for the VAPID key pair used to sign and encrypt Web Push payloads.
+    *   **Regenerate Keys**: Rotates the system VAPID key pair by typing **`REGENERATE`** in the confirmation input. Note that rotating keys invalidates all existing browser push subscriptions until clients re-subscribe.
+*   **Send Test Notification (Broadcast)**:
+    *   Verification panel for broadcasting a customized test Web Push title and message to all registered client devices at once.
+*   **Monitoring Alert Thresholds (Global Policy)**:
+    *   Centrally configures cluster-wide CPU and memory alert thresholds across a **`10% – 100%`** range (`Save Thresholds`), applied uniformly as the global policy across all nodes and reflected immediately in `#notificationModal`.
 *   **Active Device Subscriptions Table**:
-    *   Displays a real-time list of all user browser and mobile device push subscriptions (`asc_push_subscription`) registered in the system.
-*   **"This Device" Automatic Identification Badge**:
-    *   Automatically identifies the administrator's currently connected terminal upon page load, applying a green `[This Device]` badge and subtle row highlight. This prevents accidental deletion of the active session's own device.
-*   **User-Agent-Based Device / OS / Browser Parsing**:
-    *   Parses raw User-Agent strings into friendly hardware icons (`bi-laptop`, `bi-phone`, `bi-tablet`) alongside human-readable names (e.g., `macOS • Chrome`, `Android (Galaxy) • Chrome`, `iOS (iPhone) • Safari`). The full raw string remains accessible via hover tooltip (`title`).
-*   **Direct Device Ping (Targeted 1:1 Test Push)**:
-    *   Enables sending an instant 1:1 test push to a specific device via the airplane icon button in the Action column.
-    *   If the target device's push token is expired or the app has been uninstalled (404/410 Gone), the system automatically purges the invalid subscription.
-*   **Activity Status Badges and Precise Relative Timestamps**:
-    *   Provides visual status badges based on recent activity elapsed days:
-        *   🟢 **Active**: Activity within the last 7 days (accompanied by relative times like `just now`, `5m ago`, `2d ago`)
-        *   🟡 **Idle**: Activity between 7 and 30 days
-        *   🔴 **Stale**: Inactive for more than 30 days (highlighting abandoned devices)
-    *   The badge is paired with a full timestamp converted to the browser's local timezone.
-*   **Bulk Pruning of Inactive Devices (`Prune Inactive (30d+)`)**:
-    *   Provides a one-click cleanup button above the table to batch-delete expired subscriptions abandoned for over 30 days from the database.
-*   **Global UTC Persistence and Client Local Timezone Automatic Conversion**:
-    *   All timestamps on the server and database are consistently managed in standard UTC and accurately converted on the frontend to the browser's local timezone and locale.
+    *   Lists every browser and mobile push subscription (`asc_push_subscription`) registered in the system in real time.
+*   **"This Device" Auto-Identification Badge**:
+    *   Automatically detects the administrator's current terminal on load and highlights that row with a green `[This Device]` badge to help prevent accidental self-deletion.
+*   **User-Agent Device / OS / Browser Parsing**:
+    *   Extracts readable labels (`macOS • Chrome`, `Android (Galaxy) • Chrome`, `iOS (iPhone) • Safari`) paired with desktop (`bi-laptop`), mobile (`bi-phone`), or tablet (`bi-tablet`) icons instead of raw User-Agent strings, while keeping the raw string on hover (`title`).
+*   **Targeted 1:1 Test Push (`Device Ping`)**:
+    *   The paper-plane button in each row's Action column sends an instant 1:1 test push directly to that device.
+    *   If the push token is expired or the app was uninstalled (`Gone`), the dead subscription is automatically purged from the system.
+*   **Activity Status Badges & Precise Relative Times**:
+    *   Visual activity badges classified by days since last activity:
+        *   🟢 **Active**: Active within the past 7 days (paired with relative times like `just now`, `5m ago`, `2d ago`)
+        *   🟡 **Idle**: Active between 7 and 30 days ago
+        *   🔴 **Stale**: Inactive for over 30 days (highlighting abandoned devices)
+    *   Full browser-local timestamps appear below each badge.
+*   **Bulk Cleanup of Inactive Subscriptions (`Prune Inactive (30d+)`)**:
+    *   One-click cleanup button above the table that purges all expired device subscriptions inactive for over 30 days from the database.
+*   **Global UTC Storage & Client Local Timezone Conversion**:
+    *   Server and database timestamps are persisted uniformly in UTC and converted accurately on the client into the browser's local timezone and locale format.
