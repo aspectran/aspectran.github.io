@@ -26,16 +26,23 @@ Aspectow Edge는 불필요한 서블릿 관련 작업 디렉터리를 배제하�
 │   │   ├── aspectran-config.apon  # 프레임워크 런타임 및 프로파일 설정
 │   │   ├── aspectran-rules.xml    # 비즈니스 컴포넌트 및 Translet 규칙
 │   │   ├── console/               # 클러스터 노드 제어 및 모니터링 설정
-│   │   │   ├── node-config.apon   # 노드 식별자 및 Heartbeat 설정
-│   │   │   ├── node-rules.xml     # 노드 관리 컴포넌트 규칙
-│   │   │   └── appmon-config.apon # AppMon 메트릭 수집 설정
-│   │   ├── logging/               # Logback 로깅 구성 (logback-netty.xml)
+│   │   │   ├── node-config.apon   # 클러스터 모드 및 그룹 식별 설정
+│   │   │   ├── node-config-prod.apon # 운영 환경용 노드 설정 (prod)
+│   │   │   ├── node-rules.xml     # 노드 관리 및 Redis 풀 컴포넌트 규칙
+│   │   │   ├── appmon-config.apon # AppMon 메트릭·로그 수집 설정
+│   │   │   ├── appmon-config-prod.apon # 운영 환경용 AppMon 설정 (prod)
+│   │   │   ├── appmon-rules.xml   # AppMon 엔진 규칙
+│   │   │   ├── console-rules.xml  # Console 보안·인증 규칙
+│   │   │   ├── notification-rules.xml # Web Push / SSE 실시간 알림 규칙
+│   │   │   ├── aspectow-console.db-*.properties # DB 연결 설정 (h2, mariadb, mysql, oracle, supabase)
+│   │   │   └── redis-*.properties # Redis 연결 설정 (dev, prod)
+│   │   ├── logging/               # Logback 로깅 구성 (logback.xml, logback-debug.xml, included/)
 │   │   └── server/                # Netty 서버 및 컨텍스트 모듈 파일
 │   │       ├── server.xml         # 서버 루트 진입점
 │   │       └── netty/             # Netty 서버, 컨텍스트, 지원 컴포넌트
 │   │           ├── netty-server.xml          # Netty 코어 엔진 및 리스너
 │   │           ├── netty-context-root.xml    # 메인 서비스 컨텍스트 (/)
-│   │           ├── netty-context-console.xml # Headless 관제 컨텍스트 (/console)
+│   │           ├── netty-context-console.xml # Console 관제 컨텍스트 (/console)
 │   │           └── netty-support.xml         # 지원 컴포넌트
 │   ├── lib/              # Maven 의존성 외부 라이브러리 JARs
 │   │   └── ext/          # 현재 Edge 애플리케이션의 패키징된 JAR
@@ -52,8 +59,8 @@ Aspectow Edge는 불필요한 서블릿 관련 작업 디렉터리를 배제하�
 ### 주요 디렉토리 안내
 
 - **`/app/bin`**: 백그라운드 서비스 데몬 구동 스크립트(`daemon.sh`)와 대화형 진단 CLI 환경(`shell.sh`)이 포함되어 있습니다.
-- **`/app/config/console`**: Undertow(Enterprise)와 완전히 동일한 노드 구성 파일들(`node-config.apon`, `node-rules.xml`, `appmon-config.apon`)을 관리하며, 중앙 관제 시스템과의 Heartbeat 및 원격 명령을 처리합니다.
-- **`/app/config/server/netty`**: Netty 서버 엔진(`netty-server.xml`), 메인 서비스 컨텍스트(`netty-context-root.xml`), Headless 관제 컨텍스트(`netty-context-console.xml`), 지원 컴포넌트(`netty-support.xml`)가 위치합니다.
+- **`/app/config/console`**: Undertow(Enterprise)와 완전히 동일한 노드·관제 구성 파일들(`node-config.apon`, `node-rules.xml`, `appmon-config.apon`, `console-rules.xml`, `notification-rules.xml`, DB/Redis 프로퍼티 등)을 관리하며, 중앙 관제 시스템과의 Heartbeat 및 원격 명령을 처리합니다.
+- **`/app/config/server/netty`**: Netty 서버 엔진(`netty-server.xml`), 메인 서비스 컨텍스트(`netty-context-root.xml`), Console 관제 컨텍스트(`netty-context-console.xml`), 지원 컴포넌트(`netty-support.xml`)가 위치합니다.
 - **`/app/webapps/root`**: REST API 응답 외에 정적 웹 리소스(HTML/CSS/JS/이미지)를 Netty로 직접 서빙할 때 참조하는 루트 디렉토리입니다.
 
 ## 3. Maven 빌드 구성 (`pom.xml`)
@@ -87,7 +94,7 @@ Aspectow Edge는 Java 21 가상 스레드를 적극적으로 활용하므로 컴
         </plugin>
         <plugin>
             <artifactId>maven-dependency-plugin</artifactId>
-            <version>3.8.1</version>
+            <version>3.11.0</version>
             <executions>
                 <execution>
                     <id>copy-dependencies</id>
@@ -229,7 +236,6 @@ shell: {
         com.aspectran.shell.command.builtins.QuitCommand
     ]
     session: {
-        routeId: shell
         maxActiveSessions: 1
         maxIdleSeconds: 1800
         scavengingIntervalSeconds: 600
@@ -260,7 +266,6 @@ daemon: {
         com.aspectran.daemon.command.builtins.QuitCommand
     ]
     session: {
-        routeId: daemon
         enabled: true
     }
 }
@@ -375,7 +380,7 @@ Aspectow Edge의 내장 서버는 `/app/config/server/` 디렉토리의 XML 파�
           class="com.aspectran.netty.server.handler.accesslog.NettyAccessLogHandler"
           scope="prototype">
         <property name="category">com.aspectran.netty.accesslog</property>
-        <property name="formatString" tokenize="false">%t %a %{c,JSESSIONID} "%r" %s %b "%{i,Referer}" "%{i,User-Agent}"</property>
+        <property name="formatString" tokenize="false">%t %a %{i,X-Forwarded-For} %S "%r" %s %b "%{i,Referer}" "%{i,User-Agent}"</property>
     </bean>
 
     <!-- 압축 인코딩 핸들러 -->
@@ -453,7 +458,7 @@ Nginx나 Kubernetes Ingress, 클라우드 ALB 뒤에 배치될 경우, `proxyAdd
 * **동작 메커니즘**:
   * 클라이언트 요청이 들어오면 설정된 `pathPatternsByGroupName`의 APON 와일드카드 패턴(`+:` include, `-:` exclude)과 대조하여 해당 요청이 속할 로깅 그룹명(`groupName`)을 결정합니다.
   * 결정된 그룹명은 [`ChannelLoggingGroupHelper`](https://github.com/aspectran/aspectran/blob/master/with-netty/src/main/java/com/aspectran/netty/server/handler/logging/ChannelLoggingGroupHelper.java)를 통해 Netty 채널 속성(`LOGGING_GROUP_KEY`)에 저장되는 동시에, 현재 요청을 수행하는 가상 스레드의 SLF4J MDC 컨텍스트에 즉시 바인딩됩니다.
-  * Logback 설정 파일(`logback-netty.xml`)에서 `LoggingGroupDiscriminator`나 `SiftingAppender`를 지정하면, 업무 도메인별 전용 로그 파일(예: `order.log`, `payment.log`, `api.log`)로 자동 라우팅되어 기록됩니다.
+  * Logback 설정 파일(`logback.xml` 및 `included/logback-default.xml`)에서 `LoggingGroupDiscriminator`나 `SiftingAppender`를 지정하면, 업무 도메인별 전용 로그 파일(예: `order.log`, `payment.log`, `api.log`)로 자동 라우팅되어 기록됩니다.
   * 패턴과 일치하지 않는 요청은 해당 컨텍스트(`NettyContext`)의 기본 로깅 그룹으로 폴백되며, 요청 처리가 완료되면 `finally` 블록에서 `LoggingGroupHelper.clear()`가 호출되어 스레드 오염을 방지합니다.
 
 ### 5.3. SSL/TLS 보안 및 HTTP/2 프로토콜 구성
@@ -820,8 +825,31 @@ Netty 환경에서 세션의 생성 및 소멸 이벤트를 감지하여 감사 
 
 Undertow와 마찬가지로 Netty 역시 멀티 컨텍스트를 기본 지원하므로, `/console` 경로에 독립된 Console 컨텍스트를 마운트합니다. Console 컨텍스트는 클러스터 구성 전략에 따라 **Headless Console 모드(UI 제외)**와 **Full Console 모드(UI 포함)**를 자유롭게 선택할 수 있습니다.
 
-#### 5.5.1. Headless Console 모드 (콘솔 노드 분리 시 권장)
-별도의 독립된 콘솔 전용 노드나 Aspectow Enterprise 기함 서버에서 중앙 관제 웹 UI를 제공하고, 각 서비스 노드(Edge)에서는 웹 UI를 제외한 백엔드 제어 평면(웹소켓 세션, 원격 CLI, 스케줄러 제어 API)만을 활성화하여 리소스 점유를 극소화하는 구성입니다.
+#### 5.5.1. Full Console 모드 및 `console.ui` / `console.custom-ui` 프로필 제어 (기본)
+기본 스타터에 포함된 `/app/config/server/netty/netty-context-console.xml`은 콘솔 내장 규칙을 참조하며, `aspectran-config.apon`의 `aspectran.profiles.base.console`에 `console.ui` 프로필 포함 여부로 UI 활성/비활성을 전환할 수 있습니다.
+
+`/app/config/server/netty/netty-context-console.xml`:
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE aspectran PUBLIC "-//ASPECTRAN//DTD Aspectran 9.0//EN"
+        "https://aspectran.com/dtd/aspectran-9.dtd">
+<aspectran>
+
+    <description>
+        Aspectran configuration for setting up a Netty context.
+    </description>
+
+    <!-- 콘솔 웹 UI 및 제어 평면 규칙 참조 (console.ui / console.custom-ui 프로필 연동) -->
+    <append resource="com/aspectran/aspectow/console/config/rules/context/netty-context-console.xml"/>
+
+</aspectran>
+```
+
+* **클래스패스 vs 커스텀 UI 전환**: 기본적으로 `!console.custom-ui` 프로필에서는 `NettyClassPathResourceHandler`를 통해 `aspectow-console` JAR 내부의 `META-INF/resources/console/`을 서빙하고, `console.custom-ui` 활성화 시에는 `/webapps/console` 경로를 `NettyResourceHandler`로 서빙합니다.
+* **단일 포트 통합**: Netty 서버의 단일 포트(예: 8081)에서 메인 서비스(`/`)와 관제 컨텍스트(`/console`)를 동시에 서빙하므로 추가 포트 개방이나 별도의 프로세스 관리가 필요 없습니다.
+
+#### 5.5.2. 전용 Headless Console 규칙 (`netty-context-console-headless.xml`)
+별도의 독립된 콘솔 전용 노드에서 중앙 관제 웹 UI를 제공하고, 각 서비스 노드(Edge)에서는 웹 UI 엔드포인트와 정적 자원 핸들러 자체를 제외하고 백엔드 제어 평면(웹소켓 세션, 원격 CLI, 스케줄러 제어 API)만을 초기화해 리소스 점유를 극소화하려면 `netty-context-console-headless.xml`을 직접 참조할 수도 있습니다.
 
 `/app/config/server/netty/netty-context-console.xml`:
 ```xml
@@ -834,7 +862,7 @@ Undertow와 마찬가지로 Netty 역시 멀티 컨텍스트를 기본 지원하
         Aspectow Edge Headless Console Context Configuration
     </description>
 
-    <!-- 콘솔 코어 설정 참조 (UI 제외 Headless 모드) -->
+    <!-- 콘솔 코어 설정 참조 (UI 제외 Headless 전용 규칙) -->
     <append resource="com/aspectran/aspectow/console/config/rules/context/netty-context-console-headless.xml"/>
 
 </aspectran>
@@ -846,8 +874,8 @@ Undertow와 마찬가지로 Netty 역시 멀티 컨텍스트를 기본 지원하
 <bean id="netty.context.console"
       class="com.aspectran.netty.server.NettyContext"
       scope="prototype">
-    <property name="contextPath">/console</property>
-    <property name="aspectranConfigFile">classpath:com/aspectran/aspectow/console/config/aspectran-config.apon</property>
+    <property name="contextPath">/%{netty.context.console.name}</property>
+    <property name="aspectranConfigFile">%{netty.context.console.config}</property>
     <!-- 실시간 원격 제어 및 양방향 스트리밍을 위한 웹소켓 컨테이너 초기화 -->
     <property name="webSocketServerContainerInitializer">
         <bean class="com.aspectran.netty.server.websocket.NettyWebSocketServerContainerInitializer">
@@ -857,49 +885,28 @@ Undertow와 마찬가지로 Netty 역시 멀티 컨텍스트를 기본 지원하
 </bean>
 ```
 
-#### 5.5.2. Full Console 모드 (올인원 노드 구성)
-콘솔 전용 노드를 따로 분리하지 않고, 모든 서비스 노드가 직접 브라우저로 접속 가능한 통합 관제 웹 UI를 함께 제공하고자 할 때 사용합니다.
-
-`/app/config/server/netty/netty-context-console.xml`:
-```xml
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE aspectran PUBLIC "-//ASPECTRAN//DTD Aspectran 9.0//EN"
-        "https://aspectran.com/dtd/aspectran-9.dtd">
-<aspectran>
-
-    <description>
-        Aspectow Edge Full Console Context Configuration
-    </description>
-
-    <!-- 콘솔 웹 UI 및 제어 평면 전체 참조 -->
-    <append resource="com/aspectran/aspectow/console/config/rules/context/netty-context-console.xml"/>
-
-</aspectran>
-```
-
-* **단일 포트 통합**: Netty 서버의 단일 포트(예: 8081)에서 메인 서비스(`/`)와 관제 컨텍스트(`/console`)를 동시에 서빙하므로 추가 포트 개방이나 별도의 프로세스 관리가 필요 없습니다.
-
 ### 5.6. 부가 지원 컴포넌트 (`netty-support.xml`)
 
-`netty-support.xml`은 세션 리스너 등록과 런타임 바인딩 포트 정보를 관제 제어 평면에 노출합니다.
+`netty-support.xml`은 런타임 바인딩 포트 정보를 관제 제어 평면에 노출하며, 필요 시 세션 리스너 등록 빈(`DefaultSessionListenerRegistration`)을 함께 정의합니다.
 
 ```xml
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE aspectran PUBLIC "-//ASPECTRAN//DTD Aspectran 9.0//EN"
         "https://aspectran.com/dtd/aspectran-9.dtd">
 <aspectran>
-
-    <!-- 세션 리스너 등록을 지원하기 위한 빈 정의 -->
-    <bean id="sessionListenerRegistration"
-          class="com.aspectran.core.component.session.DefaultSessionListenerRegistration" lazyInit="true">
-        <argument>netty.server</argument>
-        <argument>root</argument>
-    </bean>
 
     <!-- Netty 서버의 실제 바인딩 포트 정보를 관제 시스템에 노출 -->
     <bean class="com.aspectran.aspectow.console.cluster.support.NettyServerPortProvider">
         <argument>netty.server</argument>
     </bean>
+
+    <!-- 세션 리스너 등록이 필요한 경우 아래와 같이 빈을 추가 정의
+    <bean id="sessionListenerRegistration"
+          class="com.aspectran.core.component.session.DefaultSessionListenerRegistration" lazyInit="true">
+        <argument>netty.server</argument>
+        <argument>root</argument>
+    </bean>
+    -->
 
 </aspectran>
 ```
@@ -944,28 +951,32 @@ app/config/logging/
 
 Aspectow Edge는 Undertow(Enterprise)와 동일한 설정 구조로 **`/app/config/console/`** 디렉토리에서 노드 및 모니터링 파라미터를 관리합니다.
 
-#### 6.2.1. 노드 식별 및 통신 구성 (`node-config.apon`)
+#### 6.2.1. 클러스터 및 그룹 식별 구성 (`node-config.apon`)
 
-Edge 인스턴스는 기함 서버인 Aspectow Enterprise의 관제 콘솔과 통신하며 자신의 생존 상태와 실시간 성능 지표를 보고합니다:
+Edge 노드는 `node-config.apon`(운영 `prod` 프로파일 시 `node-config-prod.apon`)을 통해 클러스터 통신 모드(`direct` 또는 `gateway`)와 소속 그룹 정보를 선언하며, 중앙 관제 콘솔과 통신해 생존 상태와 실시간 성능 지표를 보고합니다:
 
 ```apon
-node: {
-    id: edge-node-01
-    group: microservices
-    heartbeatIntervalSeconds: 5
-    cluster: {
-        consoleUrl: "https://console.aspectran.com"
-        authToken: "enc:PBEWithMD5AndDES:..."
+# Cluster-wide settings
+cluster: {
+    id: cluster1
+    mode: direct  # direct or gateway
+    scheduler: {
+        releasedOnUnlock: false
     }
+}
+group: {
+    id: localhost
+    title: Aspectow Edge
+    description: This group is for Aspectow Edge.
 }
 ```
 
-* **`node-rules.xml`**: `NodeConfigResolver`, `NodeManagerFactoryBean` 등 클러스터 제어 평면 컴포넌트를 등록합니다.
+* **`node-rules.xml`**: `NodeConfigResolver`, `RedisConnectionPoolConfig`(Gateway 모드 시 `redis-dev.properties` / `redis-prod.properties` 참조), `NodeManagerFactoryBean` 등 클러스터 제어 평면 컴포넌트를 등록합니다.
 * **`appmon-config.apon`**: JVM 힙(Heap) 메모리, Netty 스레드 풀 리소스 메트릭, 요청/세션 이벤트 및 로그 수집 설정을 정의합니다.
 
 #### 6.2.2. Aspectow Console에서의 원격 통제
 
-중앙의 [Aspectow Console](/ko/docs/aspectow/console-overview/)을 통해 모든 Edge 노드를 한 화면에서 통제할 수 있습니다:
+중앙의 [Aspectow Console](/ko/docs/aspectow/console-overview/)(전용 콘솔 노드 또는 동일 클러스터 노드)을 통해 모든 Edge 노드를 한 화면에서 통제할 수 있습니다:
 * **실시간 헬스체크**: 모든 Edge 노드의 생존 상태(Live, Paused, Dead)를 확인하고 Pause, Resume, Restart 명령을 즉시 전파합니다.
 * **대화형 원격 명령 센터**: Console 웹 화면에서 특정 Edge 노드로 직접 CLI 명령을 주입하고 실시간 콘솔 스트리밍 출력을 확인합니다.
 * **분산 스케줄러 동적 제어**: Edge 노드 내부에서 실행되는 Translet 스케줄러 Job의 동작을 일시 중단하거나 재개할 수 있습니다.

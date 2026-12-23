@@ -26,16 +26,23 @@ Aspectow Edge dispenses with unnecessary servlet scratch directories, adhering t
 │   │   ├── aspectran-config.apon  # Runtime Framework and Profile Configuration
 │   │   ├── aspectran-rules.xml    # Business Components and Translet Rules
 │   │   ├── console/               # Cluster Node Governance & Monitoring Settings
-│   │   │   ├── node-config.apon   # Node Identification and Heartbeat Settings
-│   │   │   ├── node-rules.xml     # Node Control Component Rules
-│   │   │   └── appmon-config.apon # AppMon Metrics Collection Settings
-│   │   ├── logging/               # Logback Logging Configuration (logback-netty.xml)
+│   │   │   ├── node-config.apon   # Cluster Mode and Group Identification Settings
+│   │   │   ├── node-config-prod.apon # Production Node Settings (prod)
+│   │   │   ├── node-rules.xml     # Node Control & Redis Pool Component Rules
+│   │   │   ├── appmon-config.apon # AppMon Metrics & Log Collection Settings
+│   │   │   ├── appmon-config-prod.apon # Production AppMon Settings (prod)
+│   │   │   ├── appmon-rules.xml   # AppMon Engine Rules
+│   │   │   ├── console-rules.xml  # Console Security & Auth Rules
+│   │   │   ├── notification-rules.xml # Web Push / SSE Real-Time Alert Rules
+│   │   │   ├── aspectow-console.db-*.properties # DB Settings (h2, mariadb, mysql, oracle, supabase)
+│   │   │   └── redis-*.properties # Redis Connection Settings (dev, prod)
+│   │   ├── logging/               # Logback Logging Configuration (logback.xml, logback-debug.xml, included/)
 │   │   └── server/                # Netty Server and Context Module Definitions
 │   │       ├── server.xml         # Master Server Entry Point
 │   │       └── netty/             # Netty Engine, Contexts, and Support Beans
 │   │           ├── netty-server.xml          # Core Netty Engine and Listeners
 │   │           ├── netty-context-root.xml    # Primary Service Context (/)
-│   │           ├── netty-context-console.xml # Headless Control Plane Context (/console)
+│   │           ├── netty-context-console.xml # Console Management Context (/console)
 │   │           └── netty-support.xml         # Runtime Support Components
 │   ├── lib/              # Maven Dependency External Libraries (JARs)
 │   │   └── ext/          # Packaged Application JAR for the Current Edge Service
@@ -52,8 +59,8 @@ Aspectow Edge dispenses with unnecessary servlet scratch directories, adhering t
 ### Key Directory Details
 
 - **`/app/bin`**: Contains background daemon management scripts (`daemon.sh`) and the interactive diagnostic CLI environment (`shell.sh`).
-- **`/app/config/console`**: Houses identical node configuration files (`node-config.apon`, `node-rules.xml`, `appmon-config.apon`) to Undertow (Enterprise), governing heartbeats and remote dispatch with central control planes.
-- **`/app/config/server/netty`**: Contains modular server components including the core Netty engine (`netty-server.xml`), primary context (`netty-context-root.xml`), Headless Console context (`netty-context-console.xml`), and support beans (`netty-support.xml`).
+- **`/app/config/console`**: Houses identical node and console configuration files (`node-config.apon`, `node-rules.xml`, `appmon-config.apon`, `console-rules.xml`, `notification-rules.xml`, DB/Redis properties, etc.) to Undertow (Enterprise), governing heartbeats and remote dispatch with central control planes.
+- **`/app/config/server/netty`**: Contains modular server components including the core Netty engine (`netty-server.xml`), primary context (`netty-context-root.xml`), Console management context (`netty-context-console.xml`), and support beans (`netty-support.xml`).
 - **`/app/webapps/root`**: Serves as the webroot when delivering static web assets (HTML/CSS/JS/images) directly through Netty alongside REST APIs.
 
 ## 3. Maven Build Configuration (`pom.xml`)
@@ -87,7 +94,7 @@ During compilation, `maven-jar-plugin` builds the application bytecode into `app
         </plugin>
         <plugin>
             <artifactId>maven-dependency-plugin</artifactId>
-            <version>3.8.1</version>
+            <version>3.11.0</version>
             <executions>
                 <execution>
                     <id>copy-dependencies</id>
@@ -229,7 +236,6 @@ shell: {
         com.aspectran.shell.command.builtins.QuitCommand
     ]
     session: {
-        routeId: shell
         maxActiveSessions: 1
         maxIdleSeconds: 1800
         scavengingIntervalSeconds: 600
@@ -260,7 +266,6 @@ daemon: {
         com.aspectran.daemon.command.builtins.QuitCommand
     ]
     session: {
-        routeId: daemon
         enabled: true
     }
 }
@@ -375,7 +380,7 @@ Aspectow Edge's embedded server is managed modularly through XML definitions org
           class="com.aspectran.netty.server.handler.accesslog.NettyAccessLogHandler"
           scope="prototype">
         <property name="category">com.aspectran.netty.accesslog</property>
-        <property name="formatString" tokenize="false">%t %a %{c,JSESSIONID} "%r" %s %b "%{i,Referer}" "%{i,User-Agent}"</property>
+        <property name="formatString" tokenize="false">%t %a %{i,X-Forwarded-For} %S "%r" %s %b "%{i,Referer}" "%{i,User-Agent}"</property>
     </bean>
 
     <!-- Content Compression Encoding Handler -->
@@ -453,7 +458,7 @@ In high-throughput microservice environments, writing all request logs to a sing
 * **Operating Mechanism**:
   * Evaluates incoming request paths against APON wildcard pattern rules (`+:` include, `-:` exclude) defined in `pathPatternsByGroupName` to determine the active logging group (`groupName`).
   * Attaches the resolved group name to the Netty channel attribute (`LOGGING_GROUP_KEY`) via [`ChannelLoggingGroupHelper`](https://github.com/aspectran/aspectran/blob/master/with-netty/src/main/java/com/aspectran/netty/server/handler/logging/ChannelLoggingGroupHelper.java), binding it simultaneously into the SLF4J MDC context of the virtual thread servicing the request.
-  * In Logback (`logback-netty.xml`), configuring `LoggingGroupDiscriminator` or `SiftingAppender` automatically segregates logs into dedicated files (e.g., `order.log`, `payment.log`, `api.log`).
+  * In Logback (`logback.xml` and `included/logback-default.xml`), configuring `LoggingGroupDiscriminator` or `SiftingAppender` automatically segregates logs into dedicated files (e.g., `order.log`, `payment.log`, `api.log`).
   * Non-matching requests fall back to the default group of the active `NettyContext`, and `LoggingGroupHelper.clear()` is invoked in a `finally` block to prevent thread context leakage.
 
 ### 5.3. SSL/TLS Security and HTTP/2 Protocol Configuration
@@ -789,7 +794,7 @@ Session cookie generation in Netty is configured cleanly via the [`NettySessionC
 * **Production Redis Clustering (`prod`)**: High-availability Redis clustering via `DefaultLettuceSessionStoreFactoryBean`, enabling elastic, stateless microservice scaling with zero-downtime failover.
 
 ##### 4) Session Lifecycle Event Listeners
-
+ 
 To track session creation and destruction events for audit logging or active visitor metrics in Netty environments, choose one of the following two methods:
 
 ###### Method 1: Using `DefaultSessionListenerRegistration` Bean (`netty-support.xml`)
@@ -820,8 +825,31 @@ Retrieve the target [`SessionManager`](https://github.com/aspectran/aspectran/bl
 
 Just like Undertow, Netty supports multi-context deployment out of the box, mounting an independent Console context under the `/console` path. Depending on your operational topology, the Console context can run in either **Headless Console mode** (omitting UI assets) or **Full Console mode** (with web UI included).
 
-#### 5.5.1. Headless Console Mode (Recommended when separating Console nodes)
-When a dedicated centralized console node or an Aspectow Enterprise flagship server provides the administrative web dashboard, Edge service nodes can omit the heavy HTML/JSP UI templates and only activate backend control plane channels (WebSocket sessions, remote CLI execution, and scheduler APIs) for minimal footprint.
+#### 5.5.1. Full Console Mode & Profile Control (`console.ui` / `console.custom-ui`, Default)
+In default starter projects, `/app/config/server/netty/netty-context-console.xml` mounts the built-in Console context rules, where UI visibility can be toggled on or off via the `console.ui` profile under `aspectran.profiles.base.console` in `aspectran-config.apon`.
+
+`/app/config/server/netty/netty-context-console.xml`:
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE aspectran PUBLIC "-//ASPECTRAN//DTD Aspectran 9.0//EN"
+        "https://aspectran.com/dtd/aspectran-9.dtd">
+<aspectran>
+
+    <description>
+        Aspectran configuration for setting up a Netty context.
+    </description>
+
+    <!-- Mount Console Web UI and Control Plane Rules (Controlled via console.ui / console.custom-ui) -->
+    <append resource="com/aspectran/aspectow/console/config/rules/context/netty-context-console.xml"/>
+
+</aspectran>
+```
+
+* **Classpath vs. Custom UI Switching**: Under `!console.custom-ui` (default), `NettyClassPathResourceHandler` serves UI assets directly from `META-INF/resources/console/` inside the `aspectow-console` JAR; activating `console.custom-ui` switches to `NettyResourceHandler` serving from `/webapps/console`.
+* **Single Port Integration**: The main business services (`/`) and the management context (`/console`) are served simultaneously on the same Netty listening port (e.g., 8081), eliminating the need for additional port exposure or separate process management.
+
+#### 5.5.2. Dedicated Headless Console Rules (`netty-context-console-headless.xml`)
+When a dedicated centralized console node provides the administrative web dashboard, Edge service nodes can import `netty-context-console-headless.xml` directly to omit UI endpoints and static asset handlers completely, initializing only the backend control plane channels (WebSocket sessions, remote CLI execution, and scheduler APIs) for minimal footprint.
 
 `/app/config/server/netty/netty-context-console.xml`:
 ```xml
@@ -834,7 +862,7 @@ When a dedicated centralized console node or an Aspectow Enterprise flagship ser
         Aspectow Edge Headless Console Context Configuration
     </description>
 
-    <!-- Mount Console Core Rules (Headless Mode without UI) -->
+    <!-- Mount Console Core Rules (Dedicated Headless Mode without UI) -->
     <append resource="com/aspectran/aspectow/console/config/rules/context/netty-context-console-headless.xml"/>
 
 </aspectran>
@@ -846,8 +874,8 @@ Internally, `netty-context-console-headless.xml` initializes the WebSocket conta
 <bean id="netty.context.console"
       class="com.aspectran.netty.server.NettyContext"
       scope="prototype">
-    <property name="contextPath">/console</property>
-    <property name="aspectranConfigFile">classpath:com/aspectran/aspectow/console/config/aspectran-config.apon</property>
+    <property name="contextPath">/%{netty.context.console.name}</property>
+    <property name="aspectranConfigFile">%{netty.context.console.config}</property>
     <!-- Initialize WebSocket container for real-time remote commands and streaming -->
     <property name="webSocketServerContainerInitializer">
         <bean class="com.aspectran.netty.server.websocket.NettyWebSocketServerContainerInitializer">
@@ -857,49 +885,28 @@ Internally, `netty-context-console-headless.xml` initializes the WebSocket conta
 </bean>
 ```
 
-#### 5.5.2. Full Console Mode (All-in-One Node Deployment)
-Used when every Edge node directly hosts the integrated management web UI without separating a dedicated console node.
-
-`/app/config/server/netty/netty-context-console.xml`:
-```xml
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE aspectran PUBLIC "-//ASPECTRAN//DTD Aspectran 9.0//EN"
-        "https://aspectran.com/dtd/aspectran-9.dtd">
-<aspectran>
-
-    <description>
-        Aspectow Edge Full Console Context Configuration
-    </description>
-
-    <!-- Mount Console Web UI and Complete Control Plane Rules -->
-    <append resource="com/aspectran/aspectow/console/config/rules/context/netty-context-console.xml"/>
-
-</aspectran>
-```
-
-* **Single Port Integration**: The main business services (`/`) and the management context (`/console`) are served simultaneously on the same Netty listening port (e.g., 8081), eliminating the need for additional port exposure or separate process management.
-
 ### 5.6. Runtime Support Components (`netty-support.xml`)
 
-`netty-support.xml` handles session listener registrations and exposes runtime listening port metadata to the monitoring plane.
+`netty-support.xml` exposes runtime listening port metadata to the monitoring plane, and optionally declares `DefaultSessionListenerRegistration` when session listeners are used.
 
 ```xml
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE aspectran PUBLIC "-//ASPECTRAN//DTD Aspectran 9.0//EN"
         "https://aspectran.com/dtd/aspectran-9.dtd">
 <aspectran>
-
-    <!-- Bean definition supporting session listener registration -->
-    <bean id="sessionListenerRegistration"
-          class="com.aspectran.core.component.session.DefaultSessionListenerRegistration" lazyInit="true">
-        <argument>netty.server</argument>
-        <argument>root</argument>
-    </bean>
 
     <!-- Expose Actual Bound Netty Server Ports to the Control Plane -->
     <bean class="com.aspectran.aspectow.console.cluster.support.NettyServerPortProvider">
         <argument>netty.server</argument>
     </bean>
+
+    <!-- Optional bean definition supporting session listener registration
+    <bean id="sessionListenerRegistration"
+          class="com.aspectran.core.component.session.DefaultSessionListenerRegistration" lazyInit="true">
+        <argument>netty.server</argument>
+        <argument>root</argument>
+    </bean>
+    -->
 
 </aspectran>
 ```
@@ -944,28 +951,32 @@ app/config/logging/
 
 Aspectow Edge manages node identity and monitoring parameters inside **`/app/config/console/`**, adhering to an identical structure as Undertow (Enterprise).
 
-#### 6.2.1. Node Identification & Heartbeat Communication (`node-config.apon`)
+#### 6.2.1. Cluster & Group Identification (`node-config.apon`)
 
-Edge instances report health status and real-time performance metrics to the central Aspectow Enterprise console:
+Edge nodes declare their cluster communication mode (`direct` or `gateway`) and logical group metadata via `node-config.apon` (`node-config-prod.apon` when the `prod` profile is active), coordinating health states and live performance telemetry with the control plane:
 
 ```apon
-node: {
-    id: edge-node-01
-    group: microservices
-    heartbeatIntervalSeconds: 5
-    cluster: {
-        consoleUrl: "https://console.aspectran.com"
-        authToken: "enc:PBEWithMD5AndDES:..."
+# Cluster-wide settings
+cluster: {
+    id: cluster1
+    mode: direct  # direct or gateway
+    scheduler: {
+        releasedOnUnlock: false
     }
+}
+group: {
+    id: localhost
+    title: Aspectow Edge
+    description: This group is for Aspectow Edge.
 }
 ```
 
-* **`node-rules.xml`**: Declares control plane components such as `NodeConfigResolver` and `NodeManagerFactoryBean`.
+* **`node-rules.xml`**: Declares control plane components including `NodeConfigResolver`, `RedisConnectionPoolConfig` (reading `redis-dev.properties` / `redis-prod.properties` in Gateway mode), and `NodeManagerFactoryBean`.
 * **`appmon-config.apon`**: Configures JVM heap memory, Netty thread pool metrics, request/session event metrics, and log streaming collectors.
 
 #### 6.2.2. Remote Governance via Aspectow Console
 
-Centralized [Aspectow Console](/en/docs/aspectow/console-overview/) provides unified control over all Edge nodes from a single glass pane:
+A centralized [Aspectow Console](/en/docs/aspectow/console-overview/) (on a dedicated console node or peer cluster node) provides unified control over all Edge nodes from a single glass pane:
 * **Real-time Health Monitoring**: Inspect live operational states (Live, Paused, Dead) and dispatch immediate Pause, Resume, or Restart signals.
 * **Interactive Remote Command Center**: Inject CLI commands directly into remote Edge instances from the web console and stream execution output live.
 * **Dynamic Distributed Scheduler Control**: Pause or resume Translet scheduler jobs running inside Edge instances without server restarts.
