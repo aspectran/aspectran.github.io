@@ -178,12 +178,14 @@ docs:
       icon: bi bi-graph-up
       description: Lightweight monitoring solution for real-time monitoring of system resources and application activities. Runs integrated within Aspectow Console or can be deployed independently.
       categories:
-        - title: Real-Time Monitoring Guides
+        - title: Overview & Monitoring Guides
           items:
-            - title: Aspectow AppMon Overview & Features
+            - title: Aspectow AppMon Overview & Architecture Guide
               url: /en/docs/aspectow/appmon-overview/
             - title: AppMon Dashboard Guide
               url: /en/docs/aspectow/appmon/dashboard-guide/
+        - title: Protocol & Data Architecture
+          items:
             - title: AppMon Message Protocol Specification
               url: /en/docs/aspectow/appmon/message-protocol/
             - title: AppMon Event Count Data Structure and Architecture

@@ -179,6 +179,9 @@ aspectow:
         - title: Operational Security Guide
           url: /en/docs/aspectow/console/security-architecture/
           description: Operational security guide covering dedicated management node architecture, IP restrictions, built-in security mechanisms, and checklists.
+        - title: PWA & Web Push Notification Guide
+          url: /en/docs/aspectow/console/pwa-and-notification-guide/
+          description: User guide for installing Console as a standalone desktop/mobile PWA and managing real-time Web Push and in-app notifications.
       tags:
         - title: Console Config Guide
           url: /en/docs/aspectow/console/configuration-guide/
@@ -186,6 +189,8 @@ aspectow:
           url: /en/docs/aspectow/console/security-architecture/
         - title: Build & Deployment
           url: /en/docs/aspectow/console/build-and-deployment/
+        - title: PWA & Web Push
+          url: /en/docs/aspectow/console/pwa-and-notification-guide/
         - title: Cluster Nodes
           url: /en/docs/aspectow/console/feature-guide/#31-cluster-nodes
         - title: Remote Command Center
@@ -193,7 +198,7 @@ aspectow:
         - title: Distributed Scheduler
           url: /en/docs/aspectow/console/feature-guide/#34-scheduler-manager
         - title: Vault Security Tokens
-          url: /en/docs/aspectow/console/feature-guide/#51-vault-management
+          url: /en/docs/aspectow/console/feature-guide/#61-vault-management
 
     - title: Real-time Monitoring (AppMon)
       anchor: aspectow-appmon

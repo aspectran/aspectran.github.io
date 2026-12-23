@@ -178,12 +178,14 @@ docs:
       icon: bi bi-graph-up
       description: 시스템 리소스 및 애플리케이션 활동을 실시간으로 감시하는 경량 모니터링 솔루션입니다. Aspectow Console에 통합되어 구동되거나 독립적으로 설치/운용될 수 있습니다.
       categories:
-        - title: 실시간 모니터링 가이드
+        - title: 개요 및 모니터링 가이드
           items:
-            - title: Aspectow AppMon 개요 및 특징
+            - title: Aspectow AppMon 개요 및 아키텍처 가이드
               url: /ko/docs/aspectow/appmon-overview/
             - title: AppMon 대시보드 가이드
               url: /ko/docs/aspectow/appmon/dashboard-guide/
+        - title: 프로토콜 및 데이터 아키텍처
+          items:
             - title: AppMon 메시지 프로토콜 명세
               url: /ko/docs/aspectow/appmon/message-protocol/
             - title: AppMon 이벤트 카운트 데이터 구조 및 아키텍처
