@@ -5,6 +5,21 @@ layout: page
 {% assign submain_data = site.data.submain[page.lang][page.submain_id] %}
 
 <style>
+{% if page.submain_id == 'aspectran' %}
+  #subhead {
+    background-color: rgba(13, 110, 253, 0.06);
+  }
+  [data-bs-theme="dark"] #subhead {
+    background: rgba(13, 110, 253, 0.12);
+  }
+{% else %}
+  #subhead {
+    background-color: rgba(16, 185, 129, 0.06);
+  }
+  [data-bs-theme="dark"] #subhead {
+    background: rgba(16, 185, 129, 0.08);
+  }
+{% endif %}
   .section-tag-list {
     display: flex;
     flex-wrap: wrap;
