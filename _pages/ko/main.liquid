@@ -38,7 +38,6 @@ permalink: /ko/
 <style>
   .promo-banner {
     background: linear-gradient(135deg, rgba(13, 110, 253, 0.06) 0%, rgba(16, 185, 129, 0.06) 100%);
-    border: 1px solid var(--bs-border-color);
   }
   [data-bs-theme="dark"] .promo-banner {
     background: linear-gradient(135deg, rgba(13, 110, 253, 0.12) 0%, rgba(16, 185, 129, 0.08) 100%);
@@ -61,11 +60,18 @@ permalink: /ko/
     border-radius: 0.65rem;
     font-size: 1.2rem;
   }
+  @media screen and (max-width: 1400px) {
+    .promo-banner, .choose-workload {
+      border-left: none !important;
+      border-right: none !important;
+      border-radius: 0 !important;
+    }
+  }
 </style>
 
-<section class="container py-3 py-lg-4 py-xl-5">
+<section class="container g-0">
   <!-- 메인 가치 제안 배너 -->
-  <div class="promo-banner rounded-4 p-4 p-lg-5 mb-4 shadow-sm">
+  <div class="promo-banner border border-top-0 rounded-bottom-4 p-4 p-lg-5 mb-4 shadow-sm">
     <div class="row align-items-center g-4">
       <div class="col-lg-8">
         <div class="d-flex flex-wrap gap-2 mb-3">
@@ -118,7 +124,8 @@ permalink: /ko/
       </div>
     </div>
   </div>
-
+</section>
+<section class="container">
   <!-- 검증된 핵심 강점 3가지 -->
   <div class="row g-3 mb-4">
     <div class="col-md-4">
@@ -164,9 +171,10 @@ permalink: /ko/
       </div>
     </div>
   </div>
-
+</section>
+<section class="container g-0">
   <!-- 3가지 에디션 선택 가이드 -->
-  <div class="bg-body-tertiary border rounded-4 p-4">
+  <div class="choose-workload bg-body-tertiary border rounded-4 p-4">
     <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-start mb-3 gap-2">
       <div>
         <h5 class="fw-bold mb-1">워크로드에 맞는 Aspectow 에디션 선택</h5>
