@@ -33,12 +33,14 @@
               </ul>
               {% endif %}
 
-              {% if page.auto_lang != nil %}
-                {% for lang in site.lang_order %}
-                  {% include _footer-lang-switcher.liquid lang=lang auto_lang=true %}
-                {% endfor %}
-              {% else %}
-                {% include _footer-lang-switcher.liquid lang=page.lang %}
+              {% if page.lang_detect == nil %}
+                {% if page.auto_lang != nil %}
+                  {% for lang in site.lang_order %}
+                    {% include _footer-lang-switcher.liquid lang=lang auto_lang=true %}
+                  {% endfor %}
+                {% else %}
+                  {% include _footer-lang-switcher.liquid lang=page.lang %}
+                {% endif %}
               {% endif %}
             </section>
 

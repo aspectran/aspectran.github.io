@@ -1,0 +1,39 @@
+---
+lang_detect: false
+layout: default
+title: Welcome to Aspectran
+permalink: /welcome.html
+---
+<style>
+  @media (max-width: 768px) {
+    .wrapper {
+      min-height: 50vh;
+      background: linear-gradient(135deg, rgba(13, 110, 253, 0.12) 0%, rgba(16, 185, 129, 0.08) 100%);
+    }
+    .language-selector {
+      box-shadow: none !important;
+    }
+  }
+  @media (min-width: 768px) {
+    .wrapper {
+      min-height: 80vh;
+    }
+    .language-selector {
+      max-width: 600px;
+      background: linear-gradient(135deg, rgba(13, 110, 253, 0.12) 0%, rgba(16, 185, 129, 0.08) 100%);
+    }
+    [data-bs-theme="light"] .language-selector {
+      border: 1px solid #b7d6e5;
+    }
+  }
+</style>
+<div class="wrapper d-flex align-items-center align-items-md-center justify-content-center">
+  <div class="language-selector text-center p-4 p-md-5 rounded-4 shadow-lg">
+    <h1 class="mb-3">Welcome to Aspectran</h1>
+    <p class="lead text-muted mb-3">Please select your preferred language.</p>
+    <div class="d-grid gap-3">
+      <a href="/en/" class="choice-preferred-lang btn btn-primary btn-lg" lang="en">English</a>
+      <a href="/ko/" class="choice-preferred-lang btn btn-success btn-lg" lang="ko">한국어</a>
+    </div>
+  </div>
+</div>

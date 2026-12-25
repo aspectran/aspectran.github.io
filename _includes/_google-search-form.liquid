@@ -1,11 +1,14 @@
 {% comment %}TODO consider https://developers.google.com/custom-search/docs/element{% endcomment %}
 {% capture google_search_site %}https://aspectran.com/{% endcapture %}
-<form name="google-search" onsubmit="window.open('https://www.google.com/search?q=' + this.keyword.value + '+site:{{ google_search_site | cgi_escape }}'); return false;">
-  <div class="input-group flex-nowrap">
-    <input class="form-control" type="text" name="keyword" placeholder="{{ site.data.messages[page.lang].enter_search_term }}">
-    <button type="submit" class="btn btn-primary">Search</button>
-  </div>
-</form>
+<div class="d-flex flex-column flex-md-row align-items-center justify-content-center py-4 py-lg-5">
+  <span class="aspectran-symbol symbol-lg m-4" role="img" aria-label="Aspectran"></span>
+  <form name="google-search" onsubmit="window.open('https://www.google.com/search?q=' + this.keyword.value + '+site:{{ google_search_site | cgi_escape }}'); return false;">
+    <div class="input-group flex-nowrap">
+      <input class="form-control" type="text" name="keyword" placeholder="{{ site.data.messages[page.lang].enter_search_term | default: site.data.messages[site.default_lang].enter_search_term }}">
+      <button type="submit" class="btn btn-primary">Search</button>
+    </div>
+  </form>
+</div>
 <noscript>
   Search <a href="https://www.google.com/search?q=site:{{ google_search_site | cgi_escape }}" target="_blank">Google</a> for:
   <pre><code>search-term site:{{ google_search_site }}</code></pre>
