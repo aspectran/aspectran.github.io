@@ -5,21 +5,18 @@ layout: page
 {% assign submain_data = site.data.submain[page.lang][page.submain_id] %}
 
 <style>
-{% if page.submain_id == 'aspectran' %}
-  #subhead {
+  #subhead.aspectran {
     background-color: rgba(13, 110, 253, 0.06);
   }
-  [data-bs-theme="dark"] #subhead {
+  [data-bs-theme="dark"] #subhead.aspectran {
     background: rgba(13, 110, 253, 0.12);
   }
-{% else %}
-  #subhead {
+  #subhead.aspectow {
     background-color: rgba(16, 185, 129, 0.06);
   }
-  [data-bs-theme="dark"] #subhead {
+  [data-bs-theme="dark"] #subhead.aspectow {
     background: rgba(16, 185, 129, 0.08);
   }
-{% endif %}
   .section-tag-list {
     display: flex;
     flex-wrap: wrap;
@@ -49,7 +46,7 @@ layout: page
 
 <!-- Hero Section (Subhead) -->
 <div class="row">
-  <div id="subhead" class="col-12 text-center text-md-start">
+  <div id="subhead" class="{{ page.submain_id }} col-12 text-center text-md-start">
     <div class="row align-items-center">
       <div class="col-lg-9 col-xl-8">
         <h1 class="headline mb-3">{{ submain_data.hero.title }}</h1>

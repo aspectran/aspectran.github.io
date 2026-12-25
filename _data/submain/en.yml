@@ -125,7 +125,7 @@ aspectow:
     buttons:
       - title: Why Aspectow?
         url: /en/why-aspectow/
-        class: btn-primary
+        class: btn-success
       - title: Get Started
         url: /en/docs/aspectow/getting-started/
         class: btn-outline-secondary
