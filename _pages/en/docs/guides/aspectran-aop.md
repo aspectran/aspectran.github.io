@@ -14,7 +14,7 @@ Aspectran AOP offers two dimensions of join points and interception mechanisms t
 | Architectural Pillar | Target | Mechanism | Primary Use Cases |
 | :--- | :--- | :--- | :--- |
 | **Activity Lifecycle AOP**<br/>*(Translet Lifecycle)* | `Activity` (The entire request-processing flow) | Zero proxy overhead; the `CoreActivity` engine directly and sequentially executes aspects according to lifecycle stages (Non-Proxy Core Interception) | Web security response headers, global character encoding and view dispatcher injection, pre/post-processing, authentication/authorization, global exception handling |
-| **Bean Proxy AOP**<br/>*(Method Interception)* | Bean method invocations (`JoinpointTargetType.METHOD`) | Runtime dynamic proxy (`AbstractBeanProxy`, Javassist/JDK) intercepts methods annotated with `@Advisable` | Declarative database transactions, business method profiling, audit logging |
+| **Bean Proxy AOP**<br/>*(Method Interception)* | Bean method invocations (`JoinpointTargetType.METHOD`) | Runtime dynamic proxy (`AbstractBeanProxy`, Javassist/JDK) intercepts methods targeted by `@Advisable` (including meta-annotations), `@Async`, `@Hint`, and `BeanMethodInterceptor` | Declarative database transactions (`Activity` AOP & `@Transactional`), `@Async` execution, business method profiling, audit logging |
 
 ### 1.1. Activity Lifecycle AOP (Non-Proxy Core Interception)
 
@@ -50,15 +50,15 @@ When an exception occurs during the execution of business actions or Before advi
 
 ### 1.2. Bean Proxy AOP (Selective Dynamic Proxying)
 
-When applying AOP at the level of individual service methods, Aspectran employs dynamic proxies based on bytecode generation with **Javassist** (`JavassistBeanProxy`) or standard **JDK Dynamic Proxies** (`JdkBeanProxy`).
+When applying AOP or method interception at the level of individual service methods, Aspectran employs dynamic proxies based on bytecode generation with **Javassist** (`JavassistBeanProxy`) or standard **JDK Dynamic Proxies** (`JdkBeanProxy`).
 
-* **`@Advisable` Selective Proxying (Performance Optimization)**:
-  * Dynamic proxies do not indiscriminately intercept every method invocation.
-  * Pointcut evaluation and advice chains are triggered **only for methods annotated with `@Advisable` or `@Async`**.
-  * Unannotated regular methods bypass the proxy chain entirely, immediately delegating to the target method with **zero proxy overhead**.
-* **Consistent Method-Level Lifecycle**:
-  * Applies a consistent execution sequence: `Before` ➔ target method execution ➔ `After` (on success) ➔ `Finally`.
-  * If an exception occurs within the target method, `After` advice is skipped, registered exception rules are processed first, and `Finally` advice finishes the lifecycle.
+* **Selective Proxying (`BeanRuleAnalyzer`) and Caching**:
+  * Beans are never wrapped in proxies indiscriminately. [`BeanRuleAnalyzer`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/component/bean/BeanRuleAnalyzer.java) inspects the class hierarchy and interfaces in a single cached pass and creates a proxy **only when the bean directly declares `@Advisable`, `@Async`, or `@Hint`/`@Hints`, carries a custom annotation meta-annotated with `@Advisable` (such as `@Transactional` or `@Timed`) on a class, interface, or method, or explicitly sets `proxy="true"` in the bean definition**.
+  * Per-method metadata (`@Advisable`, `@Async`, `@Hint`, matched interceptors) is cached per `Method` in `AbstractBeanProxy`'s `MethodProfile` cache, and class-level `@Hint` scans are cached in `ProxyHintScanner`, eliminating repeated reflection lookups on hot paths.
+  * Unannotated regular methods (`toString()`, `hashCode()`, plain getters, etc.) bypass advice chains and delegate directly to the target method.
+* **Two-Layer Interception Architecture in `AbstractBeanProxy`**:
+  * **Layer 1 — Programmatic `BeanMethodInterceptor` Chain**: Interceptors registered via `ActivityContext.addBeanMethodInterceptor(...)` form an order-sorted (`getOrder()`) around-style `MethodInvocation` chain. This works even without an active `Activity` (for example in background jobs or unit tests) and backs `@Transactional` (`TransactionScope`) in `aspectran-with-mybatis` and `aspectran-with-jpa`.
+  * **Layer 2 — Rule-Based Declarative AOP (`AspectRule`) and `@Hint` Frames**: Methods annotated directly with `@Advisable` or `@Async` execute the `Before` ➔ target method ➔ `After` ➔ `ExceptionRule` ➔ `Finally` lifecycle against the active `Activity` (or a `ProxyActivity` for `@Async`), while `@Hint`-annotated methods push and pop frame-isolated hints.
 
 ## 2. Core Components of the `<aspect>` Rule
 
@@ -345,7 +345,9 @@ Aspectran allows full AOP configuration using pure Java classes and annotations 
 | **`@Finally`** | Designates a Finally advice method. | - |
 | **`@ExceptionThrown`** | Designates an Exception advice method. | `value` (Target exception class) |
 | **`@Settings`** | Injects settings in APON format into the matched Activity context. | `value` (Array of APON-formatted setting strings) |
-| **`@Advisable`** | Marks a bean method as a target for Bean Proxy AOP. | - |
+| **`@Advisable`** | Marks a bean method as a target for Bean Proxy AOP (also usable as a **meta-annotation** on custom annotations). | - |
+| **`@Async`** | Executes a method asynchronously via `AsyncTaskExecutor` and `ProxyActivity`. | `value` (Executor bean ID), `executor` |
+| **`@Hint`** / **`@Hints`** | Attaches frame-isolated / propagation-controlled execution hints (`HintParameters`) to the active Activity. | `type`, `value` (APON), `propagated` |
 
 ### 3.2. Annotation-Based Aspect Implementation Example
 
@@ -436,6 +438,120 @@ public class WebSettingsAspect {
     }
 }
 ```
+
+### 3.4. `@Hint` and Frame-Based Isolation (`propagated`)
+
+Even without adding XML `<aspect>` rules, you can propagate call-scoped metadata across bean method invocations:
+
+* **How It Works**:
+  * Declaring `@Hint(type = "...", value = "...", propagated = true/false)` on a method or interface calls `Activity.pushHint(...)` on proxy entry so downstream code (advice, `BeanMethodInterceptor`s, or nested beans) can inspect it via `activity.peekHint(type)`, and safely cleans it up on exit via `popHint(pushedCount)`.
+  * Setting `propagated = false` restricts visibility to the immediate method frame (and its advice), isolating it from nested bean calls (`pushHint(null)` boundary markers).
+
+### 3.5. Implementing Around Interceptors with the `BeanMethodInterceptor` SPI
+
+Aspectran's standard declarative AOP (`AspectRule`) splits advice logic across separate lifecycle callbacks (`@Before`, `@After`, `@Thrown`, `@Finally`). When a cross-cutting concern needs to wrap a method execution in a single continuous flow—such as measuring elapsed time with local variables, transforming return values, short-circuiting execution, or retrying failed calls—implementing the [`BeanMethodInterceptor`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/component/bean/proxy/BeanMethodInterceptor.java) SPI provides a much more direct around-style model (this is also the SPI that powers `@Transactional` in `aspectran-with-mybatis` and `aspectran-with-jpa`).
+
+#### Key Differences from Declarative AOP (`AspectRule`)
+
+| Aspect | Declarative AOP (`AspectRule`) | `BeanMethodInterceptor` SPI |
+| :--- | :--- | :--- |
+| **Interception Model** | Split across `@Before`, `@After`, `@Thrown`, `@Finally` | Single `invoke(MethodInvocation)` around chain (`invocation.proceed()`) |
+| **Active `Activity` Requirement** | Requires an active `Activity` to execute advice | **Works even without an active `Activity`** (unit tests, background workers, startup hooks) |
+| **Registration** | `<aspect>` XML/APON or `@Aspect` class | **Auto-registered when declared as a `@Component` singleton bean**, or via `activityContext.addBeanMethodInterceptor(...)` |
+| **Matching Logic** | Pointcut patterns (`bean@method`) and `@Advisable` | Programmatic matching via `supports(targetClass, method)` |
+
+#### How It Works in Four Steps
+
+1. **Proxy Trigger (`@Advisable` Meta-Annotation)**:
+   * Place `@Advisable` as a meta-annotation on your custom annotation (for example, `@Timed`).
+   * When [`BeanRuleAnalyzer`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/component/bean/BeanRuleAnalyzer.java) scans classes, interfaces, and methods, detecting a meta-`@Advisable` annotation marks the bean for proxying (`proxied = true`).
+   * **Important**: If you omit `@Advisable` from `@Timed` and the bean has no other proxy trigger (`@Async`, `@Hint`, `proxy="true"`, etc.), no proxy is created at all and `TimingBeanMethodInterceptor` will never be called. At the same time, using `@Advisable` as a meta-annotation enables lightweight bean proxying for `BeanMethodInterceptor` chains without forcing full `AspectRule` advice checks unless `@Advisable` is placed directly on the method.
+2. **Interceptor Registration (Auto-Discovery vs. Programmatic)**:
+   * **Auto-Registration (Recommended)**: Declare your `BeanMethodInterceptor` implementation as a `@Component` `@Bean` **singleton bean**. When [`AbstractBeanRegistry`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/component/bean/AbstractBeanRegistry.java) creates singleton beans, it automatically calls `activityContext.addBeanMethodInterceptor(interceptor)` (non-singleton scopes such as `prototype` are not auto-registered).
+   * **Programmatic Registration**: Framework modules or custom extensions can also call `activityContext.addBeanMethodInterceptor(interceptor)` directly during setup.
+3. **Method Matching and `MethodProfile` Caching**:
+   * On the first invocation of a proxied method, `AbstractBeanProxy` calls `supports(targetClass, method)` across registered interceptors and caches the matching chain inside `MethodProfile`.
+   * Because subsequent calls reuse that cached profile, `supports(...)` should rely deterministically on static class/method metadata (such as annotations) rather than mutable runtime state.
+4. **`getOrder()`-Ordered Around Chain Execution**:
+   * Matching interceptors execute in ascending `getOrder()` order (lowest order runs outermost). For example, with `order = 1` and `order = 2`, execution flows as: `Order(1) enter ➔ Order(2) enter ➔ [AspectRule if directly @Advisable] ➔ target method ➔ Order(2) exit ➔ Order(1) exit`.
+   * If the method also carries `@Hint`, those hints are pushed onto the active `Activity` before entering the interceptor chain and popped in a `finally` block after the chain completes.
+
+#### `MethodInvocation` Context API
+
+| Method | Description |
+| :--- | :--- |
+| `getActivityContext()` | The [`ActivityContext`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/ActivityContext.java) owning the proxied bean |
+| `getBeanRule()` | The [`BeanRule`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/rule/BeanRule.java) describing the target bean |
+| `getTarget()` | The proxy/target instance on which the method was invoked |
+| `getTargetClass()` | The target bean class (`Class<?>`) |
+| `getMethod()` | The invoked `Method` |
+| `getArguments()` | The method argument array (`Object[]`) |
+| `proceed()` | Invokes the next interceptor in the chain or the underlying target method |
+
+#### Complete End-to-End Example
+
+1. **Define a custom annotation** (meta-annotated with `@Advisable`):
+
+```java
+@Advisable
+@Target({ElementType.TYPE, ElementType.METHOD})
+@Retention(RetentionPolicy.RUNTIME)
+public @interface Timed {
+}
+```
+
+2. **Implement `BeanMethodInterceptor` and register it as a singleton `@Component`**:
+
+```java
+@Component
+@Bean
+public class TimingBeanMethodInterceptor implements BeanMethodInterceptor {
+
+    private static final Logger logger = LoggerFactory.getLogger(TimingBeanMethodInterceptor.class);
+
+    @Override
+    public int getOrder() {
+        return 100;
+    }
+
+    @Override
+    public boolean supports(@NonNull Class<?> targetClass, @NonNull Method method) {
+        return (method.isAnnotationPresent(Timed.class) || targetClass.isAnnotationPresent(Timed.class));
+    }
+
+    @Override
+    public Object invoke(@NonNull MethodInvocation invocation) throws Exception {
+        long start = System.nanoTime();
+        try {
+            return invocation.proceed();
+        } finally {
+            long elapsedMs = (System.nanoTime() - start) / 1_000_000L;
+            logger.info("{}.{}() executed in {} ms",
+                    invocation.getTargetClass().getSimpleName(),
+                    invocation.getMethod().getName(),
+                    elapsedMs);
+        }
+    }
+}
+```
+
+3. **Apply the annotation to a business bean**:
+
+```java
+@Component
+@Bean
+public class OrderService {
+
+    @Timed
+    public void processOrder(String orderId) {
+        // Intercepted automatically through the proxy without any XML <aspect> declaration
+    }
+}
+```
+
+* **Implementation Caveats**:
+  * **Self-Invocation Bypass**: Direct internal calls such as `this.processOrder(...)` bypass the proxy and therefore do not trigger `BeanMethodInterceptor`s.
+  * **Factory Bean Limitation**: Beans created via factory beans/factory methods (`isFactoryable() == true`) are not auto-proxied via `@Advisable`.
 
 ## 4. Production Best Practice Patterns
 
@@ -554,6 +670,7 @@ public class OrderService {
 * **Transactional Safety Mechanism**:
   * On success: `before(open)` ➔ business logic ➔ `after(commit)` ➔ `finally(close)`
   * On exception: `before(open)` ➔ business logic (exception raised) ➔ `after(commit)` automatically skipped ➔ `<finally><thrown>` explicitly executes `rollback` ➔ `finally(close)` safely closes the session and returns connection to pool.
+* **Note (Auto-Registered Aspects & Service-Level `@Transactional`)**: When using `DefaultSqlSessionAgent` or `DefaultEntityQuery`, the transaction aspect above is registered automatically at initialization without XML declarations. In addition, if a controller catches service exceptions in a `try-catch` block, combine or switch to service-level `@Transactional` (backed by `BeanMethodInterceptor`) or `*TransactionTemplate` from the MyBatis/JPA modules so partial writes always roll back.
 
 ### Pattern 3: Performance Profiling and Audit Logging (Before + Finally Pattern)
 
@@ -671,7 +788,7 @@ Configures AOP to return structured RESTful JSON responses upon business excepti
 Aspectran AOP replaces bulky proxy configurations with two finely-tuned mechanisms: **Framework Core Lifecycle Interception (`Activity`)** and **Selective Bean Proxying (`@Advisable`)**.
 
 1. **Activity Lifecycle AOP**: Provides zero-overhead declarative control over global environment settings, security headers, authentication, and exception routing.
-2. **Bean Proxy AOP**: Selectively applies dynamic proxies only where necessary, efficiently managing transactions and business method profiling.
+2. **Bean Proxy AOP**: Combines `@Advisable` (including meta-annotations), `@Async`, `@Hint` frame isolation, and the `BeanMethodInterceptor` SPI to apply dynamic proxies selectively and handle declarative `@Transactional` boundaries and custom method interception cleanly.
 3. **Guaranteed Lifecycle Integrity**: With 4 standard advice types (Before, After, Thrown, Finally), strict ascending `order` sorting, and core-level dual exception isolation, enterprise applications maintain robust transactional integrity and reliable resource management under all conditions.
 
 This architecture empowers developers to build clean, maintainable, and high-performance enterprise systems with minimal configuration overhead.

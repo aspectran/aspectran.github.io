@@ -1,6 +1,6 @@
 ---
-title: "AppMon 이벤트 카운트 데이터 구조 및 아키텍처"
-subheadline: "Aspectow AppMon"
+title: AppMon 이벤트 카운트 데이터 구조 및 아키텍처
+subheadline: Aspectow AppMon
 ---
 
 Aspectow AppMon은 대규모 분산 환경에서 발생하는 애플리케이션 지표를 실시간으로 모니터링하고, 방대한 데이터를 효율적으로 집계 및 시각화하기 위해 설계되었습니다.

@@ -6,15 +6,15 @@ mermaid: true
 
 Aspectran's Aspect-Oriented Programming (AOP) proxy mechanism is engineered to achieve **maximum runtime performance**, **flawless context propagation**, and **strict thread isolation** in asynchronous (`@Async`) execution environments.
 
-Traditional AOP frameworks incur noticeable runtime overhead by inspecting interceptor chains, evaluating pointcuts, and assembling context frames on every method call across proxied beans. Aspectran eliminates this penalty by combining static pre-analysis at bootstrap ([`BeanRuleAnalyzer`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/component/bean/BeanRuleAnalyzer.java)), selective runtime interception ([`AbstractBeanProxy`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/component/bean/proxy/AbstractBeanProxy.java)), and a dedicated lightweight advice execution container ([`ProxyActivity`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/activity/ProxyActivity.java)), delivering a near zero-overhead AOP runtime.
+Traditional AOP frameworks incur noticeable runtime overhead by inspecting interceptor chains, re-evaluating reflection annotations, and assembling context frames on every method call across proxied beans. Aspectran eliminates this penalty by combining bootstrap single-pass static analysis ([`BeanRuleAnalyzer`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/component/bean/BeanRuleAnalyzer.java)), unified cache-backed selective runtime interception ([`AbstractBeanProxy`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/component/bean/proxy/AbstractBeanProxy.java), [`BeanMethodInterceptor`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/component/bean/proxy/BeanMethodInterceptor.java)), and a dedicated lightweight advice execution container ([`ProxyActivity`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/activity/ProxyActivity.java)), delivering a near zero-overhead AOP runtime.
 
 ## 1. Proxy Generation Architecture: `ProxyBeanFactory`
 
-When a bean requires AOP aspects or the `@Async` annotation, the IoC container delegates to [`ProxyBeanFactory`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/component/bean/proxy/ProxyBeanFactory.java) to instantiate the optimal proxy representation.
+When a bean requires AOP advice, bean method interceptors, `@Async` execution, or `@Hint` metadata, the IoC container delegates to [`ProxyBeanFactory`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/component/bean/proxy/ProxyBeanFactory.java) to instantiate the optimal proxy representation.
 
 ```mermaid
 graph TD
-    BeanDef[BeanRule<br/>AOP Target or @Async Declared] --> Factory[ProxyBeanFactory]
+    BeanDef["BeanRule<br/>@Advisable · @Async · @Hint<br/>or Meta-@Advisable Target"] --> Factory[ProxyBeanFactory]
 
     Factory --> Check{Is Interface Based?}
     Check -->|Interface / JDK Proxy / Lambda| JDK[JdkBeanProxy<br/>* Standard java.lang.reflect.Proxy<br/>* Implements InvocationHandler]
@@ -29,33 +29,44 @@ graph TD
 - **Interface-Based Beans**: If the target class is an interface, an existing JDK proxy, or a lambda class, the container creates a reflection-based [`JdkBeanProxy`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/component/bean/proxy/JdkBeanProxy.java).
 - **Concrete Class-Based Beans**: For classes lacking interfaces, the container generates a dynamic subclass proxy ([`JavassistBeanProxy`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/component/bean/proxy/JavassistBeanProxy.java)) utilizing high-performance Javassist bytecode manipulation.
 - **[`SuperInvoker`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/component/bean/proxy/SuperInvoker.java)**: A unified callback contract abstracting original (`super`) method invocation across both Javassist and JDK dynamic proxies.
+- **Immutable Hint Injection via Constructor**: `JavassistBeanProxy.create()` and `JdkBeanProxy.create()` pass the scanned `ProxyHintScanner.scan(beanRule)` map directly into the `AbstractBeanProxy` constructor, storing it in a `final` field.
 
-### 2) Pre-Determination of Proxies at Bootstrap ([`BeanRuleAnalyzer`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/component/bean/BeanRuleAnalyzer.java))
-During context building, `BeanRuleAnalyzer.determineProxyBean()` statically checks registered `AspectRule` pointcuts against candidate bean methods. Only beans matched by at least one aspect rule have their proxy flag activated ([`beanRule.setProxied(true)`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/rule/BeanRule.java#L113)). Beans unaffected by aspects operate as pure POJOs without proxy wrappers or overhead.
+### 2) Single-Pass Pre-Determination at Bootstrap ([`BeanRuleAnalyzer`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/component/bean/BeanRuleAnalyzer.java))
+During context building, `BeanRuleAnalyzer.determineProxyBean(BeanRule)` inspects the target class hierarchy and interfaces in a single pass, caching [`ClassProxyInfo`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/component/bean/BeanRuleAnalyzer.java) (`classProxyInfoCache`) and meta-annotation lookups (`advisableMetaCache`) while skipping primitives and `java.*`/`javax.*`/`sun.*`/`jdk.*` system classes:
+- **`hasMethodHintsOrAsync`**: Activates proxying (`beanRule.setProxied(true)`)—even for factoryable beans—whenever `@Async`, `@Hint`, or `@Hints` is present.
+- **`interceptable`**: Activates proxying for non-factoryable beans carrying direct `@Advisable` or meta-`@Advisable` annotations (such as `@Transactional`).
+- Beans matching neither condition run as pure POJOs without proxy wrappers or runtime overhead.
 
 ## 2. Core Execution Controller: `AbstractBeanProxy`
 
-[`AbstractBeanProxy`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/component/bean/proxy/AbstractBeanProxy.java) is the top-level abstract class shared by both JDK and Javassist proxies, governing method interception and advice dispatching.
+[`AbstractBeanProxy`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/component/bean/proxy/AbstractBeanProxy.java) is the top-level abstract class shared by both JDK and Javassist proxies, governing `BeanMethodInterceptor` chains, advice dispatching, async execution, and hint-frame isolation.
 
 ```mermaid
 sequenceDiagram
     participant Caller as Caller
     participant Proxy as AbstractBeanProxy
-    participant Check as isAdvisableMethod()
+    participant Profile as MethodProfile Cache
+    participant Chain as BeanMethodInterceptor Chain
     participant Target as Target Business Method
     participant PA as ProxyActivity
-    participant Advice as AOP Advice
+    participant Advice as Aspectran Advice
 
     Caller->>Proxy: method() invoked
-    Proxy->>Check: Is method advisable or @Async?
-    alt Non-Advisable Method (Normal Call)
-        Check-->>Proxy: false
+    Proxy->>Profile: resolveMethodProfile(method)
+    alt No Interceptors & Non-Advisable & No Hints (Fast Path)
+        Profile-->>Proxy: empty profile
         Proxy->>Target: superInvoker.invoke() (Direct execution)
         Target-->>Proxy: Return value
-        Proxy-->>Caller: Return value (0% AOP Overhead)
-    else Advisable or @Async Method
-        Check-->>Proxy: true
-        Proxy->>PA: Prepare ProxyActivity (Share or Create)
+        Proxy-->>Caller: Return value (Minimal overhead)
+    else BeanMethodInterceptor Matched (e.g., @Transactional)
+        Profile-->>Proxy: interceptors + hints
+        Proxy->>Chain: InterceptorChain.proceed() (Ascending order)
+        Chain->>Target: Terminal invokeCore() -> Target / Advice
+        Target-->>Chain: Return value
+        Chain-->>Caller: Final return value
+    else Direct @Advisable or @Async Method
+        Profile-->>Proxy: advisable / async + hints
+        Proxy->>PA: Use Activity or Prepare ProxyActivity (@Async)
         Proxy->>Advice: Execute Before Advices
         Proxy->>Target: superInvoker.invoke()
         Target-->>Proxy: Business result
@@ -64,17 +75,24 @@ sequenceDiagram
     end
 ```
 
-### 1) Zero-Overhead Selective Interception ([`isAdvisableMethod`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/component/bean/proxy/AbstractBeanProxy.java#L105))
-When any method on a proxied bean is invoked, `AbstractBeanProxy` first verifies whether the method is advisable:
-- If the method is not matched by an `AdviceRule` and lacks `@Async`, the proxy immediately delegates to [`superInvoker.invoke()`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/component/bean/proxy/AbstractBeanProxy.java#L132) without context switching or rule evaluations.
-- This design completely eliminates proxy penalties from getters, setters, and auxiliary helper methods inside the proxied class.
+### 1) Unified `MethodProfile` Cache & Selective Interception (`resolveMethodProfile`)
+When a method on a proxied bean is invoked, `AbstractBeanProxy` performs a single lookup in `ConcurrentMap<Method, MethodProfile>`:
+- `MethodProfile` caches `@Advisable` eligibility, the `@Async` annotation instance, pre-scanned `methodHints.get(method)`, and the matched `BeanMethodInterceptor` list bound to the current `ActivityContext.getBeanMethodInterceptors()` snapshot (`sourceInterceptors`).
+- This eliminates repeated per-call reflection (`isAnnotationPresent` / `getAnnotation`) and separate map lookups. Even if a new `BeanMethodInterceptor` is later registered on the context, existing annotation and hint metadata is reused while only interceptor matching is refreshed.
+- Unannotated regular methods (getters, setters, `toString()`, etc.) with no matching interceptors bypass advice chains and immediately invoke `superInvoker.invoke()`.
 
-### 2) Synchronous & Asynchronous Dispatching
-- When `@Async` is detected: The call routes to the asynchronous pipeline (`invokeAsync`), submitting the task to [`AsyncTaskExecutor`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/component/bean/async/AsyncTaskExecutor.java).
-- When standard `@Advisable` is present: The call routes to the synchronous pipeline (`invokeSync`), executing advice chains inline on the caller's thread.
+### 2) Programmatic `BeanMethodInterceptor` Chain (`InterceptorChain`)
+- Registered [`BeanMethodInterceptor`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/component/bean/proxy/BeanMethodInterceptor.java) implementations where `supports(targetClass, method)` returns `true` are cached in `MethodProfile` and invoked in ascending `getOrder()` sequence via `MethodInvocation` (`InterceptorChain`).
+- `InterceptorChain` directly invokes `proxy.invokeCore(...)` at the end of the chain without allocating an extra terminal lambda object per call.
+- Because `BeanMethodInterceptor` chains do not require an active `Activity`, declarative `@Transactional` (`TransactionScope`) in `aspectran-with-mybatis` and `aspectran-with-jpa` works even in standalone background threads or tests.
 
-### 3) Method Hint Scanner ([`ProxyHintScanner`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/component/bean/proxy/ProxyHintScanner.java))
-Scans `@Hint` annotations on bean methods to construct parameter hint structures ([`HintParameters`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/activity/HintParameters.java)). Before invocation, hints (such as MyBatis SQL query hints or cache keys) are pushed onto the active activity stack (`activity.pushHint(hints)`) and reliably popped in the finally block (`popHint()`).
+### 3) Synchronous & Asynchronous Dispatching (`invokeCore`)
+- When `@Async` is present: Routes to the asynchronous pipeline (`invokeAsync`), submitting execution to [`AsyncTaskExecutor`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/component/bean/async/AsyncTaskExecutor.java).
+- When directly `@Advisable` (synchronous): Routes to `invokeSync` on the caller thread's active `Activity` (throwing `NoActivityStateException` if no `Activity` exists and a matching `AdviceRuleRegistry` is found).
+
+### 4) Class-Cached Hint Scanner ([`ProxyHintScanner`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/component/bean/proxy/ProxyHintScanner.java))
+- Scans `@Hint` and `@Hints` annotations across the bean class and its implemented interfaces to build an unmodifiable [`HintParameters`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/activity/HintParameters.java) map, cached **per class** in a `ConcurrentReferenceCache` (cleared alongside `BeanRuleAnalyzer` on context build) so prototype or repeated proxies never re-scan reflection metadata.
+- Pushes hints onto the active activity stack (`activity.pushHint(hints)`) before execution and pops them in `finally` (`popHint(pushedCount)`). When hints were already pushed before the `BeanMethodInterceptor` chain, `invokeSync` skips duplicate pushing while still preserving `pushHint(null)` boundary barriers on un-hinted sync calls so parent `propagated = false` hints remain isolated.
 
 ## 3. Lightweight Advice Execution Engine: `ProxyActivity`
 
@@ -116,7 +134,7 @@ classDiagram
   - Initializes its own isolated [`ActivityData`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/activity/ActivityData.java) frame, executing advice in complete isolation.
 - **Wrapping Mode (`new ProxyActivity(actualActivity)`)**:
   - Instantiated when an active `Activity` (e.g., `ServletWebActivity`) already exists on the caller thread.
-  - Wraps the active activity ([`activity`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/activity/ProxyActivity.java#L41)) and **selectively delegates thread-safe context metadata and adapters**, including `ActivityData`, `SessionAdapter` (allowing access to `SESSION`-scoped beans), `LocaleResolver`, context paths, and settings (`getSetting`).
+  - Wraps the active activity ([`activity`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/activity/ProxyActivity.java)) and **selectively delegates thread-safe context metadata and adapters**, including `ActivityData`, `SessionAdapter` (allowing access to `SESSION`-scoped beans), `LocaleResolver`, context paths, and settings (`getSetting`). When `DefaultActivityContext.getCurrentActivity()` sees a wrapping `ProxyActivity` (`hasActualActivity()`), it unwraps and returns `getActualActivity()`.
   - Conversely, **`RequestAdapter` (`RequestScope`) is intentionally not shared and `getRequestAdapter()` always returns `null`**. Because request-scoped beans and native servlet requests may be destroyed or recycled when the originating request finishes, attempting to retrieve a `REQUEST`-scoped bean inside `@Async` raises `UnsupportedBeanScopeException`.
 
 ### 2) Explicit Role Boundaries
@@ -155,7 +173,7 @@ sequenceDiagram
 1. **Return Type Validation**:
    Methods marked with `@Async` must return `void` or implement `java.util.concurrent.Future`. Any other return type results in an immediate [`AsyncExecutionException`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/component/bean/async/AsyncExecutionException.java).
 2. **Context Creation in Worker Threads**:
-   Because the worker thread possesses no prior activity, an independent-mode `ProxyActivity` is created.
+   If no `Activity` exists on the caller thread, an independent-mode `ProxyActivity(context)` is created; if a parent `Activity` exists on the caller thread, a wrapping-mode `ProxyActivity(activity)` executes safely on the worker thread.
 3. **Context Reuse on Chained Calls**:
    If the asynchronous method internally invokes other `@Advisable` methods on the same or other beans, the proxy detects the existing `ProxyActivity` in the worker thread's `ThreadLocal` and reuses it without allocating redundant context objects.
 4. **Guaranteed ThreadLocal Teardown**:

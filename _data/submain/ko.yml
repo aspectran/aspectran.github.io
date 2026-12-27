@@ -207,6 +207,8 @@ aspectow:
           url: /ko/docs/aspectow/appmon-overview/
           description: 블랙홀·프리즘 Canvas 트래픽 플로우, 메트릭 스파크라인·인라인 차트, 무상태 요청 추적 및 역방향 로그 테일링을 제공하는 실시간 관제 솔루션입니다.
       tags:
+        - title: 구성 가이드
+          url: /ko/docs/aspectow/appmon/configuration-guide/
         - title: 대시보드 가이드
           url: /ko/docs/aspectow/appmon/dashboard-guide/
         - title: 메시지 프로토콜

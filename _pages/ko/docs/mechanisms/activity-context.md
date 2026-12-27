@@ -51,6 +51,8 @@ classDiagram
         +getCurrentActivity() Activity
         +getAvailableActivity() Activity
         +getDefaultActivity() Activity
+        +addBeanMethodInterceptor(BeanMethodInterceptor)
+        +getBeanMethodInterceptors() List~BeanMethodInterceptor~
     }
     class DefaultActivityContext {
         -ThreadLocal~Activity~ currentActivityHolder
@@ -61,6 +63,7 @@ classDiagram
         -ScheduleRuleRegistry scheduleRuleRegistry
         -TransletRuleRegistry transletRuleRegistry
         -DefaultTemplateRenderer templateRenderer
+        -List~BeanMethodInterceptor~ beanMethodInterceptors
         #doInitialize()
         #doDestroy()
     }
@@ -74,7 +77,7 @@ classDiagram
 - **[`Component`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/component/Component.java) 계약 준수**:
   `ActivityContext`의 구현체인 `DefaultActivityContext`는 [`AbstractComponent`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/component/AbstractComponent.java)를 상속하여 엄격한 수명주기 상태 머신(State Machine)을 내장합니다. 초기화되지 않았거나 이미 파괴된 상태에서의 부정한 접근은 즉시 예외로 차단됩니다.
 - **마스터 서비스([`CoreService`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/service/CoreService.java))와의 결속**:
-  컨텍스트는 자신을 소유하고 있는 최상위 서비스 인스턴스를 [`getMasterService()`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/ActivityContext.java#L84)를 통해 참조함으로써 호스트 환경 및 생명주기 관리자와 양방향으로 연동됩니다.
+  컨텍스트는 자신을 소유하고 있는 최상위 서비스 인스턴스를 [`getMasterService()`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/ActivityContext.java#L87)를 통해 참조함으로써 호스트 환경 및 생명주기 관리자와 양방향으로 연동됩니다.
 
 ## 2. 9대 핵심 서브시스템 및 레지스트리
 
@@ -118,9 +121,13 @@ graph TD
 - 생성자 주입, 필드 주입, 세터 주입을 지원하며, 순환 참조 검사([`BeanReferenceInspector`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/rule/validation/BeanReferenceInspector.java))를 통해 부트스트랩 시점에 잠재적 오류를 차단합니다.
 - 초기화 콜백(`@Initialize`, `InitializableBean`)과 소멸 콜백(`@Destroy`, `DisposableBean`)을 실행합니다.
 
-### 2) AOP 서브시스템: [`AspectRuleRegistry`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/component/aspect/AspectRuleRegistry.java)
+### 2) AOP 서브시스템: [`AspectRuleRegistry`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/component/aspect/AspectRuleRegistry.java) 및 [`BeanMethodInterceptor`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/component/bean/proxy/BeanMethodInterceptor.java)
 - 선언된 애스펙트 규칙([`AspectRule`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/rule/AspectRule.java))을 인덱싱하여 보관합니다.
 - 특정 트랜슬릿이나 빈 메서드가 호출될 때 조인포인트(Before, After, Thrown, Finally)에 맞춰 어떤 어드바이스 메서드를 실행해야 하는지 즉각 매핑 정보를 제공합니다.
+- **컨텍스트 단위 메서드 인터셉터([`beanMethodInterceptors`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/DefaultActivityContext.java#L103)) 관리**:
+  `ActivityContext`는 선언적 트랜잭션(`@Transactional`) 등 프록시 빈 메서드 호출을 횡단으로 가로채는 [`BeanMethodInterceptor`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/component/bean/proxy/BeanMethodInterceptor.java) 목록을 직접 관리합니다.
+  - `DefaultBeanRegistry` 초기화 시 `BeanMethodInterceptor`를 구현한 싱글톤 빈이 자동으로 [`addBeanMethodInterceptor()`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/DefaultActivityContext.java#L340)를 통해 등록되며, MyBatis·JPA 모듈 등 외부 확장도 컨텍스트에 인터셉터를 직접 등록할 수 있습니다.
+  - 등록 시 `synchronized (this)` 블록 내에서 중복 여부를 확인한 뒤 `BeanMethodInterceptor::getOrder` 기준으로 정렬된 불변 스냅샷 리스트(`volatile List<BeanMethodInterceptor>`)를 교체(Copy-On-Write)하므로, 프록시 호출 시 [`getBeanMethodInterceptors()`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/DefaultActivityContext.java#L354)를 락 없이 안전하게 조회할 수 있습니다.
 
 ### 3) 요청 라우팅 서브시스템: [`TransletRuleRegistry`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/component/translet/TransletRuleRegistry.java)
 - 애플리케이션의 핵심 처리 단위인 트랜슬릿 규칙([`TransletRule`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/rule/TransletRule.java))을 관리합니다.
@@ -182,7 +189,7 @@ stateDiagram-v2
 ### 소멸 파이프라인 (`doDestroy`)
 애플리케이션 종료 시 역순으로 모든 자원을 안전하게 해제합니다:
 1. **비동기 태스크 종료**: 실행 중인 `AsyncTaskExecutor`가 존재하면 안전하게 작업을 마무리하고 닫습니다(`AutoCloseable.close()`).
-2. **이벤트 리스너 해제**: 등록된 모든 이벤트 리스너를 정리합니다.
+2. **이벤트 리스너 및 메서드 인터셉터 해제**: 등록된 모든 이벤트 리스너를 정리하고, [`beanMethodInterceptors`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/DefaultActivityContext.java#L414)를 빈 불변 리스트(`Collections.emptyList()`)로 초기화하여 참조를 해제합니다.
 3. **빈 인스턴스 폐기**: 싱글톤 빈들의 소멸 콜백(`@Destroy`, `DisposableBean.destroy()`)을 실행하고 내부 캐시를 비웁니다.
 4. **템플릿 및 레지스트리 역순 소멸**: `templateRenderer`, `transletRuleRegistry`, `scheduleRuleRegistry`, `aspectRuleRegistry`, `typeConverterRegistry`를 차례로 소멸시키고 메모리를 해제합니다.
 
@@ -191,17 +198,17 @@ stateDiagram-v2
 웹 애플리케이션과 같은 고성능 동시성 환경에서는 서로 다른 클라이언트 요청이 동일한 `ActivityContext`를 동시에 참조합니다. 컨텍스트는 완벽한 스레드 안전성(Thread Safety)을 유지하면서 각 요청의 실행 상태를 격리하기 위해 다음과 같은 활동 관리 체계를 제공합니다.
 
 ### `ThreadLocal` 기반 격리 메커니즘
-- [`currentActivityHolder`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/DefaultActivityContext.java#L60):
+- [`currentActivityHolder`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/DefaultActivityContext.java#L66):
   스레드 로컬에 현재 스레드가 처리 중인 [`Activity`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/activity/Activity.java) 인스턴스를 격리 보관합니다.
-- **활동 조회 3단계 전략**:
-  - [`getCurrentActivity()`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/DefaultActivityContext.java#L297):
-    현재 스레드에 바인딩된 활동을 반환합니다. 만약 바인딩된 활동이 없으면 [`NoActivityStateException`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/NoActivityStateException.java)을 던져 잘못된 비동기 접근이나 컨텍스트 누수를 방어합니다.
-  - [`getAvailableActivity()`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/DefaultActivityContext.java#L291):
-    현재 스레드의 활동이 있으면 반환하고, 없으면 시스템 공용 [`defaultActivity`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/DefaultActivityContext.java#L108)를 안전하게 대체 반환합니다.
-  - [`getDefaultActivity()`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/DefaultActivityContext.java#L286):
+- **활동 조회 3단계 전략 (`@NonNull` 계약 보장)**:
+  - [`getCurrentActivity()`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/DefaultActivityContext.java#L306):
+    현재 스레드에 바인딩된 활동을 반환합니다. 만약 바인딩된 활동이 없으면 [`NoActivityStateException`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/NoActivityStateException.java)을 던져 잘못된 비동기 접근이나 컨텍스트 누수를 방어하며, `ProxyActivity`가 실제 활동을 감싸고 있는 경우 언래핑된 실제 활동을 반환합니다.
+  - [`getAvailableActivity()`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/DefaultActivityContext.java#L300):
+    현재 스레드의 활동이 있으면 반환하고, 없으면 시스템 공용 [`defaultActivity`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/DefaultActivityContext.java#L76)를 대체 반환하므로 항상 `null`이 아닌 활동을 보장합니다.
+  - [`getDefaultActivity()`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/DefaultActivityContext.java#L295):
     클라이언트 요청과 무관한 백그라운드 초기화, 정적 템플릿 렌더링, 시스템 설명 렌더링 등에 사용되는 폴백 활동입니다.
 - **실시간 활성 요청 계측 ([`CounterStatistic`](https://github.com/aspectran/aspectran/blob/master/utils/src/main/java/com/aspectran/utils/statistic/CounterStatistic.java))**:
-  컨텍스트 내부의 [`activityCounter`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/DefaultActivityContext.java#L62)는 현재 컨텍스트 내에서 실행 중인 활동의 총개수를 실시간으로 추적하며, 서비스의 graceful shutdown 및 상태 모니터링(`isBusy()`)에 활용됩니다.
+  컨텍스트 내부의 [`activityCounter`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/DefaultActivityContext.java#L68)는 현재 컨텍스트 내에서 실행 중인 활동의 총개수를 실시간으로 추적하며, 서비스의 graceful shutdown 및 상태 모니터링(`isBusy()`)에 활용됩니다.
 
 ## 5. 의존성 주입을 위한 Aware 인터페이스 체계
 

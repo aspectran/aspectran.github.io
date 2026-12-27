@@ -51,6 +51,8 @@ classDiagram
         +getCurrentActivity() Activity
         +getAvailableActivity() Activity
         +getDefaultActivity() Activity
+        +addBeanMethodInterceptor(BeanMethodInterceptor)
+        +getBeanMethodInterceptors() List~BeanMethodInterceptor~
     }
     class DefaultActivityContext {
         -ThreadLocal~Activity~ currentActivityHolder
@@ -61,6 +63,7 @@ classDiagram
         -ScheduleRuleRegistry scheduleRuleRegistry
         -TransletRuleRegistry transletRuleRegistry
         -DefaultTemplateRenderer templateRenderer
+        -List~BeanMethodInterceptor~ beanMethodInterceptors
         #doInitialize()
         #doDestroy()
     }
@@ -74,7 +77,7 @@ classDiagram
 - **Compliance with the [`Component`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/component/Component.java) Contract**:
   `DefaultActivityContext` extends [`AbstractComponent`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/component/AbstractComponent.java), incorporating a strict lifecycle state machine. Invalid access while uninitialized or after destruction is immediately blocked with explicit exceptions.
 - **Bi-directional Binding with Master Service ([`CoreService`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/service/CoreService.java))**:
-  The context maintains a reference to its owning top-level service instance via [`getMasterService()`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/ActivityContext.java#L84), ensuring tight coordination with host environments and lifecycle managers.
+  The context maintains a reference to its owning top-level service instance via [`getMasterService()`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/ActivityContext.java#L87), ensuring tight coordination with host environments and lifecycle managers.
 
 ## 2. Nine Core Subsystems and Registries
 
@@ -118,9 +121,13 @@ graph TD
 - Supports constructor injection, field injection, and setter injection, while fundamentally preventing runtime dependency errors through bootstrap circular reference inspection ([`BeanReferenceInspector`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/rule/validation/BeanReferenceInspector.java)).
 - Executes initialization (`@Initialize`, `InitializableBean`) and destruction callbacks (`@Destroy`, `DisposableBean`).
 
-### 2) AOP Subsystem: [`AspectRuleRegistry`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/component/aspect/AspectRuleRegistry.java)
+### 2) AOP Subsystem: [`AspectRuleRegistry`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/component/aspect/AspectRuleRegistry.java) and [`BeanMethodInterceptor`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/component/bean/proxy/BeanMethodInterceptor.java)
 - Indexes and retains declared aspect rules ([`AspectRule`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/rule/AspectRule.java)).
 - Instantly matches joinpoints (`before`, `after`, `thrown`, `finally`) to determine which advice methods to invoke when specific translets or bean methods are called.
+- **Context-Scoped Method Interceptors ([`beanMethodInterceptors`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/DefaultActivityContext.java#L103))**:
+  `ActivityContext` directly manages the [`BeanMethodInterceptor`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/component/bean/proxy/BeanMethodInterceptor.java) chain that intercepts proxied bean method invocations across the container (for example, declarative `@Transactional` support).
+  - During `DefaultBeanRegistry` initialization, any singleton bean implementing `BeanMethodInterceptor` is automatically registered via [`addBeanMethodInterceptor()`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/DefaultActivityContext.java#L340), and extensions such as the MyBatis and JPA transaction modules can also register interceptors directly on the context.
+  - Registration runs inside a `synchronized (this)` block that deduplicates entries and swaps in a copy-on-write unmodifiable snapshot (`volatile List<BeanMethodInterceptor>`) sorted by `BeanMethodInterceptor::getOrder`, enabling lock-free reads via [`getBeanMethodInterceptors()`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/DefaultActivityContext.java#L354) during proxy invocations.
 
 ### 3) Request Routing Subsystem: [`TransletRuleRegistry`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/component/translet/TransletRuleRegistry.java)
 - Manages translet rules ([`TransletRule`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/rule/TransletRule.java)), the primary units of execution in Aspectran.
@@ -182,7 +189,7 @@ When `initialize()` is invoked on the context, the following steps execute seque
 ### Destruction Pipeline (`doDestroy`)
 During application shutdown, resources are safely released in reverse order of initialization:
 1. **Asynchronous Task Termination**: If an active `AsyncTaskExecutor` exists, gracefully concludes pending jobs and closes it (`AutoCloseable.close()`).
-2. **Event Listener Unregistration**: Cleans up all registered event listeners.
+2. **Event Listener and Method Interceptor Cleanup**: Cleans up all registered event listeners and resets [`beanMethodInterceptors`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/DefaultActivityContext.java#L414) to `Collections.emptyList()`.
 3. **Bean Instance Teardown**: Invokes destruction callbacks (`@Destroy`, `DisposableBean.destroy()`) on singleton beans and clears internal caches.
 4. **Registry & Renderer Teardown in Reverse Order**: Successively tears down and frees memory for `templateRenderer`, `transletRuleRegistry`, `scheduleRuleRegistry`, `aspectRuleRegistry`, and `typeConverterRegistry`.
 
@@ -191,17 +198,17 @@ During application shutdown, resources are safely released in reverse order of i
 In high-concurrency environments such as web applications, multiple concurrent client requests access the same `ActivityContext` simultaneously. The context provides the following activity management structure to maintain strict thread safety while isolating request execution states:
 
 ### `ThreadLocal`-Based Isolation
-- [`currentActivityHolder`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/DefaultActivityContext.java#L60):
+- [`currentActivityHolder`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/DefaultActivityContext.java#L66):
   Isolates and retains the [`Activity`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/activity/Activity.java) instance currently being processed by the executing thread in thread-local storage.
-- **Three-Tier Activity Resolution Strategy**:
-  - [`getCurrentActivity()`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/DefaultActivityContext.java#L297):
-    Returns the activity bound to the current thread. If no activity is bound, throws [`NoActivityStateException`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/NoActivityStateException.java) to prevent illegitimate asynchronous access or context leaks.
-  - [`getAvailableActivity()`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/DefaultActivityContext.java#L291):
-    Returns the thread's current activity if present; otherwise, safely falls back to the system-shared [`defaultActivity`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/DefaultActivityContext.java#L108).
-  - [`getDefaultActivity()`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/DefaultActivityContext.java#L286):
+- **Three-Tier Activity Resolution Strategy (`@NonNull` Contract)**:
+  - [`getCurrentActivity()`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/DefaultActivityContext.java#L306):
+    Returns the activity bound to the current thread (unwrapping `ProxyActivity` if it holds an actual activity). If no activity is bound, throws [`NoActivityStateException`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/NoActivityStateException.java) to prevent illegitimate asynchronous access or context leaks.
+  - [`getAvailableActivity()`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/DefaultActivityContext.java#L300):
+    Returns the thread's current activity if present; otherwise, falls back to the system-shared [`defaultActivity`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/DefaultActivityContext.java#L76), guaranteeing a non-null result.
+  - [`getDefaultActivity()`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/DefaultActivityContext.java#L295):
     Fallback activity utilized for non-request background initialization, static template rendering, and system description output.
 - **Real-Time Active Request Metering ([`CounterStatistic`](https://github.com/aspectran/aspectran/blob/master/utils/src/main/java/com/aspectran/utils/statistic/CounterStatistic.java))**:
-  The internal [`activityCounter`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/DefaultActivityContext.java#L62) monitors the total number of actively executing activities in real time, supporting graceful shutdown workflows and busy-state queries (`isBusy()`).
+  The internal [`activityCounter`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/DefaultActivityContext.java#L68) monitors the total number of actively executing activities in real time, supporting graceful shutdown workflows and busy-state queries (`isBusy()`).
 
 ## 5. Aware Interface Infrastructure for Dependency Injection
 

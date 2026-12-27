@@ -4,10 +4,10 @@ subheadline: Core Guides
 mermaid: true
 ---
 
-Aspectran integrates **JPA (Jakarta Persistence API)** to handle database operations in an object-oriented way and **automatically manages the full `EntityManager` and transaction lifecycle** across each request execution unit (`Activity`). For typical application development, you do not need to write boilerplate code to manually call `getTransaction().begin()`, `commit()`, `rollback()`, or `close()`; you can **focus solely on business logic, entities, and queries**.
+Aspectran integrates **JPA (Jakarta Persistence API)** to handle database operations in an object-oriented way and **automatically manages the full `EntityManager` and transaction lifecycle** across each request execution unit (`Activity`) or service method boundary (`@Transactional` / `TransactionScope`). For typical application development, you do not need to write boilerplate code to manually call `getTransaction().begin()`, `commit()`, `rollback()`, or `close()`; you can **focus solely on business logic, entities, and queries**.
 
 Beyond basic CRUD, `aspectran-with-jpa` provides **first-class QueryDSL integration (`EntityQuery`)** and a cohesive set of built-in enterprise capabilities:
-*   Declarative AOP transactions (`DefaultEntityQuery`, `DefaultEntityManagerAgent`, `EntityManagerAdvice`) and programmatic propagation control (`JpaTransactionTemplate`)
+*   Declarative Activity-scoped AOP transactions (`DefaultEntityQuery`, `DefaultEntityManagerAgent`, `EntityManagerAdvice`), declarative service/method-level `@Transactional` (`JpaTransactionalInterceptor`), lightweight `TransactionScope`-backed programmatic propagation control (`JpaTransactionTemplate`), and convenient `rollbackOnly` APIs
 *   Read-Write splitting, round-robin multi-replica pooling, and automatic failover (`RoutingEntityQuery`, `RoutingEntityManagerAgent`)
 *   N-way multi-datasource and multi-tenancy routing (`MultiDataSourceEntityQuery`, `MultiDataSourceEntityManagerAgent`, `TenantContext`)
 *   `persistence.xml`-free bootstrapping via `EntityManagerFactoryBean` (with official Hibernate and EclipseLink support)
@@ -15,7 +15,7 @@ Beyond basic CRUD, `aspectran-with-jpa` provides **first-class QueryDSL integrat
 
 > 📌 **Reading Roadmap (By Experience Level & Needs)**
 > *   **Getting Started / Standard Web Apps (`Sections 1 – 3`)**: Core mechanics, 5-minute Quick Start (dependencies + minimal setup + CRUD example), QueryDSL `EntityQuery`, and repository abstractions. **Most single-database projects can start developing after reading only Sections 1–3.**
-> *   **Fine-Grained Transaction Control (`Sections 4 – 6`)**: Auto-registered vs. explicit aspect definitions (`EntityManagerAdvice` & pointcuts), `@Hint` read-only guards, and `JpaTransactionTemplate` (`REQUIRED` / `REQUIRES_NEW` propagation).
+> *   **Fine-Grained Transaction Control (`Sections 4 – 6`)**: Auto-registered vs. explicit aspect definitions (`EntityManagerAdvice` & pointcuts), role separation between `@Transactional` and `@Hint`, lightweight `TransactionScope`-backed `JpaTransactionTemplate` (`REQUIRED` / `REQUIRES_NEW` propagation), and `rollbackOnly` convenience APIs.
 > *   **Enterprise Scaling (`Section 7`)**: Multiple `EntityManagerFactory` instances, Read-Write splitting and replica pooling, and multi-datasource/multi-tenancy routing (Database-per-Tenant and Hibernate `@TenantId`).
 > *   **Productivity Utilities & Comparison (`Sections 8 – 11`)**: JPA Auditing, exception translation, pagination (`PageQuery` vs. `PageRequest`/`Page`/`Slice`), safe sorting, batching, streaming, query monitoring, health checks, and comparison with Spring Data JPA.
 
@@ -59,8 +59,9 @@ Aspectran's JPA transactions are integrated directly into the lifecycle of an **
 4.  **Exception Handling (Exception)**: If an exception occurs, any active transaction is immediately rolled back via `rollback()` to maintain data integrity.
 5.  **Resource Cleanup (Finally)**: Any remaining active transaction is safely rolled back, and the `EntityManager` and its underlying connection are closed (`close()`). Even if an exception occurs during commit or rollback, the `finally` block prevents `EntityManager` resource leaks.
 
-> 💡 **Caution (`Activity.Mode.PROXY` Restriction)**\
-> `AbstractEntityManagerProvider` throws `IllegalStateException` if a database operation is invoked directly inside a non-transactional `Activity.Mode.PROXY` context. When running JPA from background threads or startup hooks, wrap execution in an `InstantActivity` or use `JpaTransactionTemplate` (see Section 6).
+> 💡 **Caution (Activity AOP Caveats and `Activity.Mode.PROXY` Restriction)**\
+> *   Because `Activity`-scoped AOP commits when a `Translet` completes without an uncaught exception, **if a controller catches a service exception in a `try-catch` block to forward or render an error view, isolate the service boundary using `@Transactional` or `JpaTransactionTemplate`**.\
+> *   `AbstractEntityManagerProvider` throws `IllegalStateException` if a database operation is invoked directly inside a non-transactional `Activity.Mode.PROXY` context. When running JPA from background threads or startup hooks, wrap execution in `@Transactional`, `JpaTransactionTemplate`, or an `InstantActivity`.
 
 ### Supported JPA Providers (Hibernate & EclipseLink)
 JPA is a specification that requires a concrete provider at runtime. Aspectran officially supports the two most widely used providers and offers a consistent transaction management experience regardless of which provider you choose:
@@ -403,8 +404,9 @@ public class SampleTxAspect extends EntityManagerAdvice {
 }
 ```
 
-> 💡 **Caution (`@Scope(ScopeType.PROTOTYPE)` Required)**\
-> `EntityManagerAdvice` holds per-request (`Activity`) stateful fields (`entityManager`, `arbitrarilyClosed`, `transactional`, `rollbackOnly`). Therefore, any aspect bean extending `EntityManagerAdvice` **must be declared with `@Scope(ScopeType.PROTOTYPE)`** (`scope="prototype"` in XML) to avoid cross-thread state corruption. You can also define `<aspect>` and `EntityManagerAdvice` in XML, or use lazy factory resolution via the `EntityManagerAdvice` constructor or `setEntityManagerFactorySupplier(...)`.
+> 💡 **Caution (`@Scope(ScopeType.PROTOTYPE)` Required and Custom Aspect Compatibility)**\
+> `EntityManagerAdvice` holds per-request (`Activity`) stateful fields (`entityManager`, `arbitrarilyClosed`, `transactional`, `rollbackOnly`). Therefore, any aspect bean extending `EntityManagerAdvice` **must be declared with `@Scope(ScopeType.PROTOTYPE)`** (`scope="prototype"` in XML) to avoid cross-thread state corruption. You can also define `<aspect>` and `EntityManagerAdvice` in XML, or use lazy factory resolution via the `EntityManagerAdvice` constructor or `setEntityManagerFactorySupplier(...)`.\
+> Even when you define a custom `<aspect>` or `@Aspect` class so that `txAspectId` already exists in `AspectRuleRegistry`, `AbstractEntityManagerProvider` still invokes `EntityManagerAdviceRegister.registerTransactionSupport()` during initialization to register the `TransactionContext` advice factory and `JpaTransactionalInterceptor`, and tracks activity-level advices via `TransactionContext.trackAdviceIfAbsent(...)`. Thus, `@Transactional` and `JpaTransactionTemplate` continue to work seamlessly alongside custom aspects.
 
 ### Pointcut Pattern Examples
 Aspectran pointcuts use `+:` (include) and `-:` (exclude) prefixes following the `transletPattern@beanOrClassPattern^methodPattern` structure:
@@ -417,9 +419,59 @@ Aspectran pointcuts use `+:` (include) and `-:` (exclude) prefixes following the
 >
 > Within the same `Activity`, Aspectran JPA shares and reuses the active `EntityManager` and `EntityTransaction` via `EntityManagerAdvice` (checking `!transactional` before starting a transaction), preserving a consistent persistence context across nested service/DAO calls.
 
-## 5. Fine-Grained Control with `@Hint`
+## 5. Declarative `@Transactional` vs. Fine-Grained Control with `@Hint`
 
-Alongside naming-based routing, Aspectran's `@Hint` annotation lets you attach read-only constraints, query routing hints, and multi-datasource target keys directly to methods.
+Aspectran JPA provides both service/method-level **`@Transactional`** (`com.aspectran.jpa.tx.Transactional`) and execution-intent hints via **`@Hint(type = "transactional", ...)`**. The two annotations have distinct responsibilities depending on whether a **new transaction boundary is opened**.
+
+### Service/Method-Level Declarative Transactions (`@Transactional`)
+[`@Transactional`](https://github.com/aspectran/aspectran/blob/master/with-jpa/src/main/java/com/aspectran/jpa/tx/Transactional.java) can be placed on service classes or individual methods to establish an **independent transaction boundary backed by a lightweight `TransactionScope`**. `EntityManagerAdviceRegister` (and `registerTransactionSupport()` for custom aspects) automatically registers `JpaTransactionalInterceptor` (`BeanMethodInterceptor`) on the `ActivityContext`, so no extra XML aspect setup is required.
+
+*   **Isolation from Controller `try-catch`**: Commits when the method returns normally and rolls back immediately when an exception is thrown. Even if a controller catches the exception to forward or render an error view, partial writes inside the `@Transactional` method are never committed.
+*   **Works Without an Active `Activity`**: Uses a ThreadLocal `TransactionScope` without instantiating an `InstantActivity`, so it runs seamlessly in schedulers, batch jobs, and unit tests outside HTTP requests.
+*   **Supported Attributes**:
+    *   `propagation`: `TransactionPropagation` (`REQUIRED`, `REQUIRES_NEW`, `SUPPORTS`, `NOT_SUPPORTED`, `MANDATORY`, `NEVER`)
+    *   `readOnly`: Enables read-only mode (`FlushModeType.COMMIT`, vendor read-only hints, write guard, and replica routing priority; default `false`)
+    *   `timeoutSeconds`: Transaction and query timeout in seconds (default `-1`)
+    *   `rollbackFor` / `noRollbackFor`: Custom rollback/commit exception rules including checked exceptions
+
+```java
+@Component
+@Bean("memberService")
+public class MemberService {
+
+    private final EntityQuery entityQuery;
+
+    @Autowired
+    public MemberService(EntityQuery entityQuery) {
+        this.entityQuery = entityQuery;
+    }
+
+    @Transactional
+    public void registerMember(Member member, Profile profile) {
+        entityQuery.persist(member);
+        entityQuery.persist(profile);
+        // If a constraint violation at flush/commit or a runtime exception occurs,
+        // registerMember() rolls back immediately even if the controller catches the exception.
+    }
+
+    @Transactional(readOnly = true, timeoutSeconds = 5)
+    public List<Member> findAllActive() {
+        return entityQuery.selectFrom(QMember.member).fetch();
+    }
+
+    @Transactional(propagation = TransactionPropagation.REQUIRES_NEW)
+    public void writeAuditLog(OrderAuditLog log) {
+        entityQuery.persist(log);
+    }
+}
+```
+
+> ⚠️ **Caution (Intra-Bean Self-Invocation)**\
+> Because `@Transactional` operates through Aspectran's bean proxy (`BeanMethodInterceptor`), calling `this.otherMethod()` within the same class bypasses the proxy and does not apply `@Transactional`. When you need a new propagation boundary (such as `REQUIRES_NEW`) or block-level demarcation inside the same bean, use `JpaTransactionTemplate` (Section 6).
+
+### Fine-Grained Control with `@Hint`
+
+Alongside naming-based routing, Aspectran's `@Hint` annotation lets you attach read-only constraints, query routing hints, and multi-datasource target keys directly to methods without opening a new transaction boundary.
 
 ```java
 @Component
@@ -454,24 +506,36 @@ public class MemberService {
     *   QueryDSL (`EntityQuery`) write methods: `insert`, `update`, `delete`
     *   Native/named queries (`createQuery`, etc.) that attempt `executeUpdate()` or trigger `transactional()` on a read-only `EntityManagerAdvice`
 2.  **`RoutingEntityQuery` / `RoutingEntityManagerAgent` Query Routing**: When no Primary session is open yet and `@Hint(type = "transactional", value = "readOnly: true")` is active, even JPA query factory methods whose names don't indicate read/write intent (`createQuery*`, `createNamedQuery*`, `createNativeQuery*`) route to the Replica advice.
-3.  **Engine-Level Optimization**: When `readOnly = true` is configured on `EntityManagerAdvice` (e.g., Replica advice or `JpaTransactionTemplate` read-only definitions), entering `transactional()` is blocked, and opening the `EntityManager` automatically applies `FlushModeType.COMMIT` and vendor read-only hints (`org.hibernate.readOnly = true`, `eclipselink.read-only = true`) to reduce dirty-checking overhead.
+3.  **Engine-Level Optimization**: When `readOnly = true` is configured on `EntityManagerAdvice` (e.g., Replica advice or `@Transactional(readOnly = true)` / `JpaTransactionTemplate` read-only definitions), entering `transactional()` is blocked, and opening the `EntityManager` automatically applies `FlushModeType.COMMIT` and vendor read-only hints (`org.hibernate.readOnly = true`, `eclipselink.read-only = true`) to reduce dirty-checking overhead.
+
+### Comparing `@Transactional`, `@Hint(type = "transactional", ...)`, and `JpaTransactionTemplate`
+
+| Aspect | `@Transactional` | `@Hint(type = "transactional", ...)` | `JpaTransactionTemplate` |
+| :--- | :--- | :--- | :--- |
+| **Opens Transaction Boundary** | **Yes** (method-level lightweight `TransactionScope`) | **No** (attaches hint metadata to an existing `Activity` or outer boundary) | **Yes** (block-level lightweight `TransactionScope`) |
+| **Isolated from Controller `try-catch`** | **Yes** (commits/rolls back on method exit) | Under outer `Activity` AOP, catching exceptions in the controller can still commit | **Yes** (commits/rolls back on block exit) |
+| **Works Without Active `Activity`** | Yes (via `TransactionScope`) | No (requires `Activity` hint stack) | Yes (via `TransactionScope`) |
+| **Best Fit / Primary Purpose** | **Standard transaction demarcation on Services** (`propagation`, `readOnly`, `timeoutSeconds`, `rollbackFor`) | Write guards without opening a scope, `propagated = false` isolation, `target`/`tenant` routing keys, custom aspect hooks | Isolating external I/O, intra-bean `REQUIRES_NEW`, **explicit code-block control** |
+
+> 💡 **Recommended Usage**\
+> Use **`@Transactional` as the standard choice** for transaction control (`readOnly`, `timeoutSeconds`, propagation, and rollback rules) on service methods. Reserve **`@Hint(type = "transactional", ...)`** for specifying routing targets (`target`/`tenant`), applying a lightweight read-only guard without opening a new transaction scope, or passing hints to custom `Activity` aspects.
 
 ## 6. Programmatic Transaction Boundaries (`JpaTransactionTemplate`)
 
 While `Activity`-scoped AOP transactions are ideal for sharing one persistence context across a web request, enterprise workloads often require **explicit transaction boundaries at service or code-block granularity**:
 *   Committing short DB transactions before/after slow external HTTP API calls or file I/O so DB connections are not held open
 *   Committing audit logs or failure records independently (**`REQUIRES_NEW`**) regardless of whether the main transaction rolls back
-*   Starting explicit transactions from background threads or outside an `InstantActivity`
+*   Starting explicit transactions from background threads or outside an `Activity`
 *   Rolling back on checked `Exception`s or excluding specific business exceptions from rollback (`rollbackFor` / `noRollbackFor`)
 
-For these scenarios, `com.aspectran.jpa.tx` provides **`JpaTransactionTemplate`**, built on `InstantActivitySupport`.
+For these scenarios, `com.aspectran.jpa.tx` provides **`JpaTransactionTemplate`**, which extends `InstantActivitySupport` while managing boundaries through **`TransactionContext`'s lightweight ThreadLocal `TransactionScope` stack** without instantiating a new `InstantActivity` per call.
 
 ### Supported Propagation Modes (`TransactionPropagation`)
 
 | Propagation Mode | When an Existing Transaction Exists | When No Transaction Exists | Description |
 | :--- | :--- | :--- | :--- |
-| `REQUIRED` (default) | Joins the current transaction | Creates a new `InstantActivity` transaction boundary | Standard default propagation |
-| `REQUIRES_NEW` | Suspends the outer transaction and starts a new independent one | Creates a new `InstantActivity` transaction boundary | Used for audit logs or independent commits |
+| `REQUIRED` (default) | Joins the current transaction | Creates a new lightweight `TransactionScope` boundary | Standard default propagation |
+| `REQUIRES_NEW` | Suspends the outer transaction and starts a new independent `TransactionScope` | Creates a new lightweight `TransactionScope` boundary | Used for audit logs or independent commits |
 | `SUPPORTS` | Joins the current transaction | Executes non-transactionally | Flexible for read-only utility methods |
 | `NOT_SUPPORTED` | Suspends the outer transaction and executes non-transactionally | Executes non-transactionally | Avoids holding DB connections across slow external API waits |
 | `MANDATORY` | Joins the current transaction | Throws `IllegalStateException` | Enforces that callers already have an active transaction |
@@ -490,8 +554,14 @@ For these scenarios, `com.aspectran.jpa.tx` provides **`JpaTransactionTemplate`*
     *   `setRollbackOnly()` / `isRollbackOnly()`: Marks the transaction to roll back even on normal return
     *   `flush()`: Immediately flushes the open `EntityManager` for the current boundary
 
-> 💡 **Tip**\
-> `JpaTransactionTemplate` tracks both physical transactions and **logical `REQUIRED` / `REQUIRES_NEW` boundaries** via `TransactionContext`. Thus, even before any SQL runs under Lazy Opening, `MANDATORY` and `NEVER` behave consistently inside a `REQUIRED` block. Configuring `setExceptionTranslator(...)` also translates flush/commit-time exceptions into `JpaDataAccessException`.
+> 💡 **Tip (`TransactionContext` and Convenient `rollbackOnly` APIs)**\
+> `JpaTransactionTemplate` and `@Transactional` track both physical transactions and **logical `REQUIRED` / `REQUIRES_NEW` boundaries** via `TransactionContext`'s ThreadLocal `TransactionScope` stack. Thus, even before any SQL runs under Lazy Opening, `MANDATORY` and `NEVER` behave consistently inside a `REQUIRED` block, and configuring `setExceptionTranslator(...)` translates flush/commit-time exceptions into `JpaDataAccessException`.
+>
+> When business logic needs to mark a transaction rollback-only without throwing an exception, the following convenience APIs work uniformly across `@Transactional`, `JpaTransactionTemplate`, and `Activity` AOP:
+> *   `TransactionStatus.setRollbackOnly()` (inside `JpaTransactionTemplate` callbacks)
+> *   `JpaTransactionTemplate.setRollbackOnly()` / `isRollbackOnly()`
+> *   `EntityManagerProvider.setRollbackOnly()` / `isRollbackOnly()` (called directly on injected `DefaultEntityQuery` or `DefaultEntityManagerAgent`)
+> *   `TransactionContext.setRollbackOnly()` / `setRollbackOnly(ActivityContext)` / `isRollbackOnly()` (called directly inside `@Transactional` methods)
 
 ### Usage Example
 ```java
@@ -873,8 +943,8 @@ Understanding how `aspectran-with-jpa` corresponds to Spring / Spring Data JPA h
 
 | Area | Spring / Spring Data JPA | Aspectran (`aspectran-with-jpa`) | Notes |
 | :--- | :--- | :--- | :--- |
-| **Default Declarative Transactions** | Service/method-level `@Transactional` | `Activity`-scoped AOP (`EntityManagerAdvice`) + `@Hint(type = "transactional", ...)` | Shares persistence context across the entire `Activity` and starts physical transactions only on writes |
-| **Transaction Propagation & Boundaries** | `@Transactional(propagation = ...)`, `TransactionTemplate` | `JpaTransactionTemplate` + `TransactionDefinition` + `TransactionPropagation` (6 modes) | Supports `REQUIRES_NEW`, `NOT_SUPPORTED`, `MANDATORY`, `NEVER`, `rollbackFor`/`noRollbackFor`, `timeoutSeconds` |
+| **Default Declarative Transactions** | Service/method-level `@Transactional` | `Activity`-scoped AOP (`EntityManagerAdvice`) + service/method-level `@Transactional` (`JpaTransactionalInterceptor`) + `@Hint` | Supports both `Activity`-wide persistence context sharing (tx on writes) and lightweight `TransactionScope` service/method boundaries |
+| **Transaction Propagation & Boundaries** | `@Transactional(propagation = ...)`, `TransactionTemplate` | `@Transactional(propagation = ..., rollbackFor = ...)` + `JpaTransactionTemplate` + `TransactionDefinition` + `TransactionPropagation` (6 modes) | Supports `REQUIRES_NEW`, `NOT_SUPPORTED`, `MANDATORY`, `NEVER`, `rollbackFor`/`noRollbackFor`, `timeoutSeconds`, and `setRollbackOnly()` |
 | **Read/Write Splitting** | `AbstractRoutingDataSource` + `LazyConnectionDataSourceProxy` | `RoutingEntityQuery` / `RoutingEntityManagerAgent` | Method-pattern + `@Hint(readOnly: true)` routing with built-in Primary-first (Read-your-own-writes) |
 | **Replica Load Balancing & Fallback** | Custom routing or driver-level setup | `setReplicaEntityManagerFactoryBeanIds(...)` + `fallbackToPrimaryOnReplicaUnavailable` | Built-in round-robin distribution and automatic failover to other Replicas or Primary |
 | **Multi-Datasource & Multi-Tenancy** | `AbstractRoutingDataSource` or manual Hibernate SPI wiring | `MultiDataSourceEntityQuery` / `MultiDataSourceEntityManagerAgent`, `TenantContext`, `EntityManagerFactoryBean.setUseTenantContext(true)` | Supports both N-way DB separation and Hibernate schema/discriminator modes |
@@ -887,7 +957,7 @@ Understanding how `aspectran-with-jpa` corresponds to Spring / Spring Data JPA h
 
 ### Architectural Philosophy & Aspectran's Strengths
 
-1.  **Transparent `Activity` Lifecycle Without Self-Invocation Pitfalls**: In Spring, calling `this.innerMethod()` within the same bean silently bypasses `@Transactional` proxies. Aspectran uses an `Activity`-wide `EntityManagerAdvice` by default and makes independent boundaries (`REQUIRES_NEW`, etc.) explicit via `JpaTransactionTemplate`.
+1.  **Dual-Granularity Boundaries (`Activity` AOP + Lightweight `TransactionScope`-Backed `@Transactional` / Template)**: In Spring, calling `this.innerMethod()` within the same bean silently bypasses `@Transactional` proxies. In Aspectran, `@Transactional` gives services lightweight `TransactionScope` isolation from outer controller `try-catch` blocks, while `JpaTransactionTemplate` lets you explicitly demarcate intra-bean blocks (`REQUIRES_NEW`, etc.) without proxy self-invocation pitfalls.
 2.  **First-Class QueryDSL Integration**: `EntityQuery` unifies `EntityManager` and `JPQLQueryFactory` directly without extra fragment interfaces or proxy layers, and `AbstractQuerydslRepository` handles CRUD, dynamic QueryDSL queries, and safe sorting in one place.
 3.  **Compile-Time Provider Independence (Hibernate / EclipseLink)**: `aspectran-with-jpa` connects to provider SPIs (`CurrentTenantIdentifierResolver`, `StatementInspector`, `StatelessSession`, `Statistics`) via dynamic proxies and reflection, keeping your code lightly coupled to standard Jakarta Persistence 3.2.
 4.  **Lightweight Bootstrap and XML/Java Flexibility**: Configure entity scanning, `hibernate.classLoaders`, Bean Validation `ValidatorFactory`, Auditing, and SQL monitoring with `EntityManagerFactoryBean` alone—without heavy Spring Boot Auto-Configuration startup costs.
@@ -897,7 +967,6 @@ Understanding how `aspectran-with-jpa` corresponds to Spring / Spring Data JPA h
 Compared to the Spring ecosystem, the following areas differ in scope or require application-level wiring:
 
 *   **No Derived Query Method-Name Proxies**: Aspectran does not auto-generate queries from interface method signatures such as `findByLastNameAndStatusOrderByCreatedAtDesc(...)`. Instead, extend `AbstractJpaRepository` or `AbstractQuerydslRepository` to write explicit, type-safe QueryDSL or JPQL methods (which often improves readability and refactoring safety for complex production queries).
-*   **No Method-Annotation Transaction Propagation Attributes**: Instead of declaring `@Transactional(propagation = Propagation.REQUIRES_NEW, rollbackFor = ...)` on methods, define explicit boundaries via `JpaTransactionTemplate`.
 *   **No Built-in JTA / XA 2PC Global Distributed Transactions**: `aspectran-with-jpa` is optimized for single-DB or routed-DB `RESOURCE_LOCAL` (`EntityTransaction`) transactions and does not bundle a JTA 2PC manager (such as Atomikos or Narayana). *(Container-managed JTA requires separate JTA `DataSource` and vendor JTA platform configuration.)*
 *   **No Built-in Security / Metrics Framework Auto-Binding**: An `AuditorAware` wired to Spring Security's `SecurityContextHolder` or automatic Micrometer/OpenTelemetry registry export is not bundled. Implement an `AuditorAware` bean for your authentication context and wire `JpaHealthCheck` or `JpaQueryMonitor` into your operational endpoints or metrics collector.
 

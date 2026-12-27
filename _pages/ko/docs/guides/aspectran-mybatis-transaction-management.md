@@ -4,10 +4,10 @@ subheadline: 핵심 가이드
 mermaid: true
 ---
 
-Aspectran은 **MyBatis**를 사용하여 SQL 쿼리와 자바 객체를 매핑하고, 요청 처리 단위(`Activity`)의 시작부터 종료까지 **트랜잭션 생명주기를 자동으로 관리**해 줍니다. 일반 애플리케이션 개발에서는 `SqlSession`을 직접 열고(`openSession`), `commit()`·`rollback()`을 호출하고, `close()`를 챙기는 반복 코드를 작성할 필요 없이 **비즈니스 로직과 SQL 작성에만 집중**할 수 있습니다.
+Aspectran은 **MyBatis**를 사용하여 SQL 쿼리와 자바 객체를 매핑하고, 요청 처리 단위(`Activity`) 또는 서비스 메서드(`@Transactional` / `TransactionScope`)의 시작부터 종료까지 **트랜잭션 생명주기를 자동으로 관리**해 줍니다. 일반 애플리케이션 개발에서는 `SqlSession`을 직접 열고(`openSession`), `commit()`·`rollback()`을 호출하고, `close()`를 챙기는 반복 코드를 작성할 필요 없이 **비즈니스 로직과 SQL 작성에만 집중**할 수 있습니다.
 
 또한 단순한 단일 DB CRUD를 넘어 엔터프라이즈 환경에서 요구되는 기능까지 일관된 구조로 내장하고 있습니다:
-*   선언적 AOP 트랜잭션(`DefaultSqlSessionAgent`, `SqlSessionAdvice`) 및 프로그래밍 방식 전파 제어(`SqlSessionTransactionTemplate`)
+*   선언적 Activity AOP 트랜잭션(`DefaultSqlSessionAgent`, `SqlSessionAdvice`), 서비스/메서드 단위 선언적 트랜잭션(`@Transactional`), 경량 `TransactionScope` 기반 프로그래밍 방식 전파 제어(`SqlSessionTransactionTemplate`) 및 간편한 `rollbackOnly` API
 *   Read-Write 분리 및 다중 Replica 풀링·자동 장애 조치(Failover) (`RoutingSqlSessionAgent`)
 *   N개 멀티 데이터소스·멀티 테넌시 라우팅 (`MultiDataSourceSqlSessionAgent`)
 *   `SqlSessionFactoryBean` 통합 부트스트랩 및 매퍼 스캐닝(`MapperScanner`, `MapperFactoryBean`)
@@ -15,7 +15,7 @@ Aspectran은 **MyBatis**를 사용하여 SQL 쿼리와 자바 객체를 매핑�
 
 > 📌 **이 문서 읽는 순서 안내 (난이도별 로드맵)**
 > *   **일반 웹/애플리케이션 입문 (`1장 ~ 3장`)**: 핵심 작동 원리, 5분 빠른 시작(의존성 + 최소 설정 + CRUD 예제), DAO/Mapper 작성법. **단일 DB를 사용하는 대부분의 프로젝트는 1~3장만 읽고 바로 개발을 시작할 수 있습니다.**
-> *   **트랜잭션 세부 제어 (`4장 ~ 6장`)**: 자동 vs 명시적 Aspect 정의(`SqlSessionAdvice`), `@Hint` 읽기 전용 가드, `SqlSessionTransactionTemplate`(`REQUIRED` / `REQUIRES_NEW` 등 전파 제어).
+> *   **트랜잭션 세부 제어 (`4장 ~ 6장`)**: 자동 vs 명시적 Aspect 정의(`SqlSessionAdvice`), `@Transactional`과 `@Hint`의 역할 구분, 경량 `TransactionScope` 기반 `SqlSessionTransactionTemplate`(`REQUIRED` / `REQUIRES_NEW` 등 전파 제어) 및 `rollbackOnly` API.
 > *   **대규모/엔터프라이즈 확장 (`7장 ~ 8장`)**: 다중 DB, Read-Write 분리 및 Replica 풀링, 멀티 테넌시, `ExecutorType`(`SIMPLE`/`BATCH`/`REUSE`) 혼합 전략.
 > *   **생산성 유틸리티 및 비교 (`9장 ~ 12장`)**: 예외 변환, Auditing, 페이징·정렬·배치·커서 스트리밍, 쿼리 모니터링·헬스 체크, `mybatis-spring`과의 비교.
 
@@ -54,8 +54,8 @@ Aspectran의 MyBatis 트랜잭션은 **`Activity`**라고 불리는 요청 처�
 4.  **예외 처리(Exception)**: 실행 중 예외가 발생하면 즉시 `rollback()`을 수행하여 데이터의 일관성을 유지합니다.
 5.  **리소스 반환(Finally)**: 작업의 성공 여부와 관계없이 사용된 `SqlSession`을 안전하게 닫고 리소스를 반환합니다.
 
-*   **조인포인트 타겟 유형 (`JoinpointTargetType`)**: `SqlSessionAdviceRegister` 및 `@Joinpoint`의 기본 타겟은 `JoinpointTargetType.ACTIVITY`입니다. 따라서 한 `Activity`(웹 요청 또는 `InstantActivity`) 내에서 여러 매퍼/DAO 메서드를 연달아 호출해도 동일한 `SqlSession`과 트랜잭션을 공유하며, `Activity`가 종료될 때 일괄 커밋·롤백 및 세션 종료가 이루어집니다. 반대로 `JoinpointTargetType.METHOD`로 지정하면 개별 `@Advisable` 메서드 실행 단위로 트랜잭션 경계가 나뉩니다.
-*   **비동기/프록시 컨텍스트 제약**: `DefaultSqlSessionAgent`와 `RoutingSqlSessionAgent`는 `Activity.Mode.PROXY`(비트랜잭션 프록시 액티비티) 상태에서의 직접 호출을 허용하지 않으며(`IllegalStateException` 발생), 백그라운드 스레드나 초기화 훅에서 MyBatis를 사용하려면 `InstantActivity`로 감싸 실행해야 합니다.
+*   **조인포인트 타겟 유형 (`JoinpointTargetType`) 및 Activity AOP의 한계**: `SqlSessionAdviceRegister` 및 `@Joinpoint`의 기본 타겟은 `JoinpointTargetType.ACTIVITY`입니다. 따라서 한 `Activity`(웹 요청 또는 `InstantActivity`) 내에서 여러 매퍼/DAO 메서드를 연달아 호출해도 동일한 `SqlSession`과 트랜잭션을 공유하며, `Activity`가 종료될 때 일괄 커밋·롤백 및 세션 종료가 이루어집니다. 반대로 `JoinpointTargetType.METHOD`로 지정하면 개별 `@Advisable` 메서드 실행 단위로 트랜잭션 경계가 나뉩니다. 다만 `Activity` 단위 AOP는 요청 처리가 끝나는 시점에 예외가 밖으로 전파되지 않으면(`@After`) 커밋을 시도하므로, **컨트롤러가 서비스 예외를 `try-catch`로 잡아 에러 화면을 포워드·렌더링하는 흐름에서는 서비스 계층에 `@Transactional`이나 `SqlSessionTransactionTemplate`을 적용해 경계를 분리**하는 것이 안전합니다.
+*   **비동기/프록시 컨텍스트 제약**: `DefaultSqlSessionAgent`와 `RoutingSqlSessionAgent`는 `Activity.Mode.PROXY`(비트랜잭션 프록시 액티비티) 상태에서의 직접 호출을 허용하지 않으며(`IllegalStateException` 발생), 백그라운드 스레드나 초기화 훅에서 MyBatis를 사용하려면 `@Transactional`, `SqlSessionTransactionTemplate`, 또는 `InstantActivity`로 경계를 열어 실행해야 합니다.
 
 ### 지능적 세션 재사용 및 @Hint 개요
 *   **일관성 우선**: 현재 요청(`Activity`) 내에서 이미 쓰기 세션이 열려 있다면, 이후의 읽기 작업(`select*`)도 데이터 일관성을 위해 기존 쓰기 세션을 재사용합니다.
@@ -438,6 +438,9 @@ Aspectran MyBatis 통합에서는 별도의 Aspect 클래스를 작성하지 않
 ### 명시적 Aspect 정의 (Explicit Definition)
 트랜잭션의 동작 방식을 코드 레벨 또는 XML에서 직접 세밀하게 제어해야 할 경우 `SqlSessionAdvice`를 상속받는 Aspect 클래스를 작성하거나 `<aspect>` 규칙으로 선언할 수 있습니다.
 
+> 💡 **커스텀 Aspect와 `@Transactional` / `SqlSessionTransactionTemplate` 호환성**\
+> 개발자가 XML이나 `@Aspect` 클래스로 독자적인 Aspect를 정의하여 `AspectRuleRegistry`에 이미 동일한 `txAspectId`가 존재하더라도, `AbstractSqlSessionProvider` 초기화 시 `SqlSessionAdviceRegister.registerTransactionSupport()`가 호출되어 `TransactionContext` 어드바이스 팩토리와 `MyBatisTransactionalInterceptor`가 자동으로 등록됩니다. 또한 Activity 단위 커스텀 Aspect가 생성한 `SqlSessionAdvice` 역시 조회 시점에 `TransactionContext.trackAdviceIfAbsent(...)`로 자동 추적되므로, 커스텀 Aspect 환경에서도 `@Transactional`, `SqlSessionTransactionTemplate`, `setRollbackOnly()`를 문제없이 함께 사용할 수 있습니다.
+
 ### 세션 오픈 전략 및 주요 옵션
 명시적 Aspect 정의 시, 세션 오픈 전략을 상황에 맞게 선택할 수 있는 유연성을 제공합니다. **주의할 점은 지연 로딩을 사용하더라도 트랜잭션 컨텍스트(`Activity`의 `AdviceBean` 등록)를 활성화하기 위해 `@Before` 메서드는 반드시 정의되어야 합니다.**
 
@@ -549,9 +552,63 @@ Aspectran의 포인트컷은 `transletPattern@beanOrClassPattern^methodPattern` 
 > ⚠️ **주의**\
 > Aspectran Bean 프록시 AOP는 대상 빈의 **`@Advisable` (또는 `@Async`) 어노테이션이 선언된 메서드만** 조인포인트로 가로챕니다. `DefaultSqlSessionAgent`는 `selectOne`, `insert` 등 SQL 실행 메서드에 이미 `@Advisable`이 선언되어 있어 그대로 동작하지만, 일반 DAO나 서비스 클래스를 직접 포인트컷 대상으로 지정하려면 해당 메서드에 `@Advisable`이 붙어 있어야 합니다.
 
-## 5. `@Hint`를 통한 선언적 제어
+## 5. `@Transactional` 선언적 트랜잭션과 `@Hint`의 역할 구분
 
-Aspectran의 힌트 메커니즘을 사용하면 서비스나 DAO 메서드에 직접 실행 의도를 선언하여, 읽기 전용 논리 경계 내에서 의도치 않은 데이터 변경이 발생하지 않도록 차단하거나 멀티 데이터소스 라우팅 키를 지정할 수 있습니다.
+Aspectran에서는 서비스/메서드 단위의 **`@Transactional`**(`com.aspectran.mybatis.tx.Transactional`)과 실행 컨텍스트 힌트를 전달하는 **`@Hint(type = "transactional", ...)`**를 함께 제공합니다. 두 어노테이션은 겉으로 비슷한 옵션을 제공하지만 **트랜잭션 경계를 직접 여는지 여부**에서 근본적인 역할 차이가 있습니다.
+
+### 서비스/메서드 단위 선언적 트랜잭션 (`@Transactional`)
+[`@Transactional`](https://github.com/aspectran/aspectran/blob/master/with-mybatis/src/main/java/com/aspectran/mybatis/tx/Transactional.java)은 서비스 클래스나 개별 메서드에 선언하여 **경량 `TransactionScope` 기반의 독립적인 트랜잭션 경계**를 적용합니다. `SqlSessionAdviceRegister`(또는 커스텀 Aspect 환경의 `registerTransactionSupport()`)가 `ActivityContext`에 `MyBatisTransactionalInterceptor`(`BeanMethodInterceptor`)를 자동 등록하므로 별도의 XML Aspect 설정 없이 바로 동작합니다.
+
+*   **컨트롤러 예외 처리와의 격리**: 메서드가 반환될 때 커밋하고 예외를 던지면 즉시 롤백합니다. 따라서 컨트롤러가 서비스 예외를 `try-catch`로 잡아 포워드·뷰 렌더링을 진행하더라도 서비스 내부의 부분 변경이 커밋되지 않습니다.
+*   **무(`No-Activity`) 컨텍스트 지원**: 내부적으로 `InstantActivity`를 생성하지 않고 스레드 로컬 `TransactionScope`를 사용하므로, 웹 요청(`Activity`) 밖의 스케줄러·배치·단위 테스트에서도 그대로 동작합니다.
+*   **지원 속성**:
+    *   `propagation`: `TransactionPropagation` (`REQUIRED`, `REQUIRES_NEW`, `SUPPORTS`, `NOT_SUPPORTED`, `MANDATORY`, `NEVER`)
+    *   `readOnly`: 읽기 전용 모드 및 Replica 라우팅 우선 적용 (기본값 `false`)
+    *   `timeoutSeconds`: 트랜잭션 제한 시간(초, 기본값 `-1`)
+    *   `executorType`: MyBatis `ExecutorType` 오버라이드 (`SIMPLE`, `REUSE`, `BATCH`)
+    *   `isolationLevel`: `TransactionIsolationLevel` 오버라이드
+    *   `rollbackFor` / `noRollbackFor`: Checked 예외 포함 롤백/커밋 예외 규칙 지정
+
+```java
+@Component
+@Bean("accountService")
+public class AccountService {
+
+    private final AccountMapper.Dao accountDao;
+
+    @Autowired
+    public AccountService(AccountMapper.Dao accountDao) {
+        this.accountDao = accountDao;
+    }
+
+    @Transactional
+    public void insertAccount(Account account) {
+        accountDao.insertAccount(account);
+        accountDao.insertProfile(account);
+        // 두 번째 INSERT에서 SQLIntegrityConstraintViolationException이 발생하면
+        // 컨트롤러가 예외를 try-catch로 잡더라도 insertAccount() 종료 시 즉시 롤백됩니다.
+    }
+
+    @Transactional(readOnly = true, timeoutSeconds = 5)
+    public Account getAccount(String userId) {
+        return accountDao.getAccount(userId);
+    }
+
+    @Transactional(propagation = TransactionPropagation.REQUIRES_NEW, executorType = ExecutorType.BATCH)
+    public void insertAuditBatch(List<AuditLog> logs) {
+        // 외부 트랜잭션과 분리된 신규 BATCH 트랜잭션 경계
+        for (AuditLog log : logs) {
+            accountDao.insertAuditLog(log);
+        }
+    }
+}
+```
+
+> ⚠️ **주의 (같은 빈 내부 자기 호출 — Self-Invocation)**\
+> `@Transactional`은 Aspectran의 빈 프록시(`BeanMethodInterceptor`)를 통해 동작하므로, 동일 클래스 내부에서 `this.otherMethod()`처럼 직접 호출하면 프록시를 거치지 않아 `@Transactional`이 적용되지 않습니다. 동일 빈 내부에서 새로운 전파 경계(`REQUIRES_NEW` 등)나 블록 단위 경계가 필요할 때는 6장의 `SqlSessionTransactionTemplate`을 사용하세요.
+
+### `@Hint`를 통한 선언적 제어 (`@Hint(type = "transactional", ...)`)
+Aspectran의 힌트 메커니즘을 사용하면 트랜잭션 경계를 새로 열지 않고도 서비스나 DAO 메서드에 실행 의도를 선언하여, 읽기 전용 논리 경계 내에서 의도치 않은 데이터 변경이 발생하지 않도록 차단하거나 멀티 데이터소스 라우팅 키를 지정할 수 있습니다.
 
 ```java
 @Component
@@ -581,22 +638,52 @@ public class MemberService {
     }
 }
 ```
-*   `transactional` 힌트의 `readOnly: true`는 쓰기 연산을 차단할 뿐만 아니라, `RoutingSqlSessionAgent`와 함께 사용할 때 Replica(읽기 전용) Aspect 선택 우선순위를 보장합니다.
+*   `transactional` 힌트의 `readOnly: true`는 쓰기 연산을 차단할 뿐만 아니라, `RoutingSqlSessionAgent`와 함께 사용할 때 Replica(읽기 전용) Aspect 선택 우선순위를 보장하며 `propagated = false` 옵션으로 직계 호출에만 힌트를 제한할 수 있습니다.
 *   `transactional` 힌트의 `target` / `tenant` 속성 또는 `routing` 힌트의 `key` 속성은 `MultiDataSourceSqlSessionAgent`가 런타임 데이터소스를 결정할 때 참조됩니다.
+
+### `@Transactional` vs `@Hint(type = "transactional", ...)` vs `SqlSessionTransactionTemplate` 비교
+
+| 구분 | `@Transactional` | `@Hint(type = "transactional", ...)` | `SqlSessionTransactionTemplate` |
+| :--- | :--- | :--- | :--- |
+| **트랜잭션 경계 생성** | **예** (메서드 단위 경량 `TransactionScope`) | **아니오** (기존 Activity 또는 외부 경계에 힌트만 전달) | **예** (코드 블록 단위 경량 `TransactionScope`) |
+| **컨트롤러 `try-catch` 격리** | **안전** (메서드 종료 시 즉시 커밋/롤백) | 외부 Activity AOP 사용 시 컨트롤러가 예외를 잡으면 커밋될 수 있음 | **안전** (블록 종료 시 즉시 커밋/롤백) |
+| **`Activity` 없이 단독 호출** | 가능 (`TransactionScope` 자체 동작) | 불가 (`Activity` 힌트 스택 필요) | 가능 (`TransactionScope` 자체 동작) |
+| **주요 강점 / 용도** | **일반 Service 계층의 표준 트랜잭션 선언** (`propagation`, `readOnly`, `rollbackFor`, `executorType`, `isolationLevel`) | 경계를 새로 열지 않는 읽기 전용 가드, `propagated = false` 프레임 격리, `target`/`tenant` 라우팅 힌트, 커스텀 Aspect 연동 | 외부 I/O 구간 분리, 동일 클래스 내부 `REQUIRES_NEW` / `BATCH` 전환 등 **세밀한 블록 제어** |
+
+> 💡 **권장 가이드**\
+> 일반적인 비즈니스 서비스 메서드의 트랜잭션(`readOnly`, `timeoutSeconds`, 전파, 롤백 규칙)에는 **`@Transactional`을 표준으로 사용**하고, **`@Hint(type = "transactional", ...)`은 트랜잭션 경계를 새로 열지 않고 라우팅 타깃(`target`/`tenant`)이나 읽기 전용 가드만 부여해야 할 때(또는 커스텀 Activity Aspect와 연동할 때)** 사용하세요.
 
 ## 6. 프로그래밍 방식 트랜잭션 관리 (`SqlSessionTransactionTemplate`)
 
-Aspectran의 기본 AOP 트랜잭션은 `Activity`(웹 요청 등) 전체를 하나의 트랜잭션 경계로 관리합니다. 반면 **외부 HTTP/API 호출 전후로 DB 트랜잭션을 짧게 끊어야 하거나**, **하나의 요청 안에서 본 트랜잭션의 롤백 여부와 무관하게 감사 로그를 반드시 커밋해야 하는 경우**, 또는 **메서드·블록 단위의 전파(Propagation) 제어가 필요한 경우**에는 [`SqlSessionTransactionTemplate`](https://github.com/aspectran/aspectran/blob/master/with-mybatis/src/main/java/com/aspectran/mybatis/tx/SqlSessionTransactionTemplate.java)을 사용합니다.
+Aspectran의 기본 Activity AOP 트랜잭션은 요청(`Activity`) 전체를 하나의 트랜잭션 경계로 관리합니다. 반면 **외부 HTTP/API 호출 전후로 DB 트랜잭션을 짧게 끊어야 하거나**, **하나의 요청 안에서 본 트랜잭션의 롤백 여부와 무관하게 감사 로그를 반드시 커밋해야 하는 경우**, 또는 **메서드 내부 특정 코드 블록 단위의 전파(Propagation) 제어가 필요한 경우**에는 [`SqlSessionTransactionTemplate`](https://github.com/aspectran/aspectran/blob/master/with-mybatis/src/main/java/com/aspectran/mybatis/tx/SqlSessionTransactionTemplate.java)을 사용합니다.
 
 ### 주요 구성 요소 (`com.aspectran.mybatis.tx`)
-*   **`SqlSessionTransactionTemplate`**: `InstantActivitySupport`를 기반으로 동작하며, 지정된 `TransactionDefinition`에 따라 트랜잭션 컨텍스트(`TransactionContext`)와 격리된 `InstantActivity` 경계를 관리합니다. 선택적으로 `MyBatisExceptionTranslator`를 연결해 커밋 시점 예외까지 일관되게 변환할 수 있습니다.
+*   **`SqlSessionTransactionTemplate`**: `InstantActivitySupport`를 상속하지만, 매번 무거운 `InstantActivity`를 새로 생성하지 않고 **`TransactionContext`의 경량 스레드 로컬 `TransactionScope` 스택**을 사용해 트랜잭션 경계를 관리합니다. 선택적으로 `MyBatisExceptionTranslator`를 연결해 커밋 시점 예외까지 일관되게 변환할 수 있습니다.
 *   **`TransactionDefinition`**: 불변(Immutable) 설정 객체로 `TransactionDefinition.defaults()`, `readOnly()`, `requiresNew()` 또는 `builder()`로 생성합니다.
     *   `propagation`: `TransactionPropagation` (`REQUIRED`, `REQUIRES_NEW`, `SUPPORTS`, `NOT_SUPPORTED`, `MANDATORY`, `NEVER`)
-    *   `readOnly`: `true`일 경우 현재 스레드 `Activity`에 읽기 전용 힌트 스택을 푸시하여 쓰기 차단 및 Replica 라우팅 적용
+    *   `readOnly`: `true`일 경우 현재 `TransactionScope`(및 활성 `Activity`가 있다면 읽기 전용 힌트 스택)에 읽기 전용을 적용하여 쓰기 차단 및 Replica 라우팅 적용
     *   `timeoutSeconds`: 트랜잭션 타임아웃(초)
     *   `executorType` / `isolationLevel`: 해당 트랜잭션 블록에 한해 MyBatis `ExecutorType`이나 `TransactionIsolationLevel`을 선택적으로 오버라이드
     *   `rollbackFor` / `noRollbackFor`: Checked 예외 포함 커스텀 롤백/커밋 규칙 지정
-*   **`TransactionStatus`**: 콜백 내부에 전달되어 `isNewTransaction()`, `isReadOnly()`, `setRollbackOnly()`, `isRollbackOnly()`를 제공합니다. `setRollbackOnly()` 호출 시 중첩 `REQUIRED` 내부 블록이라 하더라도 외부 트랜잭션까지 롤백 전파(`TransactionContext`)를 마킹할 수 있습니다.
+*   **`TransactionStatus`**: 콜백 내부에 전달되어 `isNewTransaction()`, `isReadOnly()`, `setRollbackOnly()`, `isRollbackOnly()`, `flush()`를 제공합니다. `setRollbackOnly()` 호출 시 중첩 `REQUIRED` 내부 블록이라 하더라도 외부 트랜잭션까지 롤백 전파(`TransactionContext`)를 마킹할 수 있습니다.
+
+### 간편한 `rollbackOnly` 제어 API
+비즈니스 로직상 예외를 던지지 않고 트랜잭션을 롤백 전용으로 마킹해야 할 때는 실행 방식(`@Transactional`, `SqlSessionTransactionTemplate`, Activity AOP)과 무관하게 아래 편의 API를 일관되게 사용할 수 있습니다.
+*   **`TransactionStatus.setRollbackOnly()`**: `SqlSessionTransactionTemplate` 콜백 내부에서 사용합니다.
+*   **`SqlSessionTransactionTemplate.setRollbackOnly()` / `isRollbackOnly()`**: 주입받은 템플릿 인스턴스를 통해 현재 활성 `TransactionScope` 또는 `Activity` 트랜잭션을 마킹합니다.
+*   **`SqlSessionProvider.setRollbackOnly()` / `isRollbackOnly()`**: 서비스나 DAO에 주입된 `DefaultSqlSessionAgent`·`RoutingSqlSessionAgent` 등 `SqlSessionProvider` 빈에서 직접 호출할 수 있습니다. (`AbstractSqlSessionAgent`는 활성 `TransactionScope`가 있으면 스코프를, 없으면 현재 `SqlSessionAdvice`를 마킹합니다.)
+*   **`TransactionContext.setRollbackOnly()` / `setRollbackOnly(ActivityContext)` / `isRollbackOnly()`**: `@Transactional` 메서드나 유틸리티 코드 안에서 별도 파라미터 전달 없이 현재 스레드의 트랜잭션을 즉시 롤백 전용으로 표시합니다.
+
+```java
+@Transactional
+public void processOrderSafely(Order order) {
+    orderDao.insertOrder(order);
+    if (!inventoryClient.reserve(order)) {
+        // 예외를 던지지 않고도 반환 시 커밋 대신 롤백 수행
+        TransactionContext.setRollbackOnly();
+    }
+}
+```
 
 ### 사용 예시
 ```java
@@ -645,13 +732,13 @@ public class OrderService {
 실무에서 `SqlSessionTransactionTemplate`을 사용할 때 `REQUIRED`와 `REQUIRES_NEW`의 차이를 정확히 이해하지 못하면 **롤백 전파 범위**나 **`ExecutorType` 전환**, **커넥션 풀 고갈** 문제로 이어지기 쉽습니다.
 
 *   **`REQUIRED` (기본값) — 기존 트랜잭션 합류와 세션 속성 제약**:
-    *   현재 `Activity`에 아직 활성 트랜잭션이 없다면 새 `InstantActivity`를 열어 트랜잭션을 시작합니다.
-    *   반면 **외부에 이미 `SqlSessionAdvice`(예: 웹 요청 `Activity`나 바깥쪽 `REQUIRED` 블록)가 열려 있는 상태**라면 새 세션을 만들지 않고 기존 트랜잭션에 합류합니다. 이때 내부 `REQUIRED` 블록에서 `status.setRollbackOnly()`를 호출하거나 예외를 던지면 외부 트랜잭션까지 함께 롤백(`TransactionContext.markRollbackOnly`)됩니다.
+    *   현재 스레드 `TransactionScope`나 `Activity`에 아직 활성 트랜잭션이 없다면 새 경량 `TransactionScope`를 열어 트랜잭션을 시작합니다.
+    *   반면 **외부에 이미 활성 `TransactionScope`나 `SqlSessionAdvice`(예: 바깥 `@Transactional`, `REQUIRED` 블록, 또는 웹 요청 `Activity` AOP)가 열려 있는 상태**라면 새 세션을 만들지 않고 기존 트랜잭션에 합류합니다. 이때 내부 `REQUIRED` 블록에서 `status.setRollbackOnly()`를 호출하거나 예외를 던지면 외부 트랜잭션까지 함께 롤백(`TransactionContext.markRollbackOnly`)됩니다.
     *   **중요 (`ExecutorType`/`IsolationLevel` 전환 불가)**: 이미 `SIMPLE` 모드로 열린 `SqlSession`에 합류하는 경우에는 내부 `REQUIRED` 블록에 `executorType(ExecutorType.BATCH)`나 `isolationLevel(...)`을 지정해도 이미 열린 MyBatis `Executor`/JDBC `Connection`의 실행 모드를 중간에 변경할 수 없습니다.
 *   **`REQUIRES_NEW` — 완전 분리된 신규 세션 경계 (감사 로그 및 실행기 전환)**:
-    *   현재 `Activity`의 트랜잭션 존재 여부와 무관하게 **항상 독립된 새 `InstantActivity`와 새 `SqlSessionAdvice`(별도 DB 커넥션)** 를 생성하여 독립적으로 커밋·롤백합니다.
+    *   현재 스레드의 `TransactionScope`나 `Activity` 트랜잭션 존재 여부와 무관하게 **항상 독립된 새 `TransactionScope`와 새 `SqlSessionAdvice`(별도 DB 커넥션)** 를 생성하여 독립적으로 커밋·롤백합니다. (`InstantActivity`를 새로 띄우지 않고 스레드 로컬 `TransactionScope` 스택에 push/pop 하므로 경량으로 동작합니다.)
     *   따라서 **외부 트랜잭션이 실패해도 반드시 남아야 하는 감사 로그·이력 기록**이나, **이미 `SIMPLE` 세션이 열린 요청 내부에서 특정 대량 작업만 `ExecutorType.BATCH`(또는 특수한 `REUSE`)·별도 격리 수준으로 실행해야 할 때**는 반드시 `REQUIRES_NEW`로 경계를 분리해야 합니다.
-    *   **실무 주의사항 (커넥션 풀 및 읽기 격리)**: `REQUIRES_NEW` 실행 중에는 외부 `Activity`가 점유한 커넥션 외에 **추가 DB 커넥션을 동시에 하나 더 점유**합니다. 커넥션 풀의 `maximumPoolSize`가 작고 동시 요청이 많으면 커넥션 풀 데드락(Connection Starvation)이 발생할 수 있으므로, 외부 트랜잭션을 시작하기 전에 호출하거나 풀 크기를 여유 있게 산정해야 합니다. 또한 외부 트랜잭션에서 아직 커밋하지 않은 변경 데이터는 `REQUIRES_NEW` 내부에서 조회되지 않습니다.
+    *   **실무 주의사항 (커넥션 풀 및 읽기 격리)**: `REQUIRES_NEW` 실행 중에는 외부 `Activity`/스코프가 점유한 커넥션 외에 **추가 DB 커넥션을 동시에 하나 더 점유**합니다. 커넥션 풀의 `maximumPoolSize`가 작고 동시 요청이 많으면 커넥션 풀 데드락(Connection Starvation)이 발생할 수 있으므로, 외부 트랜잭션을 시작하기 전에 호출하거나 풀 크기를 여유 있게 산정해야 합니다. 또한 외부 트랜잭션에서 아직 커밋하지 않은 변경 데이터는 `REQUIRES_NEW` 내부에서 조회되지 않습니다.
 
 ```java
 // 대부분의 앱은 단일 SimpleSqlSession(DefaultSqlSessionAgent)만 기본으로 두고,
@@ -664,7 +751,7 @@ TransactionDefinition batchDef = TransactionDefinition.builder()
 
 MyBatisBatchExecutor batchExecutor = new MyBatisBatchExecutor(500);
 txTemplate.executeWithoutResult(batchDef, status -> {
-    // 이 블록 내부에서는 새로 열린 InstantActivity의 BATCH SqlSessionAdvice가 우선 적용되므로
+    // 이 블록 내부에서는 새로 열린 TransactionScope의 BATCH SqlSessionAdvice가 우선 적용되므로
     // 기본 simpleSqlSession과 memberMapper를 그대로 호출해도 BATCH 모드로 실행됩니다.
     batchExecutor.executeBatch(simpleSqlSession, items, (session, item) ->
             memberMapper.insertMember(item)
@@ -1162,8 +1249,8 @@ Spring 생태계에 익숙한 개발자가 Aspectran MyBatis를 검토할 때, `
 
 | 비교 영역 | Spring (`mybatis-spring` + Spring Tx) | Aspectran (`aspectran-with-mybatis`) | 비고 |
 | :--- | :--- | :--- | :--- |
-| **기본 선언적 트랜잭션** | 서비스/메서드 단위 `@Transactional` + `SqlSessionHolder` 동기화 | `Activity` 단위 AOP (`SqlSessionAdvice`) + `@Hint(type = "transactional", ...)` | 요청(`Activity`) 전체에서 `SqlSession`을 공유하고 첫 SQL 실행 시점까지 커넥션 오픈을 지연(Lazy Opening) |
-| **트랜잭션 전파·경계 제어** | `@Transactional(propagation = ...)`, `TransactionTemplate` | `SqlSessionTransactionTemplate` + `TransactionDefinition` + `TransactionPropagation` (6종) | `REQUIRES_NEW`, `NOT_SUPPORTED`, `MANDATORY`, `NEVER`, `executorType`/`isolationLevel` 오버라이드, `rollbackFor`/`noRollbackFor`, `timeoutSeconds` 지원 |
+| **기본 선언적 트랜잭션** | 서비스/메서드 단위 `@Transactional` + `SqlSessionHolder` 동기화 | `Activity` 단위 AOP (`SqlSessionAdvice`) + 서비스/메서드 단위 `@Transactional` (`MyBatisTransactionalInterceptor`) + `@Hint` | Activity 범위 공유(Lazy Opening)와 서비스 메서드 단위 경량 `TransactionScope` 경계를 상황에 맞게 병행 가능 |
+| **트랜잭션 전파·경계 제어** | `@Transactional(propagation = ...)`, `TransactionTemplate` | `@Transactional(propagation = ..., rollbackFor = ...)` + `SqlSessionTransactionTemplate` + `TransactionDefinition` + `TransactionPropagation` (6종) | `REQUIRES_NEW`, `NOT_SUPPORTED`, `MANDATORY`, `NEVER`, `executorType`/`isolationLevel` 오버라이드, `rollbackFor`/`noRollbackFor`, `timeoutSeconds`, `setRollbackOnly()` 지원 |
 | **부트스트랩 및 매퍼 스캔** | `SqlSessionFactoryBean`, `@MapperScan` / `MapperFactoryBean`, `mybatis-spring-boot-starter` | `SqlSessionFactoryBean`, `MapperScanner`, `MapperFactoryBean`, `@Mapper` | 와일드카드 `mapperLocations`, `mapperPackages`, `typeAliasesPackage`, `typeHandlersPackage`, `plugins`, `Auditing`/`QueryMonitor` 자동 감지 내장 |
 | **Read-Write 분리 및 장애 조치** | `AbstractRoutingDataSource` + `LazyConnectionDataSourceProxy` 수동 조합 필요 | `RoutingSqlSessionAgent` 내장 패턴 라우팅 + **Read-before-Write 자동 승격** + 리플리카 풀(라운드로빈) + Failover/Primary 폴백 | 별도 `DataSource` 래퍼 체인 없이 에이전트 설정만으로 고가용성 읽기 분산 구축 |
 | **멀티 데이터소스·멀티 테넌시** | `AbstractRoutingDataSource`와 사용자 정의 `TenantContext` 수동 결합 | `MultiDataSourceSqlSessionAgent` + `TenantContext` + `@Hint` 선언적 타겟/라우팅 키 우선순위 내장 | N개 DB 분리 및 `lenientFallback` 검증을 XML/Java/힌트로 일관되게 제어 |
@@ -1176,7 +1263,7 @@ Spring 생태계에 익숙한 개발자가 Aspectran MyBatis를 검토할 때, `
 
 ### 설계 철학 차이 및 Aspectran의 강점
 
-1.  **투명한 `Activity` 생명주기와 프록시 함정 회피**: Spring에서는 같은 빈 내부 메서드 호출(`this.innerMethod()`) 시 `@Transactional` 프록시가 동작하지 않거나 `SIMPLE`과 `BATCH` 실행기가 한 트랜잭션에 섞일 때 `ExecutorType` 불일치 오류가 나기 쉽습니다. Aspectran은 `Activity` 범위의 `SqlSessionAdvice`를 기본으로 두고 독립 경계(`REQUIRES_NEW` 등)가 필요한 블록만 `SqlSessionTransactionTemplate`으로 명시하므로 실행 경계가 코드에 투명하게 드러납니다.
+1.  **이중 경계 선택지 (`Activity` AOP + 경량 `TransactionScope` 기반 `@Transactional` / 템플릿)**: Spring에서는 프록시 자기 호출(`this.innerMethod()`) 시 `@Transactional`이 우회되거나 `SIMPLE`과 `BATCH` 실행기가 한 트랜잭션에 섞일 때 `ExecutorType` 불일치 오류가 나기 쉽습니다. Aspectran에서는 서비스 메서드에 `@Transactional`을 선언해 경량 `TransactionScope`로 컨트롤러 `try-catch`와 격리된 트랜잭션 경계를 적용할 수 있고, 동일 빈 내부의 세밀한 블록 제어나 `REQUIRES_NEW` + `BATCH` 전환이 필요할 때는 `SqlSessionTransactionTemplate`으로 명시적인 경계를 열 수 있어 프록시 우회 함정을 깔끔하게 피할 수 있습니다.
 2.  **`SqlMapperAccess` 기반 다중 `ExecutorType` 통합**: `MultiExecutorSqlMapperProvider`와 `SqlMapperAccess`를 통해 일반 CRUD(`mapper()`), 대량 배치(`batchMapper()`), `PreparedStatement` 재사용(`reuseMapper()`)을 하나의 DAO 클래스 안에서 자연스럽게 결합할 수 있습니다.
 3.  **래퍼 체인 없는 고가용성 라우팅과 SQL 인젝션 방어**: `RoutingSqlSessionAgent`가 Read-before-Write 승격, 다중 리플리카 라운드로빈, 커넥션 풀 종료 감지를 통한 Failover·Primary 폴백을 내장하고, `MyBatisSortSupport`가 동적 정렬 파라미터를 화이트리스트로 검증하므로 외부 라이브러리 조합 없이도 운영 안정성을 확보할 수 있습니다.
 4.  **초경량 부트스트랩과 최소 의존성**: Spring Boot Auto-Configuration의 무거운 기동 비용 없이도 `aspectran-core`와 `mybatis` 최소 의존성만으로 매퍼 스캔, Auditing, 쿼리 모니터링, 헬스 체크를 빠르게 구동할 수 있습니다.
@@ -1185,7 +1272,6 @@ Spring 생태계에 익숙한 개발자가 Aspectran MyBatis를 검토할 때, `
 
 Spring 생태계와 비교해 다음 영역은 지원 범위가 다르거나 애플리케이션 수준에서 직접 연결해야 합니다.
 
-*   **메서드 어노테이션 기반 트랜잭션 전파 속성 미지원**: 메서드에 `@Transactional(propagation = Propagation.REQUIRES_NEW, rollbackFor = ...)`처럼 전파와 예외 규칙을 선언하는 대신 `SqlSessionTransactionTemplate`과 `TransactionDefinition`으로 프로그래밍 방식의 경계를 정의해야 합니다.
 *   **JTA / XA 2단계 커밋(2PC) 글로벌 분산 트랜잭션 미내장**: `aspectran-with-mybatis`는 단일 DB 또는 라우팅된 DB별 `JdbcTransactionFactory`(`Connection`) 트랜잭션 관리에 최적화되어 있으며, 다수 이기종 리소스를 묶는 Atomikos/Narayana 계열의 JTA 2PC 분산 트랜잭션 매니저는 내장하지 않습니다. (컨테이너 JTA를 사용할 경우 `ManagedTransactionFactory` 등 별도 트랜잭션 팩토리 구성이 필요합니다.)
 *   **외부 MyBatis 서드파티 생태계(Spring Boot Starter / MyBatis-Plus / PageHelper 등) 자동 통합 부재**: Spring Boot Starter의 방대한 `application.yml` 자동 구성 프로퍼티나 Spring Batch의 Job/Step 메타데이터 인프라, Spring Security의 `SecurityContextHolder` 자동 바인딩(`AuditorAware`), Micrometer/OpenTelemetry 자동 메트릭 레지스트리 등록은 포함되지 않습니다. 인증 컨텍스트에 맞는 `AuditorAware` 빈을 등록하거나 `MyBatisHealthCheck`·`MyBatisQueryMonitor` 결과를 운영 엔드포인트·메트릭 수집기에 직접 연결해 사용해야 합니다.
 

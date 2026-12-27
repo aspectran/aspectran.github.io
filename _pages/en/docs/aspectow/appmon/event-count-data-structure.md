@@ -1,6 +1,6 @@
 ---
-title: "AppMon Event Count Data Structure and Architecture"
-subheadline: "Aspectow AppMon"
+title: AppMon Event Count Data Structure and Architecture
+subheadline: Aspectow AppMon
 ---
 
 Aspectow AppMon is designed to monitor application metrics occurring across large-scale distributed environments in real time, efficiently aggregating and visualizing vast amounts of telemetry data.

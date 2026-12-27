@@ -4,10 +4,10 @@ subheadline: 핵심 가이드
 mermaid: true
 ---
 
-Aspectran은 **JPA(Jakarta Persistence API)**를 사용하여 데이터베이스 작업을 객체 지향적으로 처리하고, 요청 처리 단위(`Activity`)의 시작부터 종료까지 **`EntityManager`와 트랜잭션 생명주기를 자동으로 관리**해 줍니다. 일반 애플리케이션 개발에서는 `EntityManager`를 직접 열고 `getTransaction().begin()`·`commit()`·`rollback()`·`close()`를 챙기는 반복 코드 없이 **비즈니스 로직과 엔티티/쿼리 작성에만 집중**할 수 있습니다.
+Aspectran은 **JPA(Jakarta Persistence API)**를 사용하여 데이터베이스 작업을 객체 지향적으로 처리하고, 요청 처리 단위(`Activity`) 또는 서비스 메서드(`@Transactional` / `TransactionScope`)의 시작부터 종료까지 **`EntityManager`와 트랜잭션 생명주기를 자동으로 관리**해 줍니다. 일반 애플리케이션 개발에서는 `EntityManager`를 직접 열고 `getTransaction().begin()`·`commit()`·`rollback()`·`close()`를 챙기는 반복 코드 없이 **비즈니스 로직과 엔티티/쿼리 작성에만 집중**할 수 있습니다.
 
 또한 단순한 CRUD를 넘어 **QueryDSL 일급 통합(`EntityQuery`)**과 엔터프라이즈 백엔드에 필요한 기능을 일관된 구조로 내장하고 있습니다:
-*   선언적 AOP 트랜잭션(`DefaultEntityQuery`, `DefaultEntityManagerAgent`, `EntityManagerAdvice`) 및 프로그래밍 방식 전파 제어(`JpaTransactionTemplate`)
+*   선언적 Activity AOP 트랜잭션(`DefaultEntityQuery`, `DefaultEntityManagerAgent`, `EntityManagerAdvice`), 서비스/메서드 단위 선언적 트랜잭션(`@Transactional`), 경량 `TransactionScope` 기반 프로그래밍 방식 전파 제어(`JpaTransactionTemplate`) 및 간편한 `rollbackOnly` API
 *   Read-Write 분리, 다중 Replica 라운드로빈 풀링 및 자동 장애 조치(Failover) (`RoutingEntityQuery`, `RoutingEntityManagerAgent`)
 *   N개 멀티 데이터소스 및 멀티 테넌시 라우팅 (`MultiDataSourceEntityQuery`, `MultiDataSourceEntityManagerAgent`, `TenantContext`)
 *   `EntityManagerFactoryBean` 기반 `persistence.xml` 없는 부트스트랩 (Hibernate / EclipseLink 공식 지원)
@@ -15,7 +15,7 @@ Aspectran은 **JPA(Jakarta Persistence API)**를 사용하여 데이터베이스
 
 > 📌 **이 문서 읽는 순서 안내 (난이도별 로드맵)**
 > *   **일반 웹/애플리케이션 입문 (`1장 ~ 3장`)**: 핵심 작동 원리, 5분 빠른 시작(의존성 + 최소 설정 + CRUD 예제), QueryDSL `EntityQuery` 및 리포지토리 추상화. **단일 DB를 사용하는 대부분의 프로젝트는 1~3장만 읽고 바로 개발을 시작할 수 있습니다.**
-> *   **트랜잭션 세부 제어 (`4장 ~ 6장`)**: 자동 등록 vs 명시적 Aspect 정의(`EntityManagerAdvice` & 포인트컷), `@Hint` 읽기 전용 가드, `JpaTransactionTemplate`(`REQUIRED` / `REQUIRES_NEW` 등 전파 제어).
+> *   **트랜잭션 세부 제어 (`4장 ~ 6장`)**: 자동 등록 vs 명시적 Aspect 정의(`EntityManagerAdvice` & 포인트컷), `@Transactional`과 `@Hint`의 역할 구분, 경량 `TransactionScope` 기반 `JpaTransactionTemplate`(`REQUIRED` / `REQUIRES_NEW` 등 전파 제어) 및 `rollbackOnly` API.
 > *   **대규모/엔터프라이즈 확장 (`7장`)**: 다중 `EntityManagerFactory`, Read-Write 분리 및 Replica 풀링, N개 멀티 데이터소스·멀티 테넌시(Database-per-Tenant 및 Hibernate `@TenantId` 연동).
 > *   **생산성 유틸리티 및 비교 (`8장 ~ 11장`)**: JPA Auditing, 예외 변환, 페이징(`PageQuery` vs `PageRequest`/`Page`/`Slice`)·정렬·배치·스트리밍, 쿼리 모니터링·헬스 체크, Spring Data JPA와의 비교.
 
@@ -59,8 +59,9 @@ Aspectran의 JPA 트랜잭션은 **`Activity`**라고 불리는 요청 처리 �
 4.  **예외 처리(Exception)**: 실행 중 예외가 발생하면 활성 트랜잭션을 즉시 `rollback()`하여 데이터의 일관성을 보장합니다.
 5.  **리소스 반환(Finally)**: 작업 완료 후 열려 있는 활성 트랜잭션이 남아 있으면 안전하게 롤백한 뒤, 사용된 `EntityManager`와 데이터베이스 연결을 해제(`close()`)합니다. 이 과정에서 커밋/롤백 중 예외가 발생하더라도 `finally` 블록에서 `EntityManager` 리소스 누수를 방지합니다.
 
-> 💡 **주의 (`Activity.Mode.PROXY` 제약)**\
-> `AbstractEntityManagerProvider`는 현재 `Activity`가 `Activity.Mode.PROXY`인 비-트랜잭션 프록시 컨텍스트에서 직접 데이터베이스 작업이 실행되는 것을 감지하면 `IllegalStateException`을 발생시킵니다. 백그라운드 작업 등 독립적인 실행 컨텍스트에서 JPA를 사용할 때는 `InstantActivity`로 감싸 실행하거나 6장의 `JpaTransactionTemplate`을 사용해야 합니다.
+> 💡 **주의 (`Activity` AOP 한계 및 `Activity.Mode.PROXY` 제약)**\
+> *   `Activity` 단위 AOP는 요청(`Translet`) 처리가 끝나는 시점에 미처리 예외가 없으면 커밋을 시도하므로, **컨트롤러가 서비스 예외를 `try-catch`로 잡아 에러 화면을 포워드·렌더링하는 흐름에서는 서비스 계층에 `@Transactional`이나 `JpaTransactionTemplate`을 적용해 경계를 분리**하는 것이 안전합니다.\
+> *   `AbstractEntityManagerProvider`는 현재 `Activity`가 `Activity.Mode.PROXY`인 비-트랜잭션 프록시 컨텍스트에서 직접 데이터베이스 작업이 실행되는 것을 감지하면 `IllegalStateException`을 발생시킵니다. 백그라운드 작업 등 독립적인 실행 컨텍스트에서 JPA를 사용할 때는 `@Transactional`, `JpaTransactionTemplate`, 또는 `InstantActivity`로 경계를 열어 실행해야 합니다.
 
 ### 지원 JPA 구현체 (Hibernate & EclipseLink)
 JPA는 표준 명세(Specification)이며, 이를 실제로 동작하게 하는 구현체(Provider)가 필요합니다. Aspectran은 업계에서 가장 널리 사용되는 두 가지 구현체를 공식 지원하며, 추상화된 설정을 통해 구현체와 무관하게 동일한 트랜잭션 관리 경험을 제공합니다.
@@ -403,8 +404,9 @@ public class SampleTxAspect extends EntityManagerAdvice {
 }
 ```
 
-> 💡 **주의 (`@Scope(ScopeType.PROTOTYPE)` 필수)**\
-> `EntityManagerAdvice`는 내부적으로 `entityManager`, `arbitrarilyClosed`, `transactional`, `rollbackOnly` 등 **요청(`Activity`) 단위의 상태 필드**를 가집니다. 따라서 `EntityManagerAdvice`를 상속한 Aspect 빈은 반드시 **`@Scope(ScopeType.PROTOTYPE)`**(XML 설정에서는 `scope="prototype"`)으로 선언해야 스레드 간 상태 오염을 방지할 수 있습니다. XML 설정으로도 동일하게 `<aspect>`와 `EntityManagerAdvice` 빈을 직접 정의할 수 있으며, `EntityManagerAdvice` 생성자나 `setEntityManagerFactorySupplier(...)`를 통해 지연 팩토리 해석도 가능합니다.
+> 💡 **주의 (`@Scope(ScopeType.PROTOTYPE)` 필수 및 커스텀 Aspect 호환성)**\
+> `EntityManagerAdvice`는 내부적으로 `entityManager`, `arbitrarilyClosed`, `transactional`, `rollbackOnly` 등 **요청(`Activity`) 단위의 상태 필드**를 가집니다. 따라서 `EntityManagerAdvice`를 상속한 Aspect 빈은 반드시 **`@Scope(ScopeType.PROTOTYPE)`**(XML 설정에서는 `scope="prototype"`)으로 선언해야 스레드 간 상태 오염을 방지할 수 있습니다. XML 설정으로도 동일하게 `<aspect>`와 `EntityManagerAdvice` 빈을 직접 정의할 수 있으며, `EntityManagerAdvice` 생성자나 `setEntityManagerFactorySupplier(...)`를 통해 지연 팩토리 해석도 가능합니다.\
+> 또한 개발자가 XML이나 `@Aspect` 클래스로 독자적인 Aspect를 정의하여 `AspectRuleRegistry`에 이미 동일한 `txAspectId`가 존재하더라도, `AbstractEntityManagerProvider` 초기화 시 `EntityManagerAdviceRegister.registerTransactionSupport()`가 `TransactionContext` 어드바이스 팩토리와 `JpaTransactionalInterceptor`를 등록하고 Activity 단위 어드바이스 역시 `TransactionContext.trackAdviceIfAbsent(...)`로 추적하므로, 커스텀 Aspect 환경에서도 `@Transactional`과 `JpaTransactionTemplate`이 그대로 동작합니다.
 
 ### 포인트컷 패턴 예제 (Pointcut Patterns)
 Aspectran의 포인트컷은 `transletPattern@beanOrClassPattern^methodPattern` 구조를 따르며 `+:`(포함)와 `-:`(제외) 접두사를 사용합니다.
@@ -417,9 +419,59 @@ Aspectran의 포인트컷은 `transletPattern@beanOrClassPattern^methodPattern` 
 >
 > Aspectran JPA는 동일한 `Activity` 실행 범위 내에서 `EntityManagerAdvice`를 통해 활성화된 `EntityManager`와 `EntityTransaction`을 공유·재사용(`!transactional` 확인 후 트랜잭션 시작)함으로써 중첩된 서비스/데이터 접근 호출에서도 일관된 영속성 컨텍스트와 데이터 무결성을 유지합니다.
 
-## 5. `@Hint` 어노테이션을 통한 정밀 제어
+## 5. `@Transactional` 선언적 트랜잭션과 `@Hint`의 정밀 제어
 
-메서드 명칭 기반의 자동 라우팅과 함께, Aspectran의 `@Hint` 어노테이션을 사용하여 메서드 실행 컨텍스트에 읽기 전용 제약, 쿼리 라우팅 힌트, 멀티 데이터소스 타깃 힌트를 정밀하게 부여할 수 있습니다.
+Aspectran JPA에서는 서비스/메서드 단위의 **`@Transactional`**(`com.aspectran.jpa.tx.Transactional`)과 실행 힌트를 전달하는 **`@Hint(type = "transactional", ...)`**를 함께 제공합니다. 두 어노테이션은 **트랜잭션 경계를 직접 여는지 여부**에 따라 명확한 역할 구분을 가집니다.
+
+### 서비스/메서드 단위 선언적 트랜잭션 (`@Transactional`)
+[`@Transactional`](https://github.com/aspectran/aspectran/blob/master/with-jpa/src/main/java/com/aspectran/jpa/tx/Transactional.java)은 서비스 클래스나 개별 메서드에 선언하여 **경량 `TransactionScope` 기반의 독립적인 트랜잭션 경계**를 적용합니다. `EntityManagerAdviceRegister`(또는 커스텀 Aspect 환경의 `registerTransactionSupport()`)가 `ActivityContext`에 `JpaTransactionalInterceptor`(`BeanMethodInterceptor`)를 자동 등록하므로 별도의 Aspect 설정 없이 즉시 동작합니다.
+
+*   **컨트롤러 예외 처리와의 격리**: 메서드가 반환될 때 커밋하고 예외를 던지면 즉시 롤백합니다. 따라서 컨트롤러가 서비스 예외를 `try-catch`로 잡아 에러 화면을 포워드·렌더링하더라도 서비스 내부의 부분 변경이 커밋되지 않습니다.
+*   **무(`No-Activity`) 컨텍스트 지원**: `InstantActivity`를 생성하지 않고 스레드 로컬 `TransactionScope`를 사용하므로, 웹 요청(`Activity`) 밖의 스케줄러·배치·단위 테스트에서도 그대로 동작합니다.
+*   **지원 속성**:
+    *   `propagation`: `TransactionPropagation` (`REQUIRED`, `REQUIRES_NEW`, `SUPPORTS`, `NOT_SUPPORTED`, `MANDATORY`, `NEVER`)
+    *   `readOnly`: 읽기 전용 모드(`FlushModeType.COMMIT`, 벤더 읽기 전용 힌트 적용, 쓰기 차단 및 Replica 라우팅 우선) (기본값 `false`)
+    *   `timeoutSeconds`: 트랜잭션 및 쿼리 제한 시간(초, 기본값 `-1`)
+    *   `rollbackFor` / `noRollbackFor`: Checked 예외 포함 롤백/커밋 예외 규칙 지정
+
+```java
+@Component
+@Bean("memberService")
+public class MemberService {
+
+    private final EntityQuery entityQuery;
+
+    @Autowired
+    public MemberService(EntityQuery entityQuery) {
+        this.entityQuery = entityQuery;
+    }
+
+    @Transactional
+    public void registerMember(Member member, Profile profile) {
+        entityQuery.persist(member);
+        entityQuery.persist(profile);
+        // flush/commit 시점 제약 위반이나 런타임 예외가 발생하면
+        // 컨트롤러가 try-catch로 잡더라도 registerMember() 종료 시 즉시 롤백됩니다.
+    }
+
+    @Transactional(readOnly = true, timeoutSeconds = 5)
+    public List<Member> findAllActive() {
+        return entityQuery.selectFrom(QMember.member).fetch();
+    }
+
+    @Transactional(propagation = TransactionPropagation.REQUIRES_NEW)
+    public void writeAuditLog(OrderAuditLog log) {
+        entityQuery.persist(log);
+    }
+}
+```
+
+> ⚠️ **주의 (같은 빈 내부 자기 호출 — Self-Invocation)**\
+> `@Transactional`은 Aspectran의 빈 프록시(`BeanMethodInterceptor`)를 통해 동작하므로, 동일 클래스 내부에서 `this.otherMethod()`처럼 직접 호출하면 프록시를 거치지 않아 적용되지 않습니다. 동일 빈 내부에서 새로운 전파 경계(`REQUIRES_NEW` 등)나 코드 블록 단위 경계가 필요할 때는 6장의 `JpaTransactionTemplate`을 사용하세요.
+
+### `@Hint` 어노테이션을 통한 정밀 제어
+
+메서드 명칭 기반의 자동 라우팅과 함께, Aspectran의 `@Hint` 어노테이션을 사용하여 트랜잭션 경계를 새로 열지 않고도 메서드 실행 컨텍스트에 읽기 전용 제약, 쿼리 라우팅 힌트, 멀티 데이터소스 타깃 힌트를 정밀하게 부여할 수 있습니다.
 
 ```java
 @Component
@@ -454,24 +506,36 @@ public class MemberService {
     *   QueryDSL(`EntityQuery`) 쓰기 메서드: `insert`, `update`, `delete`
     *   네이티브/명명 쿼리의 `createQuery` 등 일반 쿼리 메서드에서도 실제 변경 연산(`executeUpdate`)을 시도하거나 읽기 전용 `EntityManagerAdvice`가 `transactional()`을 호출할 때 차단됩니다.
 2.  **`RoutingEntityQuery` / `RoutingEntityManagerAgent`의 쿼리 라우팅 연계**: 아직 Primary 세션이 열리지 않은 상태에서 `@Hint(type = "transactional", value = "readOnly: true")`가 활성화되어 있으면, `createQuery*`, `createNamedQuery*`, `createNativeQuery*` 등 메서드 이름만으로 읽기 여부를 판별하기 어려운 JPA 쿼리 생성 메서드까지도 Replica 어드바이스로 라우팅됩니다.
-3.  **엔진 레벨 최적화**: `EntityManagerAdvice` 자체에 `readOnly` 속성이 설정되어 있으면(예: Replica 어드바이스 또는 `JpaTransactionTemplate`의 `readOnly` 정의), 해당 어드바이스 내에서의 `transactional()` 진입을 차단하고 `EntityManager` 오픈 시 `FlushModeType.COMMIT` 및 구현체별 읽기 전용 힌트(`org.hibernate.readOnly = true`, `eclipselink.read-only = true`)를 자동 적용해 더티 체킹 비용을 절감합니다.
+3.  **엔진 레벨 최적화**: `EntityManagerAdvice` 자체에 `readOnly` 속성이 설정되어 있으면(예: Replica 어드바이스 또는 `@Transactional(readOnly = true)` / `JpaTransactionTemplate`의 `readOnly` 정의), 해당 어드바이스 내에서의 `transactional()` 진입을 차단하고 `EntityManager` 오픈 시 `FlushModeType.COMMIT` 및 구현체별 읽기 전용 힌트(`org.hibernate.readOnly = true`, `eclipselink.read-only = true`)를 자동 적용해 더티 체킹 비용을 절감합니다.
+
+### `@Transactional` vs `@Hint(type = "transactional", ...)` vs `JpaTransactionTemplate` 비교
+
+| 구분 | `@Transactional` | `@Hint(type = "transactional", ...)` | `JpaTransactionTemplate` |
+| :--- | :--- | :--- | :--- |
+| **트랜잭션 경계 생성** | **예** (메서드 단위 경량 `TransactionScope`) | **아니오** (기존 Activity 또는 외부 경계에 힌트만 전달) | **예** (코드 블록 단위 경량 `TransactionScope`) |
+| **컨트롤러 `try-catch` 격리** | **안전** (메서드 종료 시 즉시 커밋/롤백) | 외부 Activity AOP 사용 시 컨트롤러가 예외를 잡으면 커밋될 수 있음 | **안전** (블록 종료 시 즉시 커밋/롤백) |
+| **`Activity` 없이 단독 호출** | 가능 (`TransactionScope` 자체 동작) | 불가 (`Activity` 힌트 스택 필요) | 가능 (`TransactionScope` 자체 동작) |
+| **주요 강점 / 용도** | **일반 Service 계층의 표준 트랜잭션 선언** (`propagation`, `readOnly`, `timeoutSeconds`, `rollbackFor`) | 경계를 새로 열지 않는 읽기 전용 가드, `propagated = false` 프레임 격리, `target`/`tenant` 라우팅 힌트, 커스텀 Aspect 연동 | 외부 I/O 구간 분리, 동일 클래스 내부 `REQUIRES_NEW` 전환 등 **세밀한 블록 제어** |
+
+> 💡 **권장 가이드**\
+> 일반적인 서비스 메서드의 트랜잭션(`readOnly`, `timeoutSeconds`, 전파, 롤백 규칙)에는 **`@Transactional`을 표준으로 사용**하고, **`@Hint(type = "transactional", ...)`은 트랜잭션 경계를 새로 열지 않고 라우팅 타깃(`target`/`tenant`)이나 읽기 전용 가드만 부여해야 할 때(또는 커스텀 Activity Aspect와 연동할 때)** 사용하세요.
 
 ## 6. 프로그래밍 방식 트랜잭션 경계 제어 (`JpaTransactionTemplate`)
 
 기본 AOP 기반 트랜잭션(`Activity` 단위)은 웹 요청 전체에서 하나의 영속성 컨텍스트를 공유하는 데 매우 편리하지만, 다음과 같은 엔터프라이즈 시나리오에서는 **서비스 또는 코드 블록 단위의 명시적 트랜잭션 경계**가 필요합니다.
 *   외부 HTTP API 호출이나 파일 I/O가 길어져 DB 커넥션을 요청 종료 시점까지 점유하지 않도록 DB 작업 구간만 짧게 커밋해야 할 때
 *   결제/주문 처리 중 감사 로그나 실패 이력 저장을 본 트랜잭션의 롤백과 무관하게 **독립 커밋(`REQUIRES_NEW`)**해야 할 때
-*   배치/백그라운드 스레드나 `InstantActivity` 밖에서 명시적 트랜잭션을 시작하고 싶을 때
+*   배치/백그라운드 스레드나 `Activity` 밖에서 명시적 트랜잭션을 시작하고 싶을 때
 *   체크 예외(`Exception`) 발생 시에도 롤백하거나 특정 비즈니스 예외는 롤백에서 제외(`rollbackFor` / `noRollbackFor`)하고 싶을 때
 
-이를 위해 `com.aspectran.jpa.tx` 패키지는 `InstantActivitySupport` 기반의 **`JpaTransactionTemplate`**을 제공합니다.
+이를 위해 `com.aspectran.jpa.tx` 패키지는 `InstantActivitySupport`를 상속하면서도 매번 무거운 `InstantActivity`를 생성하지 않고 **`TransactionContext`의 경량 스레드 로컬 `TransactionScope` 스택**으로 경계를 관리하는 **`JpaTransactionTemplate`**을 제공합니다.
 
 ### 지원되는 전파 속성 (`TransactionPropagation`)
 
 | 전파 속성 | 기존 트랜잭션이 있는 경우 | 기존 트랜잭션이 없는 경우 | 설명 |
 | :--- | :--- | :--- | :--- |
-| `REQUIRED` (기본값) | 현재 트랜잭션에 참여 | 새 `InstantActivity` 트랜잭션 경계 생성 | 가장 일반적인 기본 전파 방식 |
-| `REQUIRES_NEW` | 기존 트랜잭션을 잠시 보류하고 독립적인 새 트랜잭션 시작 | 새 `InstantActivity` 트랜잭션 경계 생성 | 감사 로그, 이력 저장 등 독립 커밋 필요 시 사용 |
+| `REQUIRED` (기본값) | 현재 트랜잭션에 참여 | 새 경량 `TransactionScope` 경계 생성 | 가장 일반적인 기본 전파 방식 |
+| `REQUIRES_NEW` | 기존 트랜잭션을 잠시 보류하고 독립적인 새 `TransactionScope` 시작 | 새 경량 `TransactionScope` 경계 생성 | 감사 로그, 이력 저장 등 독립 커밋 필요 시 사용 |
 | `SUPPORTS` | 현재 트랜잭션에 참여 | 트랜잭션 없이 실행 | 읽기 전용 유틸리티 등에서 유연하게 사용 |
 | `NOT_SUPPORTED` | 기존 트랜잭션을 잠시 보류하고 비트랜잭션으로 실행 | 트랜잭션 없이 실행 | 외부 API 대기 등 DB 커넥션을 오래 잡지 않아야 할 때 사용 |
 | `MANDATORY` | 현재 트랜잭션에 참여 | `IllegalStateException` 발생 | 반드시 상위 트랜잭션 내에서만 호출되어야 하는 메서드에 사용 |
@@ -490,8 +554,14 @@ public class MemberService {
     *   `setRollbackOnly()` / `isRollbackOnly()`: 예외를 던지지 않고도 정상 반환 시 커밋 대신 롤백하도록 마킹
     *   `flush()`: 현재 트랜잭션 경계에 열려 있는 `EntityManager`를 즉시 DB에 플러시
 
-> 💡 **팁**\
-> `JpaTransactionTemplate`은 `TransactionContext`를 통해 현재 `Activity`에 물리적 트랜잭션뿐 아니라 **`REQUIRED` / `REQUIRES_NEW` 논리적 트랜잭션 경계**가 열려 있는지 추적합니다. 따라서 Lazy Opening으로 인해 아직 실제 SQL이 실행되지 않은 상태라도 `REQUIRED` 내부에서 `MANDATORY`나 `NEVER`가 일관성 있게 동작합니다. 또한 `setExceptionTranslator(...)`를 설정하면 비즈니스 로직 및 `commit()` 시점에 발생하는 예외까지 일관된 `JpaDataAccessException`으로 변환할 수 있습니다.
+> 💡 **팁 (`TransactionContext` 및 간편한 `rollbackOnly` API)**\
+> `JpaTransactionTemplate`과 `@Transactional`은 `TransactionContext`의 스레드 로컬 `TransactionScope` 스택을 통해 물리적 트랜잭션뿐 아니라 **`REQUIRED` / `REQUIRES_NEW` 논리적 트랜잭션 경계**를 추적합니다. 따라서 Lazy Opening으로 인해 아직 실제 SQL이 실행되지 않은 상태라도 `REQUIRED` 내부에서 `MANDATORY`나 `NEVER`가 일관성 있게 동작하며, `setExceptionTranslator(...)`를 설정하면 `commit()` 시점 예외까지 일관된 `JpaDataAccessException`으로 변환할 수 있습니다.
+>
+> 또한 예외를 던지지 않고 롤백 전용으로 마킹해야 할 때는 실행 방식(`@Transactional`, `JpaTransactionTemplate`, Activity AOP)과 무관하게 다음 API를 편리하게 사용할 수 있습니다:
+> *   `TransactionStatus.setRollbackOnly()` (`JpaTransactionTemplate` 콜백 내부)
+> *   `JpaTransactionTemplate.setRollbackOnly()` / `isRollbackOnly()`
+> *   `EntityManagerProvider.setRollbackOnly()` / `isRollbackOnly()` (`DefaultEntityQuery`, `DefaultEntityManagerAgent` 등에 직접 호출)
+> *   `TransactionContext.setRollbackOnly()` / `setRollbackOnly(ActivityContext)` / `isRollbackOnly()` (`@Transactional` 메서드 등에서 직접 호출)
 
 ### 활용 예시
 ```java
@@ -873,8 +943,8 @@ Spring 생태계에 익숙한 개발자가 Aspectran JPA를 검토할 때, 두 �
 
 | 영역 | Spring / Spring Data JPA | Aspectran (`aspectran-with-jpa`) | 비고 |
 | :--- | :--- | :--- | :--- |
-| **기본 선언적 트랜잭션** | 서비스/메서드 단위 `@Transactional` | `Activity` 단위 AOP (`EntityManagerAdvice`) + `@Hint(type = "transactional", ...)` | Aspectran은 요청(`Activity`) 전체에서 영속성 컨텍스트를 공유하고 쓰기 시점에만 물리 트랜잭션 시작 |
-| **트랜잭션 전파·경계 제어** | `@Transactional(propagation = ...)`, `TransactionTemplate` | `JpaTransactionTemplate` + `TransactionDefinition` + `TransactionPropagation` (6종) | `REQUIRES_NEW`, `NOT_SUPPORTED`, `MANDATORY`, `NEVER`, `rollbackFor`/`noRollbackFor`, `timeoutSeconds` 지원 |
+| **기본 선언적 트랜잭션** | 서비스/메서드 단위 `@Transactional` | `Activity` 단위 AOP (`EntityManagerAdvice`) + 서비스/메서드 단위 `@Transactional` (`JpaTransactionalInterceptor`) + `@Hint` | Activity 범위 공유(쓰기 시점 트랜잭션 시작)와 서비스 메서드 단위 경량 `TransactionScope` 경계를 상황에 맞게 병행 가능 |
+| **트랜잭션 전파·경계 제어** | `@Transactional(propagation = ...)`, `TransactionTemplate` | `@Transactional(propagation = ..., rollbackFor = ...)` + `JpaTransactionTemplate` + `TransactionDefinition` + `TransactionPropagation` (6종) | `REQUIRES_NEW`, `NOT_SUPPORTED`, `MANDATORY`, `NEVER`, `rollbackFor`/`noRollbackFor`, `timeoutSeconds`, `setRollbackOnly()` 지원 |
 | **Read/Write 분리 라우팅** | `AbstractRoutingDataSource` + `LazyConnectionDataSourceProxy` 조합 | `RoutingEntityQuery` / `RoutingEntityManagerAgent` | 메서드 패턴 + `@Hint(readOnly: true)` 기반 자동 라우팅, Primary-first(Read-your-own-writes) 내장 |
 | **Replica 부하 분산·폴백** | 커스텀 라우팅/드라이버 레벨 구성 | `setReplicaEntityManagerFactoryBeanIds(...)` + `fallbackToPrimaryOnReplicaUnavailable` | 라운드로빈 분산 및 장애 시 다른 Replica/Primary 자동 폴백 기본 제공 |
 | **멀티 데이터소스·멀티 테넌시** | `AbstractRoutingDataSource` 또는 Hibernate SPI 직접 연결 | `MultiDataSourceEntityQuery` / `MultiDataSourceEntityManagerAgent`, `TenantContext`, `EntityManagerFactoryBean.setUseTenantContext(true)` | N개 DB 분리와 Hibernate 스키마/디스크리미네이터 방식 모두 지원 |
@@ -887,7 +957,7 @@ Spring 생태계에 익숙한 개발자가 Aspectran JPA를 검토할 때, 두 �
 
 ### 설계 철학 차이 및 Aspectran의 강점
 
-1.  **투명한 `Activity` 생명주기와 적은 프록시 함정**: Spring에서는 같은 빈 내부 메서드 호출(`this.innerMethod()`) 시 `@Transactional` 프록시가 우회되는 함정이 자주 발생합니다. Aspectran은 `Activity` 범위의 단일 `EntityManagerAdvice`를 기본으로 두고, 독립 경계(`REQUIRES_NEW` 등)가 필요한 블록만 `JpaTransactionTemplate`으로 명시하므로 실행 경계가 코드에 투명하게 드러납니다.
+1.  **이중 경계 선택지 (`Activity` AOP + 경량 `TransactionScope` 기반 `@Transactional` / 템플릿)**: Spring에서는 같은 빈 내부 메서드 호출(`this.innerMethod()`) 시 `@Transactional` 프록시가 우회되는 함정이 자주 발생합니다. Aspectran에서는 서비스 메서드에 `@Transactional`을 선언해 경량 `TransactionScope`로 컨트롤러 `try-catch`와 격리된 트랜잭션 경계를 적용할 수 있고, 동일 빈 내부에서 독립 경계(`REQUIRES_NEW` 등)가 필요할 때는 `JpaTransactionTemplate`으로 명시할 수 있어 프록시 우회 함정 없이 실행 경계가 투명하게 드러납니다.
 2.  **QueryDSL의 일급(First-class) 통합**: 별도의 Fragment 구현체나 보조 인터페이스를 덧대지 않아도 `EntityQuery` 자체가 `EntityManager`와 `JPQLQueryFactory`를 통합합니다. `AbstractQuerydslRepository` 역시 이를 그대로 받아 표준 CRUD와 동적 QueryDSL 쿼리·안전한 정렬을 한곳에서 다룹니다.
 3.  **구현체(Hibernate / EclipseLink) 컴파일 비종속**: `aspectran-with-jpa`는 Hibernate와 EclipseLink의 SPI(`CurrentTenantIdentifierResolver`, `StatementInspector`, `StatelessSession`, `Statistics` 등)를 동적 프록시 및 리플렉션으로 연결하므로, 특정 구현체에 강하게 묶이지 않고 표준 Jakarta Persistence 3.2 기반으로 가볍게 동작합니다.
 4.  **초경량 부트스트랩과 XML/Java 유연성**: Spring Boot Auto-Configuration처럼 무거운 컨텍스트 기동 비용 없이도 `EntityManagerFactoryBean`만으로 엔티티 스캔, `hibernate.classLoaders`, Bean Validation `ValidatorFactory`, Auditing, SQL 모니터를 빠르게 구성할 수 있습니다.
@@ -897,7 +967,6 @@ Spring 생태계에 익숙한 개발자가 Aspectran JPA를 검토할 때, 두 �
 Spring 생태계와 비교해 다음 영역은 기능이 적거나 애플리케이션 수준에서 직접 연결해야 합니다.
 
 *   **메서드 이름 파싱 기반 동적 리포지토리 프록시 미제공**: Spring Data JPA의 `findByLastNameAndStatusOrderByCreatedAtDesc(...)`처럼 인터페이스 메서드 시그니처만으로 쿼리를 자동 생성하는 기능은 없습니다. 대신 `AbstractJpaRepository` 또는 `AbstractQuerydslRepository`를 상속해 타입 세이프한 QueryDSL이나 JPQL 메서드를 명시적으로 작성해야 합니다. (실무 복잡 쿼리에서는 오히려 가독성과 리팩터링 안정성이 유리한 경우도 많습니다.)
-*   **어노테이션 기반 트랜잭션 전파 속성 미제공**: 메서드 어노테이션으로 `@Transactional(propagation = Propagation.REQUIRES_NEW, rollbackFor = ...)`을 선언하는 방식 대신 `JpaTransactionTemplate`을 호출해 경계를 정의해야 합니다.
 *   **JTA / XA 2PC 글로벌 분산 트랜잭션**: `aspectran-with-jpa`는 단일 DB 또는 라우팅된 DB별 `RESOURCE_LOCAL`(`EntityTransaction`) 관리에 최적화되어 있으며, 다수 이기종 리소스를 묶는 Atomikos/Narayana 계열의 JTA 2단계 커밋(2PC) 분산 트랜잭션 매니저는 내장하지 않습니다. (컨테이너 JTA를 사용할 경우 JTA `DataSource` 및 구현체 JTA 플랫폼 설정이 별도로 필요합니다.)
 *   **보안·메트릭 프레임워크와의 자동 바인딩**: Spring Security의 `SecurityContextHolder`와 자동 연결되는 `AuditorAware`나 Micrometer/OpenTelemetry 자동 메트릭 레지스트리 등록은 포함되지 않습니다. 인증 컨텍스트에 맞는 `AuditorAware` 빈을 구현해 등록하거나, `JpaHealthCheck`/`JpaQueryMonitor` 결과를 운영 엔드포인트·메트릭 수집기에 직접 연결해 사용하면 됩니다.
 

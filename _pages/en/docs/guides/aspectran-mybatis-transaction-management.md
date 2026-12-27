@@ -4,10 +4,10 @@ subheadline: Core Guides
 mermaid: true
 ---
 
-Aspectran integrates **MyBatis** to map SQL queries to Java objects and **automatically manages the full transaction lifecycle** across each request execution unit (`Activity`). For typical application development, you do not need to write boilerplate code to manually call `openSession()`, `commit()`, `rollback()`, or `close()`; you can **focus solely on business logic and SQL**.
+Aspectran integrates **MyBatis** to map SQL queries to Java objects and **automatically manages the full transaction lifecycle** across each request execution unit (`Activity`) or service method boundary (`@Transactional` / `TransactionScope`). For typical application development, you do not need to write boilerplate code to manually call `openSession()`, `commit()`, `rollback()`, or `close()`; you can **focus solely on business logic and SQL**.
 
 Beyond simple single-database CRUD, `aspectran-with-mybatis` also provides a consistent, built-in architecture for enterprise requirements:
-*   Declarative AOP transactions (`DefaultSqlSessionAgent`, `SqlSessionAdvice`) and programmatic propagation control (`SqlSessionTransactionTemplate`)
+*   Declarative Activity-scoped AOP transactions (`DefaultSqlSessionAgent`, `SqlSessionAdvice`), declarative service/method-level `@Transactional` (`MyBatisTransactionalInterceptor`), lightweight `TransactionScope`-backed programmatic propagation control (`SqlSessionTransactionTemplate`), and convenient `rollbackOnly` APIs
 *   Read-Write splitting, multi-replica pooling, and automatic failover (`RoutingSqlSessionAgent`)
 *   Multi-datasource and multi-tenancy routing (`MultiDataSourceSqlSessionAgent`)
 *   `SqlSessionFactoryBean` unified bootstrapping and mapper scanning (`MapperScanner`, `MapperFactoryBean`)
@@ -15,7 +15,7 @@ Beyond simple single-database CRUD, `aspectran-with-mybatis` also provides a con
 
 > 📌 **Reading Roadmap (By Experience Level & Needs)**
 > *   **Getting Started / Standard Web Apps (`Sections 1 – 3`)**: Core mechanics, 5-minute Quick Start (dependencies + minimal configuration + CRUD example), and DAO/Mapper implementation. **Most single-database applications can get started after reading only Sections 1–3.**
-> *   **Fine-Grained Transaction Control (`Sections 4 – 6`)**: Auto-registered vs. explicit aspect definitions (`SqlSessionAdvice`), `@Hint` read-only guards, and `SqlSessionTransactionTemplate` (`REQUIRED` / `REQUIRES_NEW` propagation).
+> *   **Fine-Grained Transaction Control (`Sections 4 – 6`)**: Auto-registered vs. explicit aspect definitions (`SqlSessionAdvice`), role separation between `@Transactional` and `@Hint`, lightweight `TransactionScope`-backed `SqlSessionTransactionTemplate` (`REQUIRED` / `REQUIRES_NEW` propagation), and `rollbackOnly` convenience APIs.
 > *   **Enterprise Scaling (`Sections 7 – 8`)**: Multiple `SqlSessionFactory` instances, Read-Write splitting and replica pooling, multi-tenancy, and `ExecutorType` (`SIMPLE`/`BATCH`/`REUSE`) mixing strategies.
 > *   **Productivity Utilities & Comparison (`Sections 9 – 12`)**: Exception translation, Auditing, pagination, sorting, batching, cursor streaming, query monitoring, health checks, and comparison with `mybatis-spring`.
 
@@ -54,8 +54,8 @@ Aspectran's MyBatis transaction management is integrated into the lifecycle of a
 4.  **Exception Handling (Exception)**: If an exception occurs, `rollback()` is immediately invoked to preserve data consistency.
 5.  **Resource Cleanup (Finally)**: Regardless of success or failure, the `SqlSession` is reliably closed and its underlying connection is returned to the pool.
 
-*   **Joinpoint Target Type (`JoinpointTargetType`)**: Both `SqlSessionAdviceRegister` and `@Joinpoint` default to `JoinpointTargetType.ACTIVITY`. Multiple mapper/DAO calls made within the same `Activity` (an HTTP request or an `InstantActivity`) share the same `SqlSession` and transaction, which is committed/rolled back and closed together when the `Activity` ends. Conversely, setting `JoinpointTargetType.METHOD` narrows the transaction boundary to each individual `@Advisable` method invocation.
-*   **Async / Proxy Context Restriction**: `DefaultSqlSessionAgent` and `RoutingSqlSessionAgent` reject direct invocations under `Activity.Mode.PROXY` (non-transactional proxy activities) by throwing `IllegalStateException`. To use MyBatis from background threads or startup hooks, wrap execution inside an `InstantActivity`.
+*   **Joinpoint Target Type (`JoinpointTargetType`) and Activity AOP Caveats**: Both `SqlSessionAdviceRegister` and `@Joinpoint` default to `JoinpointTargetType.ACTIVITY`. Multiple mapper/DAO calls made within the same `Activity` (an HTTP request or an `InstantActivity`) share the same `SqlSession` and transaction, which is committed/rolled back and closed together when the `Activity` ends. Conversely, setting `JoinpointTargetType.METHOD` narrows the transaction boundary to each individual `@Advisable` method invocation. Because `Activity`-scoped AOP commits when the `Translet` finishes without an uncaught exception (`@After`), **if a controller catches a service exception in a `try-catch` block to forward or render an error view, isolate the service boundary using `@Transactional` or `SqlSessionTransactionTemplate`**.
+*   **Async / Proxy Context Restriction**: `DefaultSqlSessionAgent` and `RoutingSqlSessionAgent` reject direct invocations under `Activity.Mode.PROXY` (non-transactional proxy activities) by throwing `IllegalStateException`. To use MyBatis from background threads or startup hooks, wrap execution in `@Transactional`, `SqlSessionTransactionTemplate`, or an `InstantActivity`.
 
 ### Intelligent Session Reuse and `@Hint` Overview
 *   **Consistency First**: If a write session has already been opened in the current `Activity`, subsequent read operations (`select*`) automatically reuse that write session to guarantee read-your-own-writes consistency.
@@ -438,6 +438,9 @@ When `DefaultSqlSessionAgent` initializes, if no aspect matching the configured 
 ### Explicit Aspect Definition
 When you need fine-grained control over transaction lifecycle hooks or custom pointcuts, subclass `SqlSessionAdvice` in Java or declare an `<aspect>` rule in XML.
 
+> 💡 **Custom Aspect Compatibility with `@Transactional` and `SqlSessionTransactionTemplate`**\
+> Even when you explicitly define a custom `<aspect>` or `@Aspect` class so that `txAspectId` already exists in `AspectRuleRegistry`, `AbstractSqlSessionProvider` invokes `SqlSessionAdviceRegister.registerTransactionSupport()` at initialization time to register the `TransactionContext` advice factory and `MyBatisTransactionalInterceptor`. In addition, any `SqlSessionAdvice` created by a custom Activity-level aspect is tracked via `TransactionContext.trackAdviceIfAbsent(...)` when resolved, ensuring `@Transactional`, `SqlSessionTransactionTemplate`, and `setRollbackOnly()` work seamlessly alongside custom aspects.
+
 ### Session Opening Strategies and Control Options
 When defining an explicit aspect, you can choose between lazy and eager session opening. **Note that even when using lazy opening, a `@Before` method must be defined so that the transaction context (`AdviceBean` registration on the `Activity`) is activated.**
 
@@ -549,9 +552,63 @@ Aspectran pointcuts follow the `transletPattern@beanOrClassPattern^methodPattern
 > ⚠️ **Important**\
 > Aspectran bean-proxy AOP only intercepts methods annotated with **`@Advisable` (or `@Async`)**. `DefaultSqlSessionAgent` already annotates its SQL execution methods (`selectOne`, `insert`, etc.) with `@Advisable`, so it works out of the box. If you target a custom DAO or service class directly with a pointcut, make sure its intercepted methods carry `@Advisable`.
 
-## 5. Declarative Constraints with `@Hint`
+## 5. Declarative `@Transactional` vs. `@Hint` Role Separation
 
-Aspectran's hint mechanism lets you declare execution intent directly on service or DAO methods to block accidental writes within read-only boundaries or specify dynamic multi-datasource routing keys.
+Aspectran provides both service/method-level **`@Transactional`** (`com.aspectran.mybatis.tx.Transactional`) and execution-intent hints via **`@Hint(type = "transactional", ...)`**. Although both expose similar-looking options, they serve fundamentally different roles depending on whether a **new transaction boundary is opened**.
+
+### Service/Method-Level Declarative Transactions (`@Transactional`)
+[`@Transactional`](https://github.com/aspectran/aspectran/blob/master/with-mybatis/src/main/java/com/aspectran/mybatis/tx/Transactional.java) can be placed on service classes or individual methods to establish an **independent transaction boundary backed by a lightweight `TransactionScope`**. `SqlSessionAdviceRegister` (and `registerTransactionSupport()` for custom aspects) automatically registers `MyBatisTransactionalInterceptor` (`BeanMethodInterceptor`) on the `ActivityContext`, so no extra XML aspect configuration is needed.
+
+*   **Isolation from Controller `try-catch`**: Commits when the method returns normally and rolls back immediately if an exception is thrown. Even if a controller catches the exception to forward or render an error form, partial writes inside the `@Transactional` method will never be committed.
+*   **Works Without an Active `Activity`**: Uses a ThreadLocal `TransactionScope` without instantiating an `InstantActivity`, so it works cleanly in schedulers, batch jobs, and unit tests outside HTTP requests.
+*   **Supported Attributes**:
+    *   `propagation`: `TransactionPropagation` (`REQUIRED`, `REQUIRES_NEW`, `SUPPORTS`, `NOT_SUPPORTED`, `MANDATORY`, `NEVER`)
+    *   `readOnly`: Enables read-only guard and prioritizes replica routing (default `false`)
+    *   `timeoutSeconds`: Transaction timeout in seconds (default `-1`)
+    *   `executorType`: Overrides MyBatis `ExecutorType` (`SIMPLE`, `REUSE`, `BATCH`)
+    *   `isolationLevel`: Overrides `TransactionIsolationLevel`
+    *   `rollbackFor` / `noRollbackFor`: Custom rollback/commit exception rules including checked exceptions
+
+```java
+@Component
+@Bean("accountService")
+public class AccountService {
+
+    private final AccountMapper.Dao accountDao;
+
+    @Autowired
+    public AccountService(AccountMapper.Dao accountDao) {
+        this.accountDao = accountDao;
+    }
+
+    @Transactional
+    public void insertAccount(Account account) {
+        accountDao.insertAccount(account);
+        accountDao.insertProfile(account);
+        // If the second INSERT throws SQLIntegrityConstraintViolationException,
+        // insertAccount() immediately rolls back even if the caller catches the exception.
+    }
+
+    @Transactional(readOnly = true, timeoutSeconds = 5)
+    public Account getAccount(String userId) {
+        return accountDao.getAccount(userId);
+    }
+
+    @Transactional(propagation = TransactionPropagation.REQUIRES_NEW, executorType = ExecutorType.BATCH)
+    public void insertAuditBatch(List<AuditLog> logs) {
+        // Independent BATCH transaction boundary separate from any outer transaction
+        for (AuditLog log : logs) {
+            accountDao.insertAuditLog(log);
+        }
+    }
+}
+```
+
+> ⚠️ **Caution (Intra-Bean Self-Invocation)**\
+> Because `@Transactional` operates through Aspectran's bean proxy (`BeanMethodInterceptor`), calling `this.otherMethod()` within the same class bypasses the proxy and does not apply `@Transactional`. When you need a new propagation boundary (such as `REQUIRES_NEW`) or block-level demarcation inside the same bean, use `SqlSessionTransactionTemplate` (Section 6).
+
+### Declarative Constraints with `@Hint` (`@Hint(type = "transactional", ...)`)
+Aspectran's hint mechanism lets you declare execution intent directly on service or DAO methods—without opening a new transaction boundary—to block accidental writes within read-only boundaries or specify dynamic multi-datasource routing keys.
 
 ```java
 @Component
@@ -581,22 +638,52 @@ public class MemberService {
     }
 }
 ```
-*   `readOnly: true` on a `transactional` hint both blocks write operations and prioritizes the replica (read-only) aspect when used with `RoutingSqlSessionAgent`.
+*   `readOnly: true` on a `transactional` hint both blocks write operations and prioritizes the replica (read-only) aspect when used with `RoutingSqlSessionAgent`, and can be scoped to immediate calls via `propagated = false`.
 *   `target` / `tenant` on a `transactional` hint or `key` on a `routing` hint is inspected by `MultiDataSourceSqlSessionAgent` at runtime to select the target datasource.
+
+### Comparing `@Transactional`, `@Hint(type = "transactional", ...)`, and `SqlSessionTransactionTemplate`
+
+| Aspect | `@Transactional` | `@Hint(type = "transactional", ...)` | `SqlSessionTransactionTemplate` |
+| :--- | :--- | :--- | :--- |
+| **Opens Transaction Boundary** | **Yes** (method-level lightweight `TransactionScope`) | **No** (attaches hint metadata to an existing `Activity` or outer boundary) | **Yes** (block-level lightweight `TransactionScope`) |
+| **Isolated from Controller `try-catch`** | **Yes** (commits/rolls back on method exit) | Under outer `Activity` AOP, catching exceptions in the controller can still commit | **Yes** (commits/rolls back on block exit) |
+| **Works Without Active `Activity`** | Yes (via `TransactionScope`) | No (requires `Activity` hint stack) | Yes (via `TransactionScope`) |
+| **Best Fit / Primary Purpose** | **Standard transaction demarcation on Services** (`propagation`, `readOnly`, `rollbackFor`, `executorType`, `isolationLevel`) | Write guards without opening a scope, `propagated = false` isolation, `target`/`tenant` routing keys, custom aspect hooks | Isolating external I/O, intra-bean `REQUIRES_NEW` / `BATCH` switching, **explicit code-block control** |
+
+> 💡 **Recommended Usage**\
+> Use **`@Transactional` as the standard choice** for controlling transaction behavior (`readOnly`, `timeoutSeconds`, propagation, and rollback rules) on service methods. Reserve **`@Hint(type = "transactional", ...)`** for cases where you want to specify routing targets (`target`/`tenant`), apply a lightweight read-only guard without creating a new transaction scope, or pass hints to custom `Activity` aspects.
 
 ## 6. Programmatic Transaction Management (`SqlSessionTransactionTemplate`)
 
-Aspectran's default AOP transaction manages an entire `Activity` (such as an HTTP request) as one transaction boundary. However, when you need to **keep DB transactions short around external HTTP/API calls**, **commit audit logs independently regardless of whether the main transaction rolls back**, or **control propagation at method/block granularity**, use [`SqlSessionTransactionTemplate`](https://github.com/aspectran/aspectran/blob/master/with-mybatis/src/main/java/com/aspectran/mybatis/tx/SqlSessionTransactionTemplate.java).
+Aspectran's default `Activity` AOP transaction manages an entire `Activity` (such as an HTTP request) as one transaction boundary. However, when you need to **keep DB transactions short around external HTTP/API calls**, **commit audit logs independently regardless of whether the main transaction rolls back**, or **control propagation at specific code-block granularity inside a method**, use [`SqlSessionTransactionTemplate`](https://github.com/aspectran/aspectran/blob/master/with-mybatis/src/main/java/com/aspectran/mybatis/tx/SqlSessionTransactionTemplate.java).
 
 ### Core Components (`com.aspectran.mybatis.tx`)
-*   **`SqlSessionTransactionTemplate`**: Built on `InstantActivitySupport`, managing `TransactionContext` and isolated `InstantActivity` boundaries according to the supplied `TransactionDefinition`. Optionally accepts a `MyBatisExceptionTranslator` to translate even commit-time exceptions consistently.
+*   **`SqlSessionTransactionTemplate`**: Extends `InstantActivitySupport`, but manages boundaries using **`TransactionContext`'s lightweight ThreadLocal `TransactionScope` stack** without instantiating a new `InstantActivity` on every call. Optionally accepts a `MyBatisExceptionTranslator` to translate even commit-time exceptions consistently.
 *   **`TransactionDefinition`**: Immutable configuration built via `TransactionDefinition.defaults()`, `readOnly()`, `requiresNew()`, or `builder()`:
     *   `propagation`: `TransactionPropagation` (`REQUIRED`, `REQUIRES_NEW`, `SUPPORTS`, `NOT_SUPPORTED`, `MANDATORY`, `NEVER`)
-    *   `readOnly`: When `true`, pushes a read-only hint frame onto the current thread's `Activity` to enforce write protection and replica routing
+    *   `readOnly`: When `true`, marks the `TransactionScope` (and pushes a read-only hint frame onto any active `Activity`) to enforce write protection and replica routing
     *   `timeoutSeconds`: Transaction timeout in seconds
     *   `executorType` / `isolationLevel`: Optionally overrides MyBatis `ExecutorType` or `TransactionIsolationLevel` for the scope of that transaction block
     *   `rollbackFor` / `noRollbackFor`: Custom rollback/commit rules including checked exceptions
-*   **`TransactionStatus`**: Passed into the callback, exposing `isNewTransaction()`, `isReadOnly()`, `setRollbackOnly()`, and `isRollbackOnly()`. Calling `setRollbackOnly()` inside a nested `REQUIRED` block propagates rollback to the enclosing outer transaction via `TransactionContext`.
+*   **`TransactionStatus`**: Passed into the callback, exposing `isNewTransaction()`, `isReadOnly()`, `setRollbackOnly()`, `isRollbackOnly()`, and `flush()`. Calling `setRollbackOnly()` inside a nested `REQUIRED` block propagates rollback to the enclosing outer transaction via `TransactionContext`.
+
+### Convenient `rollbackOnly` Control APIs
+When business logic needs to mark a transaction for rollback without throwing an exception, the following convenience APIs work uniformly across `@Transactional`, `SqlSessionTransactionTemplate`, and `Activity` AOP:
+*   **`TransactionStatus.setRollbackOnly()`**: Used inside a `SqlSessionTransactionTemplate` callback.
+*   **`SqlSessionTransactionTemplate.setRollbackOnly()` / `isRollbackOnly()`**: Marks the active `TransactionScope` or `Activity` transaction through the template instance.
+*   **`SqlSessionProvider.setRollbackOnly()` / `isRollbackOnly()`**: Callable directly on injected `SqlSessionProvider` beans such as `DefaultSqlSessionAgent` or `RoutingSqlSessionAgent` (`AbstractSqlSessionAgent` marks the active `TransactionScope` if present, or the current `SqlSessionAdvice` otherwise).
+*   **`TransactionContext.setRollbackOnly()` / `setRollbackOnly(ActivityContext)` / `isRollbackOnly()`**: Marks the current thread's active transaction directly inside `@Transactional` methods or helper components without passing `TransactionStatus`.
+
+```java
+@Transactional
+public void processOrderSafely(Order order) {
+    orderDao.insertOrder(order);
+    if (!inventoryClient.reserve(order)) {
+        // Marks the transaction to roll back on method return without throwing
+        TransactionContext.setRollbackOnly();
+    }
+}
+```
 
 ### Usage Example
 ```java
@@ -645,13 +732,13 @@ public class OrderService {
 Misunderstanding the difference between `REQUIRED` and `REQUIRES_NEW` in production can lead to unexpected **rollback propagation**, **`ExecutorType` switching failures**, or **connection pool exhaustion**.
 
 *   **`REQUIRED` (Default) — Joining Existing Transactions and Session Attribute Constraints**:
-    *   If no transaction is active in the current `Activity`, a new `InstantActivity` and transaction are started.
-    *   If an **outer `SqlSessionAdvice` (from a web request `Activity` or outer `REQUIRED` block) is already open**, the inner `REQUIRED` block joins it without creating a new session. Throwing an exception or calling `status.setRollbackOnly()` inside the inner block marks the outer transaction for rollback as well (`TransactionContext.markRollbackOnly`).
+    *   If no transaction is active in the current `TransactionScope` or `Activity`, a new lightweight `TransactionScope` and transaction are started.
+    *   If an **outer `TransactionScope` or `SqlSessionAdvice` (from an outer `@Transactional`, `REQUIRED` block, or web request `Activity` AOP) is already active**, the inner `REQUIRED` block joins it without creating a new session. Throwing an exception or calling `status.setRollbackOnly()` inside the inner block marks the outer transaction for rollback as well (`TransactionContext.markRollbackOnly`).
     *   **Important (`ExecutorType`/`IsolationLevel` cannot be switched mid-session)**: When joining an already open `SIMPLE` `SqlSession`, specifying `executorType(ExecutorType.BATCH)` or `isolationLevel(...)` on an inner `REQUIRED` block cannot change the execution mode of the existing MyBatis `Executor` or JDBC `Connection`.
 *   **`REQUIRES_NEW` — Completely Isolated Session Boundary (Audit Logs & Executor Switching)**:
-    *   Regardless of any active transaction, `REQUIRES_NEW` **always starts a new isolated `InstantActivity` and `SqlSessionAdvice` (with a separate DB connection)** that commits and rolls back independently.
+    *   Regardless of any active `TransactionScope` or `Activity` transaction, `REQUIRES_NEW` **always starts a new isolated `TransactionScope` and `SqlSessionAdvice` (with a separate DB connection)** that commits and rolls back independently. *(Because it pushes/pops on the ThreadLocal `TransactionScope` stack without creating a new `InstantActivity`, overhead remains minimal.)*
     *   Therefore, whenever you need **audit logs/history that must persist even if the outer transaction fails**, or when you need to run a **bulk `ExecutorType.BATCH` (or `REUSE`) block with its own isolation level inside an existing `SIMPLE` request**, you must separate the boundary with `REQUIRES_NEW`.
-    *   **Operational Caution (Connection Pool Starvation & Read Isolation)**: While `REQUIRES_NEW` runs, **an additional DB connection is held concurrently** alongside the outer `Activity`'s connection. With a small `maximumPoolSize` under high concurrency, this can cause connection pool deadlock (starvation)—either invoke `REQUIRES_NEW` before starting the outer transaction or size the pool appropriately. Also note that uncommitted writes from the outer transaction are not visible inside `REQUIRES_NEW`.
+    *   **Operational Caution (Connection Pool Starvation & Read Isolation)**: While `REQUIRES_NEW` runs, **an additional DB connection is held concurrently** alongside the outer `Activity`/scope's connection. With a small `maximumPoolSize` under high concurrency, this can cause connection pool deadlock (starvation)—either invoke `REQUIRES_NEW` before starting the outer transaction or size the pool appropriately. Also note that uncommitted writes from the outer transaction are not visible inside `REQUIRES_NEW`.
 
 ```java
 // Most apps can keep a single SimpleSqlSession (DefaultSqlSessionAgent) as the default,
@@ -664,7 +751,7 @@ TransactionDefinition batchDef = TransactionDefinition.builder()
 
 MyBatisBatchExecutor batchExecutor = new MyBatisBatchExecutor(500);
 txTemplate.executeWithoutResult(batchDef, status -> {
-    // Inside this block, the newly opened InstantActivity's BATCH SqlSessionAdvice takes precedence,
+    // Inside this block, the newly opened TransactionScope's BATCH SqlSessionAdvice takes precedence,
     // so calling simpleSqlSession and memberMapper directly executes in BATCH mode.
     batchExecutor.executeBatch(simpleSqlSession, items, (session, item) ->
             memberMapper.insertMember(item)
@@ -1162,8 +1249,8 @@ For developers familiar with the Spring ecosystem, understanding how `aspectran-
 
 | Area | Spring (`mybatis-spring` + Spring Tx) | Aspectran (`aspectran-with-mybatis`) | Notes |
 | :--- | :--- | :--- | :--- |
-| **Default Declarative Transactions** | Service/method-level `@Transactional` + `SqlSessionHolder` synchronization | `Activity`-scoped AOP (`SqlSessionAdvice`) + `@Hint(type = "transactional", ...)` | Shares a `SqlSession` across the entire `Activity` and defers opening until the first SQL execution (Lazy Opening) |
-| **Transaction Propagation & Boundaries** | `@Transactional(propagation = ...)`, `TransactionTemplate` | `SqlSessionTransactionTemplate` + `TransactionDefinition` + `TransactionPropagation` (6 modes) | Supports `REQUIRES_NEW`, `NOT_SUPPORTED`, `MANDATORY`, `NEVER`, `executorType`/`isolationLevel` overrides, `rollbackFor`/`noRollbackFor`, and `timeoutSeconds` |
+| **Default Declarative Transactions** | Service/method-level `@Transactional` + `SqlSessionHolder` synchronization | `Activity`-scoped AOP (`SqlSessionAdvice`) + service/method-level `@Transactional` (`MyBatisTransactionalInterceptor`) + `@Hint` | Supports both `Activity`-wide Lazy Opening and lightweight `TransactionScope` service/method boundaries |
+| **Transaction Propagation & Boundaries** | `@Transactional(propagation = ...)`, `TransactionTemplate` | `@Transactional(propagation = ..., rollbackFor = ...)` + `SqlSessionTransactionTemplate` + `TransactionDefinition` + `TransactionPropagation` (6 modes) | Supports `REQUIRES_NEW`, `NOT_SUPPORTED`, `MANDATORY`, `NEVER`, `executorType`/`isolationLevel` overrides, `rollbackFor`/`noRollbackFor`, `timeoutSeconds`, and `setRollbackOnly()` |
 | **Bootstrap & Mapper Scanning** | `SqlSessionFactoryBean`, `@MapperScan` / `MapperFactoryBean`, `mybatis-spring-boot-starter` | `SqlSessionFactoryBean`, `MapperScanner`, `MapperFactoryBean`, `@Mapper` | Built-in wildcard `mapperLocations`, `mapperPackages`, `typeAliasesPackage`, `typeHandlersPackage`, `plugins`, and auto-detected Auditing/QueryMonitor |
 | **Read-Write Splitting & Failover** | Manual wiring of `AbstractRoutingDataSource` + `LazyConnectionDataSourceProxy` | Built-in `RoutingSqlSessionAgent` pattern routing + **Read-before-Write promotion** + round-robin replica pool + failover/primary fallback | High-availability read scaling configured via the agent without DataSource wrapper chains |
 | **Multi-Datasource & Multi-Tenancy** | `AbstractRoutingDataSource` manually combined with a custom `TenantContext` | Built-in `MultiDataSourceSqlSessionAgent` + `TenantContext` + `@Hint` routing key priority | Consistent N-way DB separation and `lenientFallback` validation via XML, Java, or hints |
@@ -1176,7 +1263,7 @@ For developers familiar with the Spring ecosystem, understanding how `aspectran-
 
 ### Architectural Philosophy & Aspectran's Strengths
 
-1.  **Transparent `Activity` Lifecycle Without Self-Invocation Pitfalls**: In Spring, calling `this.innerMethod()` bypasses `@Transactional` proxies, and mixing `SIMPLE` and `BATCH` executors in the same transaction often causes `ExecutorType` mismatch errors. Aspectran defaults to `Activity`-scoped `SqlSessionAdvice` and makes independent boundaries (`REQUIRES_NEW`, etc.) explicit via `SqlSessionTransactionTemplate`.
+1.  **Dual-Granularity Boundaries (`Activity` AOP + Lightweight `TransactionScope`-Backed `@Transactional` / Template)**: In Spring, calling `this.innerMethod()` bypasses `@Transactional` proxies, and mixing `SIMPLE` and `BATCH` executors in the same transaction often causes `ExecutorType` mismatch errors. In Aspectran, `@Transactional` gives services lightweight `TransactionScope` isolation from outer controller `try-catch` blocks, while `SqlSessionTransactionTemplate` lets you explicitly demarcate intra-bean blocks or switch to `REQUIRES_NEW` + `BATCH` without proxy self-invocation pitfalls.
 2.  **Unified Multi-`ExecutorType` Access via `SqlMapperAccess`**: Combining `MultiExecutorSqlMapperProvider` and `SqlMapperAccess` lets one DAO class naturally mix normal CRUD (`mapper()`), bulk batching (`batchMapper()`), and `PreparedStatement` reuse (`reuseMapper()`).
 3.  **Wrapper-Free HA Routing and SQL Injection Defense**: `RoutingSqlSessionAgent` includes read-before-write promotion, multi-replica round-robin pooling, closed-pool detection failover, and primary fallback, while `MyBatisSortSupport` validates dynamic sort keys against allowlists—providing production resilience with zero extra libraries.
 4.  **Lightweight Bootstrap and Minimal Dependencies**: Run mapper scanning, auditing, query monitoring, and health checks with only `aspectran-core` and `mybatis`, avoiding heavy auto-configuration startup overhead.
@@ -1185,7 +1272,6 @@ For developers familiar with the Spring ecosystem, understanding how `aspectran-
 
 Compared to the Spring ecosystem, the following areas differ in scope or require application-level wiring:
 
-*   **No Method-Annotation Transaction Propagation Attributes**: Instead of declaring `@Transactional(propagation = Propagation.REQUIRES_NEW, rollbackFor = ...)` on methods, define programmatic transaction boundaries explicitly with `SqlSessionTransactionTemplate` and `TransactionDefinition`.
 *   **No Built-in JTA / XA Two-Phase Commit (2PC) Global Transactions**: `aspectran-with-mybatis` is optimized for single-DB or routed-DB `JdbcTransactionFactory` (`Connection`) transactions and does not bundle a JTA 2PC manager (such as Atomikos or Narayana). *(Container-managed JTA requires configuring `ManagedTransactionFactory` separately.)*
 *   **No Built-in Third-Party Ecosystem Starters (Spring Boot Starter / MyBatis-Plus / PageHelper / Spring Batch / Micrometer Auto-Wiring)**: Extensive `application.yml` starter properties, Spring Batch job metadata tables, Spring Security `SecurityContextHolder` binding for `AuditorAware`, and automatic Micrometer/OpenTelemetry metric export are not bundled. Register an `AuditorAware` bean matching your authentication context and wire `MyBatisHealthCheck` or `MyBatisQueryMonitor` results into your own operational endpoints or metrics exporter.
 

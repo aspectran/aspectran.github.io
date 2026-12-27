@@ -109,7 +109,7 @@ docs:
           id: 아키텍처
           symbol: true
           categories:
-            - title: 아키텍처 및 세부 명세
+            - title: 아키텍처 철학 및 설계
               items:
                 - title: "지속 가능한 단순성을 위한 설계: Aspectran 아키텍처 철학"
                   url: /ko/why-aspectran/
@@ -117,9 +117,12 @@ docs:
                   url: /ko/docs/guides/aspectran-architecture/
                 - title: Aspectran 아키텍처 다이어그램
                   url: /ko/docs/guides/aspectran-architecture-diagrams/
-                - title: Aspectran 세부 메커니즘 및 패키지 명세 전체 보기 →
-                  url: /ko/docs/mechanisms/
-                  strong: true
+            - title: 세부 메커니즘 및 패키지 명세
+              items:
+                - title: 내부 동작 메커니즘
+                  url: /ko/docs/mechanisms/#내부-동작-메커니즘
+                - title: 패키지별 상세 명세
+                  url: /ko/docs/mechanisms/#패키지별-상세-명세
 
     - title: Aspectow
       id: aspectow
@@ -182,6 +185,8 @@ docs:
           items:
             - title: Aspectow AppMon 개요 및 아키텍처 가이드
               url: /ko/docs/aspectow/appmon-overview/
+            - title: Aspectow AppMon 구성 가이드
+              url: /ko/docs/aspectow/appmon/configuration-guide/
             - title: AppMon 대시보드 가이드
               url: /ko/docs/aspectow/appmon/dashboard-guide/
         - title: 프로토콜 및 데이터 아키텍처

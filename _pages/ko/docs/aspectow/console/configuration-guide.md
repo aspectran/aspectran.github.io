@@ -135,7 +135,7 @@ app: {
     event: {
         id: activity
         target: console
-        parameters: {
+        pointcut: {
             +: /**
             -: /nodes/**/ping        # 내부 헬스체크 핑 요청 제외
             -: /nodes/**/polling/**  # 내부 폴링 요청 제외
@@ -162,7 +162,7 @@ app: {
     event: {
         id: activity
         target: root
-        parameters: {
+        pointcut: {
             +: /**
             -: /nodes/**/ping
             -: /nodes/**/polling/**
@@ -214,19 +214,12 @@ app: {
 }
 ```
 
-### 파라미터 명세
+### Console 내장 설정 포인트 및 전체 파라미터 레퍼런스
 
-*   **`counterPersistInterval`**: 이벤트 카운터 집계 데이터를 Console DB에 저장하는 주기 (분 단위, 기본값: `5`분). `0` 설정 시 DB 저장 비활성화.
-*   **`pollingConfig`**: Long-Polling 클라이언트 접속 동작을 설정합니다 (`pollingInterval`, `sessionTimeout`).
-*   **`app`**: 모니터링할 개별 애플리케이션 단위.
-    *   **`event`**:
-        *   `id`: 이벤트 종류 (`activity`, `session`).
-        *   `target`: 대상 컨텍스트 식별자 또는 서버 컨텍스트 경로 (`netty.server/<contextName>` 또는 `tow.server/<contextName>`).
-        *   `parameters`:
-            *   `activity`인 경우: Pointcut `+`/`-` 경로 필터 (노드 간 내부 `ping`/`polling` 경로를 `-`로 제외 가능).
-            *   `session`인 경우: `usernameAttribute` (프로퍼티 경로, 예: `USER_INFO.username`), `userResolver` (커스텀 `SessionUserResolver` 구현 클래스명 또는 빈 ID).
-    *   **`metric`**: `reader` (수집 담당 `MetricReader` 구현 클래스 풀네임), `sampleInterval` (샘플링 주기 ms), `exportInterval` (외부 전송/집계 주기 ms), `heading` (`true` 시 대시보드 상단 요약 표시), `parameters` (추가 인자).
-    *   **`log`**: `file` (테일링 대상 로그 파일 경로), `sampleInterval` (테일링 간격 ms), `lastLines` (UI 접속 시 초기 로드 라인 수).
+*   **프로필별 파일 분기**: `appmon-rules.xml`이 `!prod`/`prod` 및 `!undertow`/`undertow` 프로필 조합에 따라 `appmon-config.apon`, `appmon-config-prod.apon`, `appmon-config-undertow.apon`, `appmon-config-undertow-prod.apon` 중 하나를 자동 선택합니다.
+*   **내부 제어 경로 제외**: `console` 및 `root` 컨텍스트의 `activity` 이벤트는 `pointcut` 블록에서 `/nodes/**/ping`, `/nodes/**/polling/**`을 제외(`-`)해 클러스터 제어 트래픽이 모니터링 수치에 섞이지 않도록 구성합니다.
+*   **서버 엔진별 `session` / `metric` 타겟**: Netty 기반 기본 구성에서는 `netty.server/<contextName>`과 `NettyThreadPoolMetricsReader`를, Undertow 프로필에서는 `tow.server/<contextName>`과 `UndertowThreadPoolMetricsReader`를 지정합니다.
+*   **전체 APON 스키마 및 SQL 프로파일링 명세**: `counterPersistInterval`, `pollingConfig`, `event` (`pointcut`, `profiling.sql` 포함), `metric`, `log`의 모든 세부 파라미터 및 `TracingDataSource`/`AppMonMyBatisInterceptor` 연동 방법은 **[Aspectow AppMon 구성 가이드](/ko/docs/aspectow/appmon/configuration-guide/)**를 참고하십시오.
 
 ### 3.1. 세션 사용자 추적 및 위치(국가 코드) 변환 설정
 
@@ -508,7 +501,7 @@ Console에 내장 탑재된 AppMon 모니터링 엔진은 `appmon-rules.xml`을 
 
 #### 독립형 AppMon (Standalone AppMon) 구동 방식과의 차이점
 * **Aspectow Console 환경**: `console-rules.xml`을 사용하여 노드 제어 기능(`node-rules.xml`)과 AppMon 모니터링 기능(`appmon-rules.xml`)을 동시에 활성화합니다.
-* **Console 없는 독립형 AppMon 환경**: Console UI 컨텍스트 없이 순수 모니터링 수집 노드로 구동할 경우 `console-rules.xml` 없이 **`appmon-rules.xml`만 단독으로 지정하여 실행**함으로써 자원 소모를 최소화하고 가볍게 구동할 수 있습니다.
+* **Console 없는 독립형 AppMon 환경**: Console UI 컨텍스트 없이 순수 모니터링 수집 노드로 구동할 경우 `console-rules.xml` 없이 **`appmon-rules.xml`만 단독으로 지정하여 실행**함으로써 자원 소모를 최소화하고 가볍게 구동할 수 있습니다. 단독 모드의 디렉토리 구성(`/config/appmon/`)과 실행 프로필(`appmon.standalone`) 설정은 **[Aspectow AppMon 구성 가이드](/ko/docs/aspectow/appmon/configuration-guide/)**를 참고하십시오.
 
 ### 7.4. 실시간 알림 및 Web Push 룰 (`notification-rules.xml`)
 

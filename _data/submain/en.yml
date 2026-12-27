@@ -207,6 +207,8 @@ aspectow:
           url: /en/docs/aspectow/appmon-overview/
           description: Real-time monitoring solution delivering Black-Hole & Prism Canvas traffic flow, metric sparklines & inline charts, stateless request tracking, and reverse log tailing.
       tags:
+        - title: Configuration Guide
+          url: /en/docs/aspectow/appmon/configuration-guide/
         - title: Dashboard Guide
           url: /en/docs/aspectow/appmon/dashboard-guide/
         - title: Message Protocol

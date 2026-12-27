@@ -135,7 +135,7 @@ app: {
     event: {
         id: activity
         target: console
-        parameters: {
+        pointcut: {
             +: /**
             -: /nodes/**/ping        # Ignore internal health-check ping requests
             -: /nodes/**/polling/**  # Ignore internal polling requests
@@ -162,7 +162,7 @@ app: {
     event: {
         id: activity
         target: root
-        parameters: {
+        pointcut: {
             +: /**
             -: /nodes/**/ping
             -: /nodes/**/polling/**
@@ -214,19 +214,12 @@ app: {
 }
 ```
 
-### Parameter Reference
+### Console Embedded Configuration Highlights & Full Parameter Reference
 
-*   **`counterPersistInterval`**: Interval (in minutes) at which event counters are aggregated and flushed to the Console database (default: `5`). Set to `0` to disable database persistence.
-*   **`pollingConfig`**: Configures Long-Polling behavior for fallback clients (`pollingInterval`, `sessionTimeout`).
-*   **`app`**: Monitored application scope.
-    *   **`event`**:
-        *   `id`: Event type (`activity`, `session`).
-        *   `target`: Target context identifier or server context path (`netty.server/<contextName>` or `tow.server/<contextName>`).
-        *   `parameters`:
-            *   For `activity`: Pointcut path inclusion (`+`) and exclusion (`-`) filters (exclude internal inter-node `ping`/`polling` paths with `-`).
-            *   For `session`: `usernameAttribute` (property path, e.g., `USER_INFO.username`), `userResolver` (custom `SessionUserResolver` class or bean ID).
-    *   **`metric`**: `reader` (fully qualified class name implementing `MetricReader`), `sampleInterval` (sampling interval in ms), `exportInterval` (aggregation/export interval in ms), `heading` (`true` surfaces the metric in dashboard headers), `parameters` (custom properties).
-    *   **`log`**: `file` (target log file path to tail), `sampleInterval` (tailing interval in ms), `lastLines` (initial lines loaded upon UI connection).
+*   **Profile-Based File Selection**: `appmon-rules.xml` automatically selects `appmon-config.apon`, `appmon-config-prod.apon`, `appmon-config-undertow.apon`, or `appmon-config-undertow-prod.apon` depending on `!prod`/`prod` and `!undertow`/`undertow` profiles.
+*   **Excluding Internal Control Paths**: For `console` and `root` contexts, the `activity` event uses `pointcut` to exclude `/nodes/**/ping` and `/nodes/**/polling/**` (`-`) so inter-node control traffic does not skew monitoring counts.
+*   **Engine-Specific `session` / `metric` Targets**: Specify `netty.server/<contextName>` and `NettyThreadPoolMetricsReader` for Netty (default), or `tow.server/<contextName>` and `UndertowThreadPoolMetricsReader` when running under the `undertow` profile.
+*   **Complete APON Schema & SQL Profiling Reference**: For detailed parameter specifications covering `counterPersistInterval`, `pollingConfig`, `event` (including `pointcut` and `profiling.sql`), `metric`, `log`, as well as `TracingDataSource` and `AppMonMyBatisInterceptor` setup, see the **[Aspectow AppMon Configuration Guide](/en/docs/aspectow/appmon/configuration-guide/)**.
 
 ### 3.1. Session Tracking and Geolocation (Country Code) Resolution
 
@@ -508,7 +501,7 @@ The embedded AppMon engine dynamically resolves its telemetry configuration base
 
 #### Difference from Standalone AppMon Operation
 * **Aspectow Console Environments**: Uses `console-rules.xml` to activate both node control (`node-rules.xml`) and AppMon telemetry (`appmon-rules.xml`) simultaneously.
-* **Standalone AppMon Environments**: When operating as a dedicated telemetry collector without the Console UI, specifying **`appmon-rules.xml` directly** without `console-rules.xml` minimizes footprint and overhead.
+* **Standalone AppMon Environments**: When operating as a dedicated telemetry collector without the Console UI, specifying **`appmon-rules.xml` directly** without `console-rules.xml` minimizes footprint and overhead. For standalone directory layout (`/config/appmon/`) and execution profile (`appmon.standalone`) setup, see the **[Aspectow AppMon Configuration Guide](/en/docs/aspectow/appmon/configuration-guide/)**.
 
 ### 7.4. Real-Time Notification & Web Push Rules (`notification-rules.xml`)
 
