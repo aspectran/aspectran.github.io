@@ -370,8 +370,7 @@ By configuring the `parameters` block of a `session` event, AppMon automatically
 
     Configure `userResolver` in APON using either an **Aspectran bean ID** or the **fully qualified class name**. (Even if `userResolver` is omitted, any `SessionUserResolver` bean registered in the context is automatically detected and used.)
 
-    > [!NOTE]
-    > `SessionUserResolver` is invoked uniformly from both `Activity` tracking (passing the runtime `SessionAdapter`, such as Undertow, Netty, or Servlet/Jetty `HttpSessionAdapter`) and `SessionEventReader` (passing a lightweight **read-only** `SessionAdapter` wrapping a core `Session` or `SessionSnapshot`). Therefore, implementations must rely only on standard read-only `SessionAdapter` methods (such as `getAttribute(...)`, `getAttributeNameSet()`, and `getId()`), must not call mutating operations like `setAttribute` or `invalidate` (which throw `UnsupportedOperationException` on read-only adapters), and must not cast `getAdaptee()` to a container-specific session type.
+    > 💡 **Note**: `SessionUserResolver` is invoked uniformly from both `Activity` tracking (passing the runtime `SessionAdapter`, such as Undertow, Netty, or Servlet/Jetty `HttpSessionAdapter`) and `SessionEventReader` (passing a lightweight **read-only** `SessionAdapter` wrapping a core `Session` or `SessionSnapshot`). Therefore, implementations must rely only on standard read-only `SessionAdapter` methods (such as `getAttribute(...)`, `getAttributeNameSet()`, and `getId()`), must not call mutating operations like `setAttribute` or `invalidate` (which throw `UnsupportedOperationException` on read-only adapters), and must not cast `getAdaptee()` to a container-specific session type.
 
     ```apon
     event: {
