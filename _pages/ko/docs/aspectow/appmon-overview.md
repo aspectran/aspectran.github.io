@@ -250,14 +250,15 @@ AppMon은 기본 내장 구현체로 MaxMind GeoIP2/GeoLite2 MMDB 파일(`MEMORY
     ```java
     public interface SessionUserResolver {
         @Nullable
-        String resolveUsername(@NonNull String contextName, @NonNull Session session);
+        String resolveUsername(@NonNull String contextName, @NonNull SessionAdapter sessionAdapter);
 
         @Nullable
-        default String resolveUsername(@NonNull Session session) {
-            return resolveUsername("", session);
+        default String resolveUsername(@NonNull SessionAdapter sessionAdapter) {
+            return resolveUsername("", sessionAdapter);
         }
     }
     ```
+    > 참고: `SessionEventReader` 경로에서는 코어 `Session`/`SessionSnapshot`을 감싼 읽기 전용 `SessionAdapter`가 전달되고, `Activity` 추적 경로에서는 런타임 `SessionAdapter`(Tow·Netty·Servlet/Jetty 등)가 전달되므로 구현체에서는 `getAttribute`, `getAttributeNameSet`, `getId` 같은 표준 읽기 메서드만 사용해야 합니다(`getAdaptee()` 캐스팅 및 세션 변경 메서드 사용 지양).
 2.  **선언적 프로퍼티 경로 탐색 (`usernameAttribute`)**: JavaBean 프로퍼티 경로(예: `user.account.username`)를 선언하면 세션 내 객체의 중첩 게터(`session.getAttribute("user").getAccount().getUsername()`)를 자동 탐색합니다:
     ```apon
     event: {

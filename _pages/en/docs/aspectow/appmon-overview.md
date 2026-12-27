@@ -250,14 +250,15 @@ Production enterprise systems frequently store user credentials inside complex d
     ```java
     public interface SessionUserResolver {
         @Nullable
-        String resolveUsername(@NonNull String contextName, @NonNull Session session);
+        String resolveUsername(@NonNull String contextName, @NonNull SessionAdapter sessionAdapter);
 
         @Nullable
-        default String resolveUsername(@NonNull Session session) {
-            return resolveUsername("", session);
+        default String resolveUsername(@NonNull SessionAdapter sessionAdapter) {
+            return resolveUsername("", sessionAdapter);
         }
     }
     ```
+    > Note: Because `SessionEventReader` passes a read-only `SessionAdapter` wrapping a core `Session`/`SessionSnapshot` while `Activity` tracking passes the runtime `SessionAdapter` (Tow, Netty, Servlet/Jetty, etc.), implementations must only call standard read-only methods such as `getAttribute`, `getAttributeNameSet`, and `getId`, avoiding mutating methods and `getAdaptee()` container-type casts.
 2.  **Declarative Property Path Navigation (`usernameAttribute`)**: Evaluates JavaBean nested property paths (e.g., `user.account.username`) to dynamically traverse getters (`session.getAttribute("user").getAccount().getUsername()`):
     ```apon
     event: {

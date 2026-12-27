@@ -348,7 +348,7 @@ AppMon은 애플리케이션 비즈니스 로직을 수정하지 않고도 접�
     package com.example.monitoring;
 
     import com.aspectran.aspectow.appmon.common.support.SessionUserResolver;
-    import com.aspectran.core.component.session.Session;
+    import com.aspectran.core.adapter.SessionAdapter;
     import org.jspecify.annotations.NonNull;
     import org.jspecify.annotations.Nullable;
 
@@ -356,12 +356,12 @@ AppMon은 애플리케이션 비즈니스 로직을 수정하지 않고도 접�
 
         @Override
         @Nullable
-        public String resolveUsername(@NonNull String contextName, @NonNull Session session) {
+        public String resolveUsername(@NonNull String contextName, @NonNull SessionAdapter sessionAdapter) {
             if ("admin".equals(contextName)) {
-                Object admin = session.getAttribute("ADMIN_PRINCIPAL");
+                Object admin = sessionAdapter.getAttribute("ADMIN_PRINCIPAL");
                 return (admin != null ? admin.toString() : null);
             }
-            Object member = session.getAttribute("MEMBER_ID");
+            Object member = sessionAdapter.getAttribute("MEMBER_ID");
             return (member != null ? member.toString() : null);
         }
 
@@ -369,6 +369,9 @@ AppMon은 애플리케이션 비즈니스 로직을 수정하지 않고도 접�
     ```
 
     구현체를 적용할 때는 `userResolver` 파라미터로 **Aspectran 빈 ID** 또는 **클래스 풀네임**을 지정합니다. (`userResolver`를 생략하더라도 컨텍스트에 `SessionUserResolver` 타입의 빈이 등록되어 있으면 자동으로 탐지해 사용합니다.)
+
+    > [!NOTE]
+    > `SessionUserResolver`는 `Activity` 추적 경로(Undertow·Netty·Servlet/Jetty 등의 `SessionAdapter`)뿐만 아니라 `SessionEventReader` 경로(코어 `Session` 또는 `SessionSnapshot`을 감싼 **읽기 전용** `SessionAdapter`)에서도 공통으로 호출됩니다. 따라서 구현체 내부에서는 `getAttribute(...)`, `getAttributeNameSet()`, `getId()` 같은 **표준 읽기 메서드만** 사용해야 하며, `setAttribute`/`invalidate` 등 상태 변경 메서드를 호출하거나(`UnsupportedOperationException` 발생 가능) `getAdaptee()`를 특정 컨테이너 세션 타입으로 캐스팅해서는 안 됩니다.
 
     ```apon
     event: {

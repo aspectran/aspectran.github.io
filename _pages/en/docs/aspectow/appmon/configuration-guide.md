@@ -348,7 +348,7 @@ By configuring the `parameters` block of a `session` event, AppMon automatically
     package com.example.monitoring;
 
     import com.aspectran.aspectow.appmon.common.support.SessionUserResolver;
-    import com.aspectran.core.component.session.Session;
+    import com.aspectran.core.adapter.SessionAdapter;
     import org.jspecify.annotations.NonNull;
     import org.jspecify.annotations.Nullable;
 
@@ -356,12 +356,12 @@ By configuring the `parameters` block of a `session` event, AppMon automatically
 
         @Override
         @Nullable
-        public String resolveUsername(@NonNull String contextName, @NonNull Session session) {
+        public String resolveUsername(@NonNull String contextName, @NonNull SessionAdapter sessionAdapter) {
             if ("admin".equals(contextName)) {
-                Object admin = session.getAttribute("ADMIN_PRINCIPAL");
+                Object admin = sessionAdapter.getAttribute("ADMIN_PRINCIPAL");
                 return (admin != null ? admin.toString() : null);
             }
-            Object member = session.getAttribute("MEMBER_ID");
+            Object member = sessionAdapter.getAttribute("MEMBER_ID");
             return (member != null ? member.toString() : null);
         }
 
@@ -369,6 +369,9 @@ By configuring the `parameters` block of a `session` event, AppMon automatically
     ```
 
     Configure `userResolver` in APON using either an **Aspectran bean ID** or the **fully qualified class name**. (Even if `userResolver` is omitted, any `SessionUserResolver` bean registered in the context is automatically detected and used.)
+
+    > [!NOTE]
+    > `SessionUserResolver` is invoked uniformly from both `Activity` tracking (passing the runtime `SessionAdapter`, such as Undertow, Netty, or Servlet/Jetty `HttpSessionAdapter`) and `SessionEventReader` (passing a lightweight **read-only** `SessionAdapter` wrapping a core `Session` or `SessionSnapshot`). Therefore, implementations must rely only on standard read-only `SessionAdapter` methods (such as `getAttribute(...)`, `getAttributeNameSet()`, and `getId()`), must not call mutating operations like `setAttribute` or `invalidate` (which throw `UnsupportedOperationException` on read-only adapters), and must not cast `getAdaptee()` to a container-specific session type.
 
     ```apon
     event: {
