@@ -104,7 +104,7 @@ classDiagram
 - **`siblings` (`CopyOnWriteArrayList<SiblingClassLoader>`)**:
   - 현재 로더와 수평적으로 연결된 형제 로더들의 스레드 안전한 목록입니다.
 - **`resourceIndex` (`volatile ResourceIndex`)**:
-  - 조회 시 `root`에서 너비 우선 탐색(BFS) 순서로 지연 생성되어 캐싱되는 통합 인덱스입니다. 평탄화된 `SiblingClassLoader[]` 배열 스냅샷과 통합 `HashMap<String, Object>`(단일 리소스는 `URL` 직접 저장, 중복 키는 BFS 순서의 `List<URL>` 저장)를 함께 보관하여, `findResource()` 및 `loadClassData()`가 매번 `ArrayDeque`·`Iterator`·`Enumeration`을 할당하며 모든 형제를 순회하는 대신 $O(1)$로 즉시 조회되도록 합니다. 구조 변경(`addSibling()`, `leave()`)이나 `reload()` 시 캐시가 무효화됩니다.
+  - 조회 시 `root`에서 너비 우선 탐색(BFS) 순서로 지연 생성되어 캐싱되는 통합 인덱스입니다. 평탄화된 `SiblingClassLoader[]` 배열 스냅샷과 통합 `HashMap<String, Object>`(단일 리소스는 `URL` 직접 저장, 중복 키는 BFS 순서의 `List<URL>` 저장)를 함께 보관하여, `findResource()` 및 `loadClassData()`가 매번 `ArrayDeque`·`Iterator`·`Enumeration`을 할당하며 모든 형제를 순회하는 대신 `O(1)`로 즉시 조회되도록 합니다. 구조 변경(`addSibling()`, `leave()`)이나 `reload()` 시 캐시가 무효화됩니다.
 
 ## 3. 클래스 로딩 3단계 실행 알고리즘
 
@@ -148,7 +148,7 @@ sequenceDiagram
 2. **2단계: 형제 저장소 우선 탐색 (`findLocalClass` -> `loadClassData`)**:
    - **`java.*` 패키지 조기 우회**: JVM 명세상 사용자 정의 클래스로더는 `java.*` 패키지의 클래스를 정의할 수 없으므로, `java.`로 시작하는 클래스명은 형제 탐색을 건너뛰고 즉시 3단계 부모 위임으로 넘어갑니다.
    - **예외 생성 없는 미발견 처리**: `loadClass()` 내부에서는 클래스가 없을 때 `ClassNotFoundException`을 생성·catch(스택 트레이스 캡처)하지 않고 `null`을 반환하는 [`findLocalClass(name)`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/resource/SiblingClassLoader.java#L524)를 호출해 부모 위임 클래스 로딩 시의 오버헤드를 제거합니다. 외부에서 [`findClass(name)`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/resource/SiblingClassLoader.java#L507)를 직접 호출할 때는 기존과 동일하게 `ClassNotFoundException`을 던집니다.
-   - **고속 $O(1)$ 인덱스 조회 및 버퍼 사전 할당**: [`loadClassData(name)`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/resource/SiblingClassLoader.java#L542)는 `ResourceIndex`가 비어 있거나(예: IDE 환경) 제외 규칙([`isExcluded(name)`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/resource/SiblingClassLoader.java#L283))에 해당하면 즉시 `null`을 반환합니다. 그렇지 않으면 `index.findFirst(resourceName)`으로 $O(1)$ 조회 후 `URLConnection.getContentLengthLong()` 크기를 확인하여 `readNBytes()`로 바이트코드를 읽고 [`defineClass()`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/resource/SiblingClassLoader.java#L528)를 호출합니다.
+   - **고속 `O(1)` 인덱스 조회 및 버퍼 사전 할당**: [`loadClassData(name)`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/resource/SiblingClassLoader.java#L542)는 `ResourceIndex`가 비어 있거나(예: IDE 환경) 제외 규칙([`isExcluded(name)`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/resource/SiblingClassLoader.java#L283))에 해당하면 즉시 `null`을 반환합니다. 그렇지 않으면 `index.findFirst(resourceName)`으로 `O(1)` 조회 후 `URLConnection.getContentLengthLong()` 크기를 확인하여 `readNBytes()`로 바이트코드를 읽고 [`defineClass()`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/resource/SiblingClassLoader.java#L528)를 호출합니다.
 3. **3단계: 상위 위임 (최후의 수단)**:
    - 형제 로더들의 경로 어디에서도 바이트코드가 발견되지 않거나, `java.*` 패키지이거나, 명시적으로 제외된 클래스인 경우 최상위 부모([`root.getParent()`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/resource/SiblingClassLoader.java#L478))에게 위임합니다. 일반 클래스는 `parent.loadClass(name)`을 직접 호출하고(배열 타입 디스크립터는 `Class.forName` 사용), JDK 표준 API나 호스트 컨테이너 클래스를 안전하게 로드합니다.
 
