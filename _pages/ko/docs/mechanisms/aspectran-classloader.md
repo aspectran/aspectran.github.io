@@ -42,7 +42,7 @@ graph TD
 
 ## 2. `SiblingClassLoader`의 내부 아키텍처 및 계층 구조
 
-[`SiblingClassLoader`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/resource/SiblingClassLoader.java)는 병렬 클래스 로딩([`ClassLoader.registerAsParallelCapable()`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/resource/SiblingClassLoader.java#L59))을 완벽히 지원하며, 다음과 같은 내부 구조를 가집니다.
+[`SiblingClassLoader`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/resource/SiblingClassLoader.java)는 병렬 클래스 로딩([`ClassLoader.registerAsParallelCapable()`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/resource/SiblingClassLoader.java#L68))을 완벽히 지원하며, 다음과 같은 내부 구조를 가집니다.
 
 ```mermaid
 classDiagram
@@ -57,68 +57,81 @@ classDiagram
         -String resourceLocation
         -ResourceManager resourceManager
         -List~SiblingClassLoader~ siblings
-        -Set~String~ excludeClassNames
-        -Set~String~ excludePackageNames
-        -int reloadedCount
+        -volatile Set~String~ excludeClassNames
+        -volatile Set~String~ excludePackageNames
+        -AtomicInteger reloadedCount
+        -volatile ResourceIndex resourceIndex
         +loadClass(String, boolean) Class
         +findClass(String) Class
         +reload()
         +excludePackage(String...)
         +excludeClass(String...)
     }
+    class ResourceIndex {
+        -SiblingClassLoader[] siblings
+        -Map~String, Object~ entries
+        +findFirst(String) URL
+        +findAll(String) Enumeration~URL~
+    }
     class ResourceManager {
-        <<interface>>
-        +getResourceEntries() ResourceEntries
-        +findResource(String) URL
+        -ResourceEntries resourceEntries
+        +getResource(String) URL
+        +reset()
         +release()
     }
     class LocalResourceManager {
-        -File baseDir
-        -JarFile jarFile
-        +scan()
+        -String resourceLocation
+        -File workResourceDir
+        -File workResourceFile
+        +reset()
+        +release()
     }
 
     ClassLoader <|-- SiblingClassLoader
     SiblingClassLoader o-- SiblingClassLoader : siblings
+    SiblingClassLoader *-- ResourceIndex : root cache
     SiblingClassLoader --> ResourceManager
-    ResourceManager <|.. LocalResourceManager
+    ResourceManager <|-- LocalResourceManager
 ```
 
 ### 1) 핵심 필드 및 역할
-- **`root`**: 형제 그룹 전체의 최상위 앵커 역할을 하는 루트 클래스로더입니다. 부모 클래스로더와의 최종 위임 창구 역할을 전담합니다.
+- **`root`**: 형제 그룹 전체의 최상위 앵커 역할을 하는 루트 클래스로더입니다. 부모 클래스로더와의 최종 위임 창구 역할을 전담하며, 통합 리소스 캐시인 `resourceIndex`를 보유합니다.
 - **`firstborn`**: 부모의 첫 번째 자식 여부를 나타내는 플래그로, 오직 첫째(firstborn) 로더만이 다른 형제 로더들을 추가 생성하고 관리할 수 있는 권한을 갖습니다.
 - **`resourceLocation`**: 해당 클래스로더 인스턴스가 전담하여 감시하고 클래스를 로드할 물리적 파일 시스템 경로(특정 디렉토리 또는 단일 JAR 파일)입니다.
-- **[`ResourceManager`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/resource/ResourceManager.java)**:
+- **[`ResourceManager`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/resource/ResourceManager.java) / [`LocalResourceManager`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/resource/LocalResourceManager.java)**:
   - 지정된 `resourceLocation`을 스캔하여 클래스 파일과 리소스를 메모리에 인덱싱([`ResourceEntries`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/resource/ResourceEntries.java))하고 고속 검색을 지원하는 전용 리소스 관리자입니다.
+  - `LocalResourceManager`는 JAR 파일 스캔(`findResourceFromJAR`) 시 파일 잠금을 피하기 위해 임시 작업 디렉터리(`_resource_*`)로 복사하되, JAR당 `jarUrlPrefix`를 1회만 사전 계산해 엔트리마다 반복되던 `file.toURI()` 시스템 콜을 제거하고, `release()` 호출 시 이전 임시 작업 파일을 즉시 정리합니다.
 - **`siblings` (`CopyOnWriteArrayList<SiblingClassLoader>`)**:
   - 현재 로더와 수평적으로 연결된 형제 로더들의 스레드 안전한 목록입니다.
+- **`resourceIndex` (`volatile ResourceIndex`)**:
+  - 조회 시 `root`에서 너비 우선 탐색(BFS) 순서로 지연 생성되어 캐싱되는 통합 인덱스입니다. 평탄화된 `SiblingClassLoader[]` 배열 스냅샷과 통합 `HashMap<String, Object>`(단일 리소스는 `URL` 직접 저장, 중복 키는 BFS 순서의 `List<URL>` 저장)를 함께 보관하여, `findResource()` 및 `loadClassData()`가 매번 `ArrayDeque`·`Iterator`·`Enumeration`을 할당하며 모든 형제를 순회하는 대신 $O(1)$로 즉시 조회되도록 합니다. 구조 변경(`addSibling()`, `leave()`)이나 `reload()` 시 캐시가 무효화됩니다.
 
 ## 3. 클래스 로딩 3단계 실행 알고리즘
 
-[`loadClass(String name, boolean resolve)`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/resource/SiblingClassLoader.java#L443) 메서드는 세밀하게 조정된 동기화 블록([`getClassLoadingLock(name)`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/resource/SiblingClassLoader.java#L444)) 안에서 3단계로 실행됩니다.
+[`loadClass(String name, boolean resolve)`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/resource/SiblingClassLoader.java#L462) 메서드는 세밀하게 조정된 동기화 블록([`getClassLoadingLock(name)`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/resource/SiblingClassLoader.java#L463)) 안에서 3단계로 실행됩니다.
 
 ```mermaid
 sequenceDiagram
     autonumber
     participant App as Application / Core
     participant SCL as SiblingClassLoader
-    participant Siblings as All Siblings (ResourceManager)
+    participant Index as Root ResourceIndex
     participant Parent as Parent ClassLoader
 
     App->>SCL: loadClass("com.example.MyService")
-
+    
     Note over SCL: 1단계: 캐시 확인
     SCL->>SCL: findLoadedClass(name)
     alt 이미 로드된 경우
         SCL-->>App: 로드된 Class<?> 반환
     end
 
-    Note over SCL,Siblings: 2단계: 형제 우선 탐색 (Sibling-First)
-    SCL->>SCL: isExcluded(name) 검사
-    alt 제외 대상이 아닌 경우
-        SCL->>Siblings: ResourceManager.findResources(resourceName, getAllSiblings())
+    Note over SCL,Index: 2단계: 형제 우선 탐색 (java.* 조기 위임)
+    SCL->>SCL: !name.startsWith("java.") 확인
+    alt java.*가 아닌 경우
+        SCL->>Index: findLocalClass -> loadClassData (O(1) ResourceIndex.findFirst)
         alt 바이트코드 발견
-            Siblings-->>SCL: byte[] classData
+            Index-->>SCL: byte[] classData (Content-Length 기반 readNBytes)
             SCL->>SCL: defineClass(name, classData, 0, length)
             SCL-->>App: 정의된 Class<?> 반환
         end
@@ -132,23 +145,24 @@ sequenceDiagram
 
 1. **1단계: 로컬 캐시 조회 (`findLoadedClass`)**:
    JVM 내부 캐시에 이미 로드된 클래스인지 확인합니다. 이미 존재하면 즉시 반환합니다.
-2. **2단계: 형제 저장소 우선 탐색 (`findClass` -> `loadClassData`)**:
-   - 제외 규칙([`isExcluded(name)`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/resource/SiblingClassLoader.java#L271))에 걸리지 않는 경우, 모든 형제 로더([`getAllSiblings()`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/resource/SiblingClassLoader.java#L505))의 `ResourceManager`를 순회하며 바이트코드를 읽어옵니다.
-   - 바이트코드가 발견되면 즉시 [`defineClass()`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/resource/SiblingClassLoader.java#L484)를 호출하여 현재 로더에 새 클래스를 동적으로 정의합니다.
+2. **2단계: 형제 저장소 우선 탐색 (`findLocalClass` -> `loadClassData`)**:
+   - **`java.*` 패키지 조기 우회**: JVM 명세상 사용자 정의 클래스로더는 `java.*` 패키지의 클래스를 정의할 수 없으므로, `java.`로 시작하는 클래스명은 형제 탐색을 건너뛰고 즉시 3단계 부모 위임으로 넘어갑니다.
+   - **예외 생성 없는 미발견 처리**: `loadClass()` 내부에서는 클래스가 없을 때 `ClassNotFoundException`을 생성·catch(스택 트레이스 캡처)하지 않고 `null`을 반환하는 [`findLocalClass(name)`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/resource/SiblingClassLoader.java#L524)를 호출해 부모 위임 클래스 로딩 시의 오버헤드를 제거합니다. 외부에서 [`findClass(name)`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/resource/SiblingClassLoader.java#L507)를 직접 호출할 때는 기존과 동일하게 `ClassNotFoundException`을 던집니다.
+   - **고속 $O(1)$ 인덱스 조회 및 버퍼 사전 할당**: [`loadClassData(name)`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/resource/SiblingClassLoader.java#L542)는 `ResourceIndex`가 비어 있거나(예: IDE 환경) 제외 규칙([`isExcluded(name)`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/resource/SiblingClassLoader.java#L283))에 해당하면 즉시 `null`을 반환합니다. 그렇지 않으면 `index.findFirst(resourceName)`으로 $O(1)$ 조회 후 `URLConnection.getContentLengthLong()` 크기를 확인하여 `readNBytes()`로 바이트코드를 읽고 [`defineClass()`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/resource/SiblingClassLoader.java#L528)를 호출합니다.
 3. **3단계: 상위 위임 (최후의 수단)**:
-   - 형제 로더들의 경로 어디에서도 바이트코드가 발견되지 않거나 명시적으로 제외된 클래스인 경우, 최상위 부모([`root.getParent()`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/resource/SiblingClassLoader.java#L456))에게 위임하여 JDK 표준 API(`java.lang.*`)나 호스트 컨테이너 클래스를 안전하게 로드합니다.
+   - 형제 로더들의 경로 어디에서도 바이트코드가 발견되지 않거나, `java.*` 패키지이거나, 명시적으로 제외된 클래스인 경우 최상위 부모([`root.getParent()`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/resource/SiblingClassLoader.java#L478))에게 위임합니다. 일반 클래스는 `parent.loadClass(name)`을 직접 호출하고(배열 타입 디스크립터는 `Class.forName` 사용), JDK 표준 API나 호스트 컨테이너 클래스를 안전하게 로드합니다.
 
 ## 4. 클래스 충돌 방지를 위한 제외 규칙 (Exclusion)
 
-형제 우선 모델을 무분별하게 적용할 경우, 여러 모듈이 공통으로 사용하는 기반 라이브러리(예: `org.slf4j.Logger`, 서블릿 API 등)가 각 형제 로더에 제각각 로드되어 서로 다른 클래스 로더에 의해 정의되는 문제가 발생합니다. 이 경우 클래스 패키지와 이름이 완전히 동일하더라도 JVM은 별개의 클래스로 취급하여 상호 참조 시 심각한 [`ClassCastException`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/resource/SiblingClassLoader.java#L43)을 발생시킵니다.
+형제 우선 모델을 무분별하게 적용할 경우, 여러 모듈이 공통으로 사용하는 기반 라이브러리(예: `org.slf4j.Logger`, 서블릿 API 등)가 각 형제 로더에 제각각 로드되어 서로 다른 클래스 로더에 의해 정의되는 문제가 발생합니다. 이 경우 클래스 패키지와 이름이 완전히 동일하더라도 JVM은 별개의 클래스로 취급하여 상호 참조 시 심각한 `ClassCastException`을 발생시킵니다.
 
-`SiblingClassLoader`는 이를 방어하기 위해 정교한 제외 메커니즘을 지원합니다:
-- **패키지 단위 제외 ([`excludePackage`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/resource/SiblingClassLoader.java#L233))**:
+`SiblingClassLoader`는 이를 방어하기 위해 동기화된 불변 스냅샷(`volatile` + `Set.copyOf(...)`) 기반의 스레드 안전한 제외 메커니즘을 지원합니다:
+- **패키지 단위 제외 ([`excludePackage`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/resource/SiblingClassLoader.java#L245))**:
   ```java
   classLoader.excludePackage("org.slf4j", "jakarta.servlet");
   ```
   지정된 패키지에 속한 클래스는 형제 탐색 단계를 완전히 건너뛰고 항상 부모 클래스로더로 직행하여 로드되므로, 애플리케이션 전역에서 해당 라이브러리의 클래스 단일성(Uniqueness)이 철저히 보장됩니다.
-- **클래스 단위 제외 ([`excludeClass`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/resource/SiblingClassLoader.java#L251))**:
+- **클래스 단위 제외 ([`excludeClass`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/resource/SiblingClassLoader.java#L264))**:
   특정 FQCN 클래스명에 대해서만 개별적으로 제외를 적용할 수 있습니다.
 
 ## 5. 무중단 핫 리로딩(`reload()`)과 메모리 수거
@@ -157,35 +171,32 @@ sequenceDiagram
 
 ```mermaid
 graph TD
-    Trigger[ContextReloadingTimer 변경 감지] --> Reload[SiblingClassLoader.reload 호출]
+    Trigger[ContextReloadingTimer 변경 감지] --> Mode{리로드 모드?}
 
-    subgraph Phase1["1단계: 기존 리소스 및 로더 해제"]
-        ReleaseRM[ResourceManager.release<br/>열려있는 JAR 파일 및 스트림 닫기]
-        DropSiblings[siblings.clear<br/>기존 형제 로더 참조 해제]
+    subgraph SoftMode["Soft Reload: SiblingClassLoader.reload()"]
+        Invalidate[루트 ResourceIndex 캐시 무효화]
+        ReleaseRM[ResourceManager 리셋 및 구 임시 JAR 정리]
+        LeaveSiblings[leave(): 비첫째 형제 로더 분리]
+        Rescan[디렉터리 재스캔 및 신규 형제 항목 재등록]
+        Invalidate --> ReleaseRM --> LeaveSiblings --> Rescan
     end
 
-    subgraph Phase2["2단계: 신규 형제 그룹 생성"]
-        NewSCL[New SiblingClassLoader 생성]
-        ScanNew[신규 파일 시스템 스캔 및 인덱싱]
-    end
-
-    subgraph Phase3["3단계: 가비지 컬렉션 (GC)"]
+    subgraph HardMode["Hard Reload: 신규 SiblingClassLoader 생성"]
+        NewSCL[신규 SiblingClassLoader 그룹 생성]
         OldClassLoader[구버전 ClassLoader 및 Class 객체<br/>참조 제거로 인한 완벽한 GC 수거]
+        NewSCL --> OldClassLoader
     end
 
-    Reload --> Phase1
-    Phase1 --> Phase2
-    Phase2 --> Phase3
+    Mode -->|Soft| SoftMode
+    Mode -->|Hard| HardMode
 ```
 
-- **클래스로더 그룹 전체 폐기**:
-  자바 가상 머신 사양상 한 번 로드된 `Class<?>` 객체 자체는 재정의할 수 없습니다. 따라서 `SiblingClassLoader`의 [`reload()`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/resource/SiblingClassLoader.java#L408)는 기존 형제 로더들의 리소스 매니저를 닫고(`rm.release()`), 기존 로더들을 참조 목록에서 제거([`leave()`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/resource/SiblingClassLoader.java#L423))합니다.
-- **신규 로더 그룹 인스턴스화**:
-  새로운 버전의 파일들을 읽어 들일 완전히 새로운 `SiblingClassLoader` 그룹을 생성합니다.
-- **메모리 누수 방지**:
-  이전 클래스를 로드했던 구버전 클래스로더에 대한 참조가 끊어지면서, 해당 로더가 로드했던 모든 구버전 클래스 메타스페이스(Metaspace) 메모리가 가비지 컬렉터(GC)에 의해 깨끗하게 수거됩니다.
-- **리로딩 카운터 ([`reloadedCount`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/resource/SiblingClassLoader.java#L87))**:
-  해당 클래스로더 그룹이 몇 번 갱신되었는지를 추적하여 모니터링 메트릭으로 제공합니다.
+- **Soft 리로드 (`SiblingClassLoader.reload()`)**:
+  `root` 락으로 동기화된 [`reload()`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/resource/SiblingClassLoader.java#L394)는 먼저 루트의 캐시된 `ResourceIndex`를 무효화([`invalidateResourceIndex()`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/resource/SiblingClassLoader.java#L670))한 뒤, 첫째(firstborn) 체인을 따라 각 `ResourceManager.reset()`을 호출하고(`LocalResourceManager.release()`에서 이전 임시 JAR 파일 즉시 삭제), [`leave()`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/resource/SiblingClassLoader.java#L441)로 비첫째 형제 JAR 로더를 정리한 다음 디렉터리를 재스캔하여 새 형제 항목을 구성합니다. 이후 다음 리소스 조회 시 `ResourceIndex`가 지연 재구축됩니다.
+- **Hard 리로드 (클래스로더 그룹 전체 교체 및 메타스페이스 GC)**:
+  자바 가상 머신 사양상 같은 클래스로더에 한 번 로드된 `Class<?>` 객체 자체는 재정의할 수 없습니다. 따라서 바이트코드 교체가 필요한 경우(`reloadMode: "hard"`) 컨텍스트 빌더가 기존 `SiblingClassLoader`에 대한 참조를 끊고, 디스크에서 최신 바이트코드를 새로 읽는 완전히 새로운 `SiblingClassLoader` 그룹을 인스턴스화합니다. 이전 클래스를 로드했던 구버전 클래스로더에 대한 참조가 끊어지면서, 해당 로더와 메타스페이스(Metaspace) 메모리는 가비지 컬렉터(GC)에 의해 깨끗하게 수거되어 메모리 누수를 방지합니다.
+- **리로딩 카운터 ([`reloadedCount`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/resource/SiblingClassLoader.java#L96))**:
+  해당 클래스로더 인스턴스가 몇 번 갱신되었는지를 `AtomicInteger`로 원자적으로 추적하여 `toString()` 모니터링 메트릭으로 제공합니다.
 
 > 🔍 **관련 세부 메커니즘**
 > - 클래스로더의 `reload()`를 주기적으로 트리거하는 전체 감시 메커니즘은 [Aspectran 자동 리로딩 메커니즘](/ko/docs/mechanisms/aspectran-reloading-mechanism/) 문서를 참고하십시오.

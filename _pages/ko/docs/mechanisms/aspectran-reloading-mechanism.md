@@ -29,7 +29,7 @@ graph TD
     subgraph Monitoring ["리소스 감시 서브시스템"]
         Timer["ContextReloadingTimer<br/>(ScheduledExecutorService)"]
         Task["ContextReloadingTask<br/>(Runnable)"]
-        Map["modifiedTimeMap<br/>(경로: lastModified)"]
+        List["resourceMap / resourceList<br/>(MonitoredResource: File + lastModified)"]
     end
 
     subgraph Lifecycle ["수명주기 및 빌더 서브시스템"]
@@ -42,8 +42,8 @@ graph TD
 
     Config -->|주기/모드 주입| Builder
     Builder -->|start| Timer
-    Timer -->|scheduleAtFixedRate| Task
-    Task -->|타임스탬프 추적| Map
+    Timer -->|scheduleWithFixedDelay| Task
+    Task -->|타임스탬프 추적| List
     Task -->|Quiet Period 충족 시 restart 호출| RootLifeCycle
     RootLifeCycle -->|1. stop & destroy| OldContext
     RootLifeCycle -->|2. reload/recreate| ClassLoader
@@ -79,16 +79,16 @@ context: {
 `ContextReloadingTimer`는 백그라운드 스케줄링을 관할하는 관리자 클래스입니다.
 
 *   **독립적 데몬 스레드 운용**: `CustomizableThreadFactory("ContextReloading-")`를 사용하여 데몬 스레드로 동작하는 `SingleThreadScheduledExecutor`를 생성합니다. 애플리케이션의 정상 종료를 방해하지 않습니다.
-*   **고정 주기 스케줄링**: `executor.scheduleAtFixedRate(task, 0, scanIntervalSeconds, TimeUnit.SECONDS)`를 통해 설정된 주기마다 `ContextReloadingTask`의 검사 루프를 구동합니다.
-*   **자원 관리**: 컨텍스트 빌더가 정지하거나 재시작될 때 `stop()`을 호출하여 기존 스케줄러를 `shutdownNow()`로 안전하게 중단하고 자원을 회수합니다.
+*   **고정 지연 스케줄링 (`scheduleWithFixedDelay`)**: `executor.scheduleWithFixedDelay(task, scanIntervalSeconds, scanIntervalSeconds, TimeUnit.SECONDS)`를 통해 `ContextReloadingTask`를 구동합니다. 초기 지연(`initialDelay`)을 `scanIntervalSeconds`로 두어 초기화 직후(`t = 0`)의 불필요한 중복 스캔을 생략하며, 스캔이나 재시작이 주기보다 오래 걸려도 대기 없이 연속 실행이 몰리는 것을 방지합니다.
+*   **안전한 종료 관리 (`synchronized start()` / `stop()`)**: `start()`와 `stop()`을 `synchronized`로 보호합니다. 컨텍스트 빌더가 정지하거나 재시작될 때 `stop()`은 `shutdownNow()` 대신 `executor.shutdown()`을 호출하여, 타이머 스레드(`ContextReloading-`) 자신이 `restart()`를 수행하는 도중에 자기 스레드에 interrupt 플래그가 설정되지 않도록 합니다.
 
 ### 다. ContextReloadingTask
 
 `ContextReloadingTask`는 실제 파일 시스템 및 클래스패스 리소스의 타임스탬프를 감시하고 재시작 명령을 하달하는 `Runnable` 구현체입니다.
 
-*   **`modifiedTimeMap`**: 감시 대상 파일의 절대 경로를 Key로, 해당 파일의 마지막 수정 시각(`lastModified`)을 Value로 저장하는 해시 맵을 유지합니다.
-*   **스마트 리소스 해석 (`setResources`)**: 클래스로더에서 전달된 `URL`이 `jar:` 프로토콜인 경우 `JarURLConnection.getJarFileURL()`을 통해 JAR 아카이브 파일 자체를 파일시스템 `File` 객체로 역추적하여 모니터링 대상으로 등록합니다.
-*   **2단계 상태 머신**: 파일 변경이 감지되었을 때 즉시 재시작하지 않고 `changeDetectedInPreviousRun` 플래그를 이용해 고요한 기간(Quiet Period)을 검증합니다.
+*   **`resourceMap` & `resourceList` (`MonitoredResource`)**: 감시 대상 파일의 절대 `File` 참조와 원시 타입 `long lastModified`를 경량 객체 `MonitoredResource`에 보관하고, 중복 등록 방지용 맵(`resourceMap`)과 순차 스캔용 `ArrayList`(`resourceList`)로 관리합니다. 주기적 스캔 시 인덱스 기반 루프를 돌아 매 스캔마다의 `File` 객체 할당, `Iterator` 할당, `Long` 박싱/언박싱을 완전히 제거합니다.
+*   **중복 제거 리소스 해석 (`setResources` & `addResource`)**: 클래스로더에서 전달된 `URL`이 `jar:` 프로토콜인 경우 `!/` 앞의 JAR 접두사를 `Set<String>`으로 먼저 중복 제거한 뒤, JAR당 1회만 `JarURLConnection.getJarFileURL()`로 물리적 JAR `File`을 역추적합니다. 또한 `addResource()`는 `absFile.lastModified()`를 먼저 검사(`lastModified != 0L || absFile.exists()`)해 기존 파일의 불필요한 `exists()` 시스템 콜을 줄입니다.
+*   **2단계 상태 머신**: 파일 변경이 감지되었을 때 즉시 재시작하지 않고 `changeDetectedInPreviousRun` 플래그를 이용해 고요한 기간(Quiet Period)을 검증하며, `volatile boolean restarting`으로 중복 재시작 진입을 차단합니다.
 
 ### 라. ActivityContextBuilder 연계
 
@@ -117,28 +117,39 @@ Aspectran은 단순히 정적인 파일 목록만 감시하는 것이 아니라,
 
 ```java
 public void setResources(Enumeration<URL> resources) {
-    if (resources != null) {
-        while (resources.hasMoreElements()) {
-            URL url = resources.nextElement();
-            try {
-                File file;
-                if (URL_PROTOCOL_JAR.equals(url.getProtocol())) {
-                    JarURLConnection conn = (JarURLConnection)url.openConnection();
-                    URL jarFileUrl = conn.getJarFileURL();
-                    file = new File(jarFileUrl.toURI());
-                } else {
-                    file = new File(url.toURI());
+    if (resources == null) {
+        return;
+    }
+    Set<String> seenJarPrefixes = new HashSet<>();
+    while (resources.hasMoreElements()) {
+        URL url = resources.nextElement();
+        try {
+            File file;
+            if (URL_PROTOCOL_JAR.equals(url.getProtocol())) {
+                // 동일 JAR 내 수많은 엔트리마다 JarURLConnection을 열지 않도록 먼저 중복 제거
+                String path = url.getPath();
+                int sepIndex = path.indexOf(JAR_URL_SEPARATOR);
+                if (sepIndex != -1) {
+                    String jarPrefix = path.substring(0, sepIndex);
+                    if (!seenJarPrefixes.add(jarPrefix)) {
+                        continue;
+                    }
                 }
-                addResource(file);
-            } catch (Exception e) {
-                logger.error("Failed to inspect resource for context reloading: {}", url, e);
+                JarURLConnection conn = (JarURLConnection)url.openConnection();
+                URL jarFileUrl = conn.getJarFileURL();
+                file = new File(jarFileUrl.toURI());
+            } else {
+                file = new File(url.toURI());
             }
+            addResource(file);
+        } catch (Exception e) {
+            logger.error("Failed to inspect resource for context reloading: {}", url, e);
         }
     }
 }
 ```
 
-JAR URL(`jar:file:/app/lib/my-plugin.jar!/META-INF/...`)이 입력되면, 내부 엔트리가 아닌 물리적 호스트 파일인 `my-plugin.jar` 파일의 URI를 추출하여 `File` 객체로 변환합니다. 이를 통해 외부에서 새 버전의 JAR를 덮어쓰기만 해도 리로딩 타이머가 JAR 파일의 수정 시각 변화를 포착하게 됩니다.
+JAR URL(`jar:file:/app/lib/my-plugin.jar!/META-INF/...`)이 입력되면, `!/` 앞의 JAR 접두사를 기준으로 중복을 제거하여 아카이브당 한 번만 물리적 호스트 파일인 `my-plugin.jar`의 URI를 추출해 `File` 객체로 변환합니다. 이를 통해 수천~수만 개 엔트리에 대한 불필요한 연결·시스템 콜 없이도 외부에서 새 버전의 JAR를 덮어썼을 때 JAR 파일의 수정 시각 변화를 즉각 포착할 수 있습니다.
 
 > 💡 **참고**\
 > IDE 개발 환경(Eclipse, IntelliJ 등)에서 테스트를 실행할 때 `ActivityContext.class`가 JAR가 아닌 일반 디렉터리(`target/classes` 등)에서 로드되면, 클래스 중복 로딩 충돌을 방지하기 위해 빌더가 `resourceLocations` 지정을 자동으로 바이패스하도록 설계되어 있습니다.
@@ -179,7 +190,7 @@ sequenceDiagram
 ```java
 @Override
 public void run() {
-    if (restarting || modifiedTimeMap.isEmpty()) {
+    if (restarting || resourceList.isEmpty()) {
         return;
     }
 
@@ -201,7 +212,7 @@ public void run() {
 ```
 
 1.  **초기 검사 및 변경 포착 (`changed == true`)**:
-    등록된 리소스 중 하나라도 `file.lastModified()`가 기존 기록과 달라지면 `entry.setValue(lastModifiedTime)`로 타임스탬프를 갱신하고 `changed = true`를 반환합니다. 태스크는 `changeDetectedInPreviousRun = true`만 마킹하고 조용히 실행을 마칩니다.
+    등록된 `MonitoredResource` 중 하나라도 `resource.file.lastModified()`가 기존 기록과 달라지면 `resource.lastModified = lastModifiedTime`으로 타임스탬프를 갱신하고 `changed = true`를 반환합니다. 태스크는 `changeDetectedInPreviousRun = true`만 마킹하고 조용히 실행을 마칩니다.
 2.  **연쇄 변경 대기**:
     빌드 도구가 계속해서 파일을 기록하는 동안에는 주기마다 `changed == true`가 유지되므로 재시작이 계속 연기됩니다.
 3.  **고요한 기간 충족 (`changed == false && changeDetectedInPreviousRun == true`)**:
@@ -251,7 +262,7 @@ contextReloadingTimer = new ContextReloadingTimer(
 
 ```java
 // AbstractServiceLifeCycle.java
-Assert.state(isRootService(), "Only the root service can be restarted");
+Assert.state(isRootService(), "Must be a root service to restart");
 ```
 
 ### 왜 부분 재시작(Partial Restart)을 배제하는가?
@@ -339,7 +350,7 @@ sequenceDiagram
 
     Task->>Root: restart("Resource file changes...")
     activate Root
-
+    
     Note over Root: 1. 서비스 중단 단계 (Stop)
     Root->>Ctx: destroy()
     activate Ctx

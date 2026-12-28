@@ -29,7 +29,7 @@ graph TD
     subgraph Monitoring ["Resource Monitoring Subsystem"]
         Timer["ContextReloadingTimer<br/>(ScheduledExecutorService)"]
         Task["ContextReloadingTask<br/>(Runnable)"]
-        Map["modifiedTimeMap<br/>(Path: lastModified)"]
+        List["resourceMap / resourceList<br/>(MonitoredResource: File + lastModified)"]
     end
 
     subgraph Lifecycle ["Lifecycle & Builder Subsystem"]
@@ -42,8 +42,8 @@ graph TD
 
     Config -->|Inject interval/mode| Builder
     Builder -->|start| Timer
-    Timer -->|scheduleAtFixedRate| Task
-    Task -->|Track timestamps| Map
+    Timer -->|scheduleWithFixedDelay| Task
+    Task -->|Track timestamps| List
     Task -->|Invoke restart upon Quiet Period| RootLifeCycle
     RootLifeCycle -->|1. stop & destroy| OldContext
     RootLifeCycle -->|2. reload/recreate| ClassLoader
@@ -79,16 +79,16 @@ context: {
 `ContextReloadingTimer` is the manager class in charge of background scheduling.
 
 *   **Independent Daemon Thread Operation**: Uses `CustomizableThreadFactory("ContextReloading-")` to create a `SingleThreadScheduledExecutor` operating as a daemon thread, preventing it from interfering with graceful application termination.
-*   **Fixed-Rate Scheduling**: Drives the inspection loop of `ContextReloadingTask` at configured intervals via `executor.scheduleAtFixedRate(task, 0, scanIntervalSeconds, TimeUnit.SECONDS)`.
-*   **Resource Management**: When the context builder stops or restarts, it calls `stop()` to safely interrupt the existing scheduler via `shutdownNow()` and reclaim resources.
+*   **Fixed-Delay Scheduling**: Drives the inspection loop of `ContextReloadingTask` via `executor.scheduleWithFixedDelay(task, scanIntervalSeconds, scanIntervalSeconds, TimeUnit.SECONDS)`. Using `scanIntervalSeconds` as the initial delay skips a redundant immediate scan right after setup timestamps are recorded, and fixed-delay scheduling prevents catch-up scan bursts if a scan or restart takes longer than the interval.
+*   **Safe Shutdown Management (`synchronized start()` / `stop()`)**: `start()` and `stop()` are synchronized to guard executor transitions. When the context builder stops or restarts, `stop()` shuts down the existing scheduler cleanly via `executor.shutdown()` (rather than `shutdownNow()`) so that a restart invoked by the `ContextReloading-` timer thread itself is never self-interrupted mid-teardown or rebuild.
 
 ### C. ContextReloadingTask
 
 `ContextReloadingTask` is a `Runnable` implementation that monitors timestamps of physical filesystem and classpath resources and issues restart commands.
 
-*   **`modifiedTimeMap`**: Maintains a hash map storing the absolute path of monitored files as Key and the file's last modified timestamp (`lastModified`) as Value.
-*   **Smart Resource Resolution (`setResources`)**: When a `URL` provided by the classloader uses the `jar:` protocol, it traces back to the JAR archive file itself on the filesystem as a `File` object via `JarURLConnection.getJarFileURL()` and registers it as a monitoring target.
-*   **Two-Phase State Machine**: When file modifications are detected, it does not restart immediately; instead, it verifies the Quiet Period using the `changeDetectedInPreviousRun` flag.
+*   **`resourceMap` & `resourceList` (`MonitoredResource`)**: Stores each monitored file's cached absolute `File` reference and primitive `long lastModified` timestamp inside a lightweight `MonitoredResource` object tracked by both a deduplicating path map (`resourceMap`) and a contiguous `ArrayList` (`resourceList`). Periodic scans iterate `resourceList` by index with zero per-scan `File` allocations, zero `Iterator` allocations, and zero `Long` boxing/unboxing.
+*   **Deduplicated Resource Resolution (`setResources` & `addResource`)**: When `URL` entries provided by the classloader use the `jar:` protocol, `setResources()` extracts the JAR prefix preceding `!/"` and deduplicates it via a `Set<String>` before opening a `JarURLConnection`, resolving each physical JAR `File` only once even across thousands of entries. `addResource()` inspects `absFile.lastModified()` first (`lastModified != 0L || absFile.exists()`) to avoid an extra `exists()` stat syscall for existing files.
+*   **Two-Phase State Machine**: When file modifications are detected, it does not restart immediately; instead, it verifies the Quiet Period using the `changeDetectedInPreviousRun` flag and guards concurrent execution with `volatile boolean restarting`.
 
 ### D. ActivityContextBuilder Integration
 
@@ -117,28 +117,39 @@ Resources located in `<resourceLocations>` paths specified in `SiblingClassLoade
 
 ```java
 public void setResources(Enumeration<URL> resources) {
-    if (resources != null) {
-        while (resources.hasMoreElements()) {
-            URL url = resources.nextElement();
-            try {
-                File file;
-                if (URL_PROTOCOL_JAR.equals(url.getProtocol())) {
-                    JarURLConnection conn = (JarURLConnection)url.openConnection();
-                    URL jarFileUrl = conn.getJarFileURL();
-                    file = new File(jarFileUrl.toURI());
-                } else {
-                    file = new File(url.toURI());
+    if (resources == null) {
+        return;
+    }
+    Set<String> seenJarPrefixes = new HashSet<>();
+    while (resources.hasMoreElements()) {
+        URL url = resources.nextElement();
+        try {
+            File file;
+            if (URL_PROTOCOL_JAR.equals(url.getProtocol())) {
+                // Deduplicate entries within the same JAR before opening a JarURLConnection
+                String path = url.getPath();
+                int sepIndex = path.indexOf(JAR_URL_SEPARATOR);
+                if (sepIndex != -1) {
+                    String jarPrefix = path.substring(0, sepIndex);
+                    if (!seenJarPrefixes.add(jarPrefix)) {
+                        continue;
+                    }
                 }
-                addResource(file);
-            } catch (Exception e) {
-                logger.error("Failed to inspect resource for context reloading: {}", url, e);
+                JarURLConnection conn = (JarURLConnection)url.openConnection();
+                URL jarFileUrl = conn.getJarFileURL();
+                file = new File(jarFileUrl.toURI());
+            } else {
+                file = new File(url.toURI());
             }
+            addResource(file);
+        } catch (Exception e) {
+            logger.error("Failed to inspect resource for context reloading: {}", url, e);
         }
     }
 }
 ```
 
-When a JAR URL (`jar:file:/app/lib/my-plugin.jar!/META-INF/...`) is supplied, it extracts the URI of the physical host file `my-plugin.jar`—rather than the internal entry—and converts it to a `File` object. Through this, simply overwriting a new version of the JAR externally allows the reloading timer to capture changes in the JAR file's modification timestamp.
+When a JAR URL (`jar:file:/app/lib/my-plugin.jar!/META-INF/...`) is supplied, it deduplicates entries sharing the same JAR prefix (`!/`) so the physical host JAR file is resolved only once per archive rather than once per entry, and converts it to a `File` object. Through this, simply overwriting a new version of the JAR externally allows the reloading timer to capture changes in the JAR file's modification timestamp without redundant `JarURLConnection` overhead.
 
 > 💡 **Note**\
 > When running tests in IDE development environments (Eclipse, IntelliJ, etc.), if `ActivityContext.class` is loaded from a regular directory (e.g., `target/classes`) rather than a JAR, the builder is designed to automatically bypass `resourceLocations` specifications to prevent duplicate class loading conflicts.
@@ -179,7 +190,7 @@ sequenceDiagram
 ```java
 @Override
 public void run() {
-    if (restarting || modifiedTimeMap.isEmpty()) {
+    if (restarting || resourceList.isEmpty()) {
         return;
     }
 
@@ -201,7 +212,7 @@ public void run() {
 ```
 
 1.  **Initial Check and Change Detection (`changed == true`)**:
-    If `file.lastModified()` of any registered resource differs from the recorded value, the timestamp is updated via `entry.setValue(lastModifiedTime)` and `changed = true` is returned. The task only marks `changeDetectedInPreviousRun = true` and quietly finishes execution.
+    If `resource.file.lastModified()` of any registered `MonitoredResource` differs from its recorded timestamp, `resource.lastModified` is updated in place to `lastModifiedTime` and `changed = true` is returned. The task only marks `changeDetectedInPreviousRun = true` and quietly finishes execution.
 2.  **Waiting for Cascading Changes**:
     While build tools continue writing files, `changed == true` is maintained in each cycle, so the restart is repeatedly postponed.
 3.  **Quiet Period Fulfillment (`changed == false && changeDetectedInPreviousRun == true`)**:
@@ -251,7 +262,7 @@ At the same time, inside `AbstractServiceLifeCycle`, upon entering the restart m
 
 ```java
 // AbstractServiceLifeCycle.java
-Assert.state(isRootService(), "Only the root service can be restarted");
+Assert.state(isRootService(), "Must be a root service to restart");
 ```
 
 ### Why Partial Restart is Excluded

@@ -42,7 +42,7 @@ graph TD
 
 ## 2. Internal Architecture and Hierarchy of `SiblingClassLoader`
 
-[`SiblingClassLoader`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/resource/SiblingClassLoader.java) fully supports parallel class loading ([`ClassLoader.registerAsParallelCapable()`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/resource/SiblingClassLoader.java#L59)) and exhibits the following structural composition:
+[`SiblingClassLoader`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/resource/SiblingClassLoader.java) fully supports parallel class loading ([`ClassLoader.registerAsParallelCapable()`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/resource/SiblingClassLoader.java#L68)) and exhibits the following structural composition:
 
 ```mermaid
 classDiagram
@@ -57,68 +57,81 @@ classDiagram
         -String resourceLocation
         -ResourceManager resourceManager
         -List~SiblingClassLoader~ siblings
-        -Set~String~ excludeClassNames
-        -Set~String~ excludePackageNames
-        -int reloadedCount
+        -volatile Set~String~ excludeClassNames
+        -volatile Set~String~ excludePackageNames
+        -AtomicInteger reloadedCount
+        -volatile ResourceIndex resourceIndex
         +loadClass(String, boolean) Class
         +findClass(String) Class
         +reload()
         +excludePackage(String...)
         +excludeClass(String...)
     }
+    class ResourceIndex {
+        -SiblingClassLoader[] siblings
+        -Map~String, Object~ entries
+        +findFirst(String) URL
+        +findAll(String) Enumeration~URL~
+    }
     class ResourceManager {
-        <<interface>>
-        +getResourceEntries() ResourceEntries
-        +findResource(String) URL
+        -ResourceEntries resourceEntries
+        +getResource(String) URL
+        +reset()
         +release()
     }
     class LocalResourceManager {
-        -File baseDir
-        -JarFile jarFile
-        +scan()
+        -String resourceLocation
+        -File workResourceDir
+        -File workResourceFile
+        +reset()
+        +release()
     }
 
     ClassLoader <|-- SiblingClassLoader
     SiblingClassLoader o-- SiblingClassLoader : siblings
+    SiblingClassLoader *-- ResourceIndex : root cache
     SiblingClassLoader --> ResourceManager
-    ResourceManager <|.. LocalResourceManager
+    ResourceManager <|-- LocalResourceManager
 ```
 
 ### 1) Core Fields and Structural Roles
-- **`root`**: The root classloader serving as the anchor for the entire sibling group. Acts as the designated gateway for ultimate delegation to the parent classloader.
+- **`root`**: The root classloader serving as the anchor for the entire sibling group. Acts as the designated gateway for ultimate delegation to the parent classloader and holds the shared `resourceIndex` cache.
 - **`firstborn`**: Flag indicating whether this instance is the first child of the parent. Only the firstborn loader holds the privilege of creating and managing additional sibling loaders.
 - **`resourceLocation`**: The physical filesystem path (specific directory or standalone JAR archive) monitored and served by this specific classloader instance.
-- **[`ResourceManager`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/resource/ResourceManager.java)**:
+- **[`ResourceManager`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/resource/ResourceManager.java) / [`LocalResourceManager`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/resource/LocalResourceManager.java)**:
   - Scans and indexes class files and assets into in-memory metadata ([`ResourceEntries`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/resource/ResourceEntries.java)) for wire-speed lookup.
+  - When indexing a JAR file (`findResourceFromJAR`), `LocalResourceManager` copies it to a temporary working directory (`_resource_*`) to avoid file locks, precomputes the `jarUrlPrefix` once per JAR (eliminating per-entry `file.toURI()` filesystem stat calls), and deletes those temporary working files eagerly when `release()` is invoked.
 - **`siblings` (`CopyOnWriteArrayList<SiblingClassLoader>`)**:
   - Thread-safe collection of peer loaders connected horizontally to the current loader.
+- **`resourceIndex` (`volatile ResourceIndex`)**:
+  - Lazily built on `root` in breadth-first order and cached across lookups. Stores a flattened `SiblingClassLoader[]` snapshot alongside a unified `HashMap<String, Object>` (mapping unique keys directly to a `URL` and multi-sibling collisions to a `List<URL>` in BFS order), reducing both `findResource()` and `loadClassData()` lookups from $O(N)$ sibling scans to $O(1)$ without per-lookup `ArrayDeque`, `Iterator`, or `Enumeration` allocations. Any structural change (`addSibling()`, `leave()`) or `reload()` invalidates this cache.
 
 ## 3. Three-Phase Class Loading Algorithm
 
-The [`loadClass(String name, boolean resolve)`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/resource/SiblingClassLoader.java#L443) method executes in three deterministic phases inside fine-grained lock boundaries ([`getClassLoadingLock(name)`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/resource/SiblingClassLoader.java#L444)):
+The [`loadClass(String name, boolean resolve)`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/resource/SiblingClassLoader.java#L462) method executes in three deterministic phases inside fine-grained lock boundaries ([`getClassLoadingLock(name)`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/resource/SiblingClassLoader.java#L463)):
 
 ```mermaid
 sequenceDiagram
     autonumber
     participant App as Application / Core
     participant SCL as SiblingClassLoader
-    participant Siblings as All Siblings (ResourceManager)
+    participant Index as Root ResourceIndex
     participant Parent as Parent ClassLoader
 
     App->>SCL: loadClass("com.example.MyService")
-
+    
     Note over SCL: Phase 1: Local Cache Inspection
     SCL->>SCL: findLoadedClass(name)
     alt Already Loaded
         SCL-->>App: Return loaded Class<?>
     end
 
-    Note over SCL,Siblings: Phase 2: Sibling-First Priority Search
-    SCL->>SCL: Check isExcluded(name)
-    alt Not Excluded
-        SCL->>Siblings: ResourceManager.findResources(resourceName, getAllSiblings())
+    Note over SCL,Index: Phase 2: Sibling-First Priority Search (Skip java.*)
+    SCL->>SCL: Check !name.startsWith("java.")
+    alt Not java.*
+        SCL->>Index: findLocalClass -> loadClassData (O(1) ResourceIndex.findFirst)
         alt Bytecode Discovered
-            Siblings-->>SCL: byte[] classData
+            Index-->>SCL: byte[] classData (readNBytes via Content-Length)
             SCL->>SCL: defineClass(name, classData, 0, length)
             SCL-->>App: Return defined Class<?>
         end
@@ -132,23 +145,24 @@ sequenceDiagram
 
 1. **Phase 1: Local Cache Check (`findLoadedClass`)**:
    Verifies whether the class is already cached inside the current JVM classloader instance. If present, returns immediately.
-2. **Phase 2: Sibling-First Priority Search (`findClass` -> `loadClassData`)**:
-   - Provided the class does not match exclusion criteria ([`isExcluded(name)`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/resource/SiblingClassLoader.java#L271)), the loader iterates across the `ResourceManager` of all sibling loaders ([`getAllSiblings()`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/resource/SiblingClassLoader.java#L505)) to locate bytecode.
-   - Upon finding bytecode bytes, it immediately calls [`defineClass()`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/resource/SiblingClassLoader.java#L484) to define the new class dynamically within the current loader.
+2. **Phase 2: Sibling-First Priority Search (`findLocalClass` -> `loadClassData`)**:
+   - **Early `java.*` Bypass**: Because the JVM specification prohibits user-defined classloaders from defining classes in `java.*` packages, `loadClass()` skips sibling searching entirely for `java.*` names and proceeds straight to Phase 3.
+   - **Exception-Free Miss Path**: Internally, `loadClass()` calls [`findLocalClass(name)`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/resource/SiblingClassLoader.java#L524), which returns `null` when a class is absent rather than constructing and throwing a `ClassNotFoundException` (eliminating stack-trace capture overhead on parent-delegated classes). Direct callers of [`findClass(name)`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/resource/SiblingClassLoader.java#L507) still receive `ClassNotFoundException` as specified by `java.lang.ClassLoader`.
+   - **Fast $O(1)$ Indexed Lookup & Byte Reading**: Inside [`loadClassData(name)`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/resource/SiblingClassLoader.java#L542), if the cached `ResourceIndex` is empty (for example, in IDE runs where `resourceLocations` are bypassed) or the class matches exclusion criteria ([`isExcluded(name)`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/resource/SiblingClassLoader.java#L283)), it returns `null` immediately. Otherwise, it performs a single $O(1)$ lookup via `index.findFirst(resourceName)`, opens the connection using `URLConnection.getContentLengthLong()` to pre-size the read buffer with `readNBytes()`, and invokes [`defineClass()`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/resource/SiblingClassLoader.java#L528) to define the class dynamically.
 3. **Phase 3: Parent Delegation as Last Resort**:
-   - If bytecode is absent across all siblings, or if the class is explicitly marked for exclusion, the loader delegates upward to the top-level parent ([`root.getParent()`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/resource/SiblingClassLoader.java#L456)) to load standard JDK runtime classes (`java.lang.*`) or host server APIs.
+   - If bytecode is absent across all siblings, belongs to `java.*`, or is explicitly marked for exclusion, the loader delegates upward to the top-level parent ([`root.getParent()`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/resource/SiblingClassLoader.java#L478)) via `parent.loadClass(name)` for standard class names (falling back to `Class.forName(name, false, parent)` for array descriptors) to load standard JDK runtime classes or host server APIs.
 
 ## 4. Exclusion Rules for Preventing Class Conflicts
 
-Indiscriminate sibling-first loading of shared foundational libraries (e.g., `org.slf4j.Logger`, Servlet APIs) would cause each sibling loader to define its own isolated copy of the same class. In Java, identical class names loaded by different classloaders are treated as incompatible types, triggering catastrophic [`ClassCastException`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/resource/SiblingClassLoader.java#L43) errors when instances cross module boundaries.
+Indiscriminate sibling-first loading of shared foundational libraries (e.g., `org.slf4j.Logger`, Servlet APIs) would cause each sibling loader to define its own isolated copy of the same class. In Java, identical class names loaded by different classloaders are treated as incompatible types, triggering catastrophic `ClassCastException` errors when instances cross module boundaries.
 
-`SiblingClassLoader` provides precise exclusion mechanisms to guarantee type uniqueness:
-- **Package-Level Exclusion ([`excludePackage`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/resource/SiblingClassLoader.java#L233))**:
+`SiblingClassLoader` provides thread-safe, immutable-snapshot exclusion mechanisms (`volatile` `Set.copyOf(...)` references updated under synchronization) to guarantee type uniqueness:
+- **Package-Level Exclusion ([`excludePackage`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/resource/SiblingClassLoader.java#L245))**:
   ```java
   classLoader.excludePackage("org.slf4j", "jakarta.servlet");
   ```
   Classes belonging to excluded package prefixes bypass sibling searching entirely and route straight to the parent classloader, ensuring single-instance class identity application-wide.
-- **Class-Level Exclusion ([`excludeClass`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/resource/SiblingClassLoader.java#L251))**:
+- **Class-Level Exclusion ([`excludeClass`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/resource/SiblingClassLoader.java#L264))**:
   Allows targeting specific individual FQCN class names for exclusion.
 
 ## 5. Zero-Downtime Hot Reloading (`reload()`) and Garbage Collection
@@ -157,35 +171,32 @@ The signature capability of `SiblingClassLoader` is enabling zero-downtime hot r
 
 ```mermaid
 graph TD
-    Trigger[ContextReloadingTimer Detects File Change] --> Reload[Invoke SiblingClassLoader.reload]
+    Trigger[ContextReloadingTimer Detects File Change] --> Mode{Reload Mode?}
 
-    subgraph Phase1["Phase 1: Release Existing Loaders & Resources"]
-        ReleaseRM[ResourceManager.release<br/>Close open JARs & file streams]
-        DropSiblings[siblings.clear<br/>Detach sibling references]
+    subgraph SoftMode["Soft Reload: SiblingClassLoader.reload()"]
+        Invalidate[Invalidate Root ResourceIndex]
+        ReleaseRM[Reset ResourceManagers & Delete Old Temp JARs]
+        LeaveSiblings[leave(): Detach Non-Firstborn Siblings]
+        Rescan[Re-scan Directories & Recreate Sibling Entries]
+        Invalidate --> ReleaseRM --> LeaveSiblings --> Rescan
     end
 
-    subgraph Phase2["Phase 2: Create New Sibling Group"]
-        NewSCL[Instantiate New SiblingClassLoader Group]
-        ScanNew[Scan filesystem & index new bytecode]
+    subgraph HardMode["Hard Reload: Instantiate New SiblingClassLoader"]
+        NewSCL[Create Fresh SiblingClassLoader Group]
+        OldClassLoader[Old ClassLoaders & Class Instances<br/>Unreferenced and Collected by JVM GC]
+        NewSCL --> OldClassLoader
     end
 
-    subgraph Phase3["Phase 3: Metaspace Garbage Collection"]
-        OldClassLoader[Old ClassLoaders & Class instances<br/>unreferenced and collected by JVM GC]
-    end
-
-    Reload --> Phase1
-    Phase1 --> Phase2
-    Phase2 --> Phase3
+    Mode -->|Soft| SoftMode
+    Mode -->|Hard| HardMode
 ```
 
-- **Full ClassLoader Group Teardown**:
-  Because the JVM specification forbids re-defining an already loaded `Class<?>` instance directly, `SiblingClassLoader`'s [`reload()`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/resource/SiblingClassLoader.java#L408) releases all underlying file locks (`rm.release()`) and clears sibling references ([`leave()`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/resource/SiblingClassLoader.java#L423)).
-- **Instantiating Fresh Loader Groups**:
-  Spawns an entirely fresh group of `SiblingClassLoader` instances initialized to read updated class files from disk.
-- **Preventing Metaspace Memory Leaks**:
-  With all references to the previous classloader severed, the obsolete classloader and its loaded class definitions in JVM Metaspace become eligible for full Garbage Collection (GC).
-- **Reload Counter Metric ([`reloadedCount`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/resource/SiblingClassLoader.java#L87))**:
-  Tracks the total number of reload events performed, exposing operational observability metrics.
+- **Soft Reload (`SiblingClassLoader.reload()`)**:
+  Synchronizing on `root`, [`reload()`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/resource/SiblingClassLoader.java#L394) invalidates the cached `ResourceIndex` ([`invalidateResourceIndex()`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/resource/SiblingClassLoader.java#L670)), calls `reset()` on each `ResourceManager` along the firstborn chain (which deletes previous temporary working JAR copies in `LocalResourceManager.release()`), detaches non-firstborn JAR siblings via [`leave()`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/resource/SiblingClassLoader.java#L441), and re-scans directories to attach fresh sibling entries. The `ResourceIndex` is rebuilt lazily on the next lookup.
+- **Hard Reload (Full ClassLoader Group Replacement & Metaspace GC)**:
+  Because the JVM specification forbids re-defining an already loaded `Class<?>` instance within the same `ClassLoader`, when bytecode replacement is required (`reloadMode: "hard"`), the context builder severs references to the previous `SiblingClassLoader` and spawns an entirely fresh `SiblingClassLoader` group initialized from disk. With all references severed, the obsolete classloader and its loaded class definitions in JVM Metaspace become eligible for full Garbage Collection (GC), preventing Metaspace memory leaks.
+- **Reload Counter Metric ([`reloadedCount`](https://github.com/aspectran/aspectran/blob/master/core/src/main/java/com/aspectran/core/context/resource/SiblingClassLoader.java#L96))**:
+  Atomically tracks (`AtomicInteger`) the total number of reload events performed per classloader instance, exposing operational observability metrics via `toString()`.
 
 > 🔍 **Related Detailed Mechanisms**
 > - For the periodic filesystem monitoring pipeline triggering `reload()`, see [Aspectran Reloading Mechanism](/en/docs/mechanisms/aspectran-reloading-mechanism/).
