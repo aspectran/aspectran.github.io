@@ -64,22 +64,23 @@ Aspectran 프레임워크의 동작을 제어하거나 핵심 기능을 활성�
 *   **예시**: `-Daspectran.profiles.base.appmon=mariadb` (`appmon` 컨텍스트의 기본 DB 설정을 mariadb로 고정)
 
 ### 2.3. 경로(Path) 및 로그(Logging) 설정
-애플리케이션의 기본 경로와 작업·로그 디렉터리를 제어합니다. 명시적인 `aspectran.basePath`가 설정된 경우, 하위 작업 디렉터리(`workPath`, `tempPath`, `commandsPath`, `logsDir`, `archivedLogsDir`)가 존재하지 않으면 Aspectran이 **자동으로 디렉터리를 생성(`mkdirs()`)**합니다.
+애플리케이션의 기본 경로와 작업·로그 디렉터리 및 로깅 동작을 제어합니다. 명시적인 `aspectran.basePath`가 설정된 경우, 하위 작업 디렉터리(`workPath`, `tempPath`, `commandsPath`, `logsDir`)와 명시적으로 지정된 `archivedLogsDir`이 존재하지 않으면 Aspectran이 **자동으로 디렉터리를 생성(`mkdirs()`)**합니다.
 
 *   `aspectran.basePath`: 애플리케이션의 루트 디렉터리입니다. 지정한 경로가 유효한 디렉터리가 아니면 자동 생성하지 않고 `IOException`이 발생합니다. (미지정 시 임시 디렉터리가 생성되어 사용되며, 이 경우에는 하위 디렉터리를 자동 생성하지 않습니다.)
 *   `aspectran.workPath`: 애플리케이션의 작업 디렉터리입니다. (기본값: `basePath/work`)
 *   `aspectran.tempPath`: 임시 파일 저장 디렉터리입니다. (기본값: `basePath/temp`)
 *   `aspectran.commandsPath`: 데몬 파일 커맨더 등이 사용하는 명령 디렉터리입니다. (기본값: `basePath/cmd`)
-*   `aspectran.logsDir`: 로그 파일 저장 디렉터리입니다. (기본값: `basePath/logs`)
-*   `aspectran.archivedLogsDir`: 보관된(Archived) 로그 저장 디렉터리입니다. (기본값 없음 — 명시적으로 지정된 경우에만 디렉터리를 생성 및 검증)
-*   `aspectran.logCharset`: 로그 기록 시 사용할 문자셋입니다. (예: `UTF-8`)
+*   `aspectran.logsDir`: 로그 파일 저장 디렉터리입니다. (기본값: `basePath/logs`). `aspectran-config.apon`의 `logging.logsDir` 설정으로도 지정할 수 있으며, JVM 시스템 프로퍼티(`-Daspectran.logsDir`)가 우선합니다.
+*   `aspectran.archivedLogsDir`: 보관된(Archived) 로그 저장 디렉터리입니다. 명시적으로 지정된 경우에만 초기화 시 디렉터리를 검증·생성하며, 미지정 시 `${logsDir}/archived` 기본 경로를 계산해 시스템 프로퍼티로 등록합니다.
+*   `aspectran.logCharset`: 로그 기록 시 사용할 문자셋입니다. (기본값: `UTF-8`, `logging.charset`과 연동)
+*   `aspectran.logging.console`: 콘솔 로깅 출력(`CONSOLE` 앱펜더) 강제 활성화 여부를 지정합니다(`true`/`false`). `app/bin/shell.sh --debug` 또는 `daemon.sh --debug` 실행 시 전달되며, 부팅 버퍼링 단계부터 임시 콘솔 앱펜더를 즉시 연결하고 `aspectran-config.apon`의 `logging.console` 설정보다 우선합니다.
 
 ### 2.4. 프레임워크 기능 설정
 *   `aspectran.encryption.algorithm`: 설정 파일 내 암호화된 값을 복호화할 때 사용하는 알고리즘입니다. (기본값: `PBEWITHHMACSHA256ANDAES_128`)
 *   `aspectran.encryption.password`: 암호화/복호화에 사용할 패스워드입니다.
 *   `aspectran.encryption.salt`: PBE 암호화 시 고정 솔트(Salt)를 지정할 때 사용합니다.
 *   `aspectran.properties.encoding`: `PropertiesLoaderUtils`로 `.properties` 파일을 로딩할 때 사용할 인코딩입니다. (기본값: `UTF-8`. 매 로딩 시점에 동적으로 조회되며, 레거시 `ISO-8859-1` 등 다른 인코딩이 필요한 경우에만 지정합니다. 참고로 `.xml` 확장자 파일은 `loadFromXML()`로 로드되고 `*encrypted.properties` 파일은 암호화 값 자동 복호화가 적용됩니다.)
-*   `com.aspectran.core.context.builder.debugMode`: 컨텍스트 빌더의 디버그 모드 활성화 여부를 지정합니다(`true`/`false`).
+*   `com.aspectran.core.context.builder.debugMode`: 컨텍스트 빌드 시 XML 규칙 설정을 APON으로 상호 변환하여 문법을 검증하는 빌더 디버그 모드 활성화 여부를 지정합니다(`true`/`false`). 로깅 레벨이나 콘솔 출력(`aspectran.logging.console`) 제어와는 완전히 분리되어 있습니다.
 *   `com.aspectran.core.context.builder.useAponToLoadXml`: XML 규칙 파일을 APON으로 변환 캐싱하여 로드할지 여부를 지정합니다(`true`/`false`).
 
 ## 3. 규칙 기반 환경 설정 (XML `<environment>`)
@@ -111,8 +112,8 @@ XML 규칙 파일 내부에서 프로퍼티를 정의하며, `profile` 속성을
 <environment profile="test">
     <!-- 호출 시마다 새로운 UUID를 생성하는 원본 프로퍼티 (캐싱되지 않음) -->
     <property name="db.name.uuid">#{method:java.util.UUID^randomUUID}</property>
-    
-    <!-- 생성된 UUID를 참조하여 고정된 접미사로 정의. 
+
+    <!-- 생성된 UUID를 참조하여 고정된 접미사로 정의.
          프로퍼티 토큰(%{...})을 포함하므로 최초 호출 시점에 캐싱되어 값이 고정됩니다. -->
     <property name="db.name.suffix">%{db.name.uuid}</property>
 

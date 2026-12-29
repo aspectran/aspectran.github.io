@@ -29,6 +29,8 @@ docs:
               items:
                 - title: Aspectran 기본 구성 가이드
                   url: /ko/docs/guides/aspectran-configuration/
+                - title: Aspectran 로깅 구성 가이드
+                  url: /ko/docs/guides/aspectran-logging/
                 - title: Aspectran XML 구성 가이드
                   url: /ko/docs/guides/aspectran-xml-configuration/
                 - title: Aspectran 규칙 파일 명명 규칙

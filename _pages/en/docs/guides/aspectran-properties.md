@@ -64,22 +64,23 @@ In a multi-context environment, you can specify a base profile to be applied onl
 *   **Example**: `-Daspectran.profiles.base.appmon=mariadb` (Fixes the default DB setting for the `appmon` context to mariadb)
 
 ### 2.3. Path and Logging Settings
-Control the application's base path, working directories, and log storage locations. When an explicit `aspectran.basePath` is configured, Aspectran **automatically creates missing subdirectories (`mkdirs()`)** for `workPath`, `tempPath`, `commandsPath`, `logsDir`, and `archivedLogsDir`.
+Control the application's base path, working directories, log storage locations, and logging behavior. When an explicit `aspectran.basePath` is configured, Aspectran **automatically creates missing subdirectories (`mkdirs()`)** for `workPath`, `tempPath`, `commandsPath`, `logsDir`, and any explicitly specified `archivedLogsDir`.
 
 *   `aspectran.basePath`: The root directory of the application. If the specified path is not an existing valid directory, Aspectran does not create it and throws an `IOException`. (If omitted, a temporary directory is created and used without auto-creating subdirectories.)
 *   `aspectran.workPath`: The application's working directory. (Default: `basePath/work`)
 *   `aspectran.tempPath`: The directory for storing temporary files. (Default: `basePath/temp`)
 *   `aspectran.commandsPath`: The directory used by daemon file commanders and related components. (Default: `basePath/cmd`)
-*   `aspectran.logsDir`: The directory for storing log files. (Default: `basePath/logs`)
-*   `aspectran.archivedLogsDir`: The directory for storing archived logs. (No default — created and verified only when explicitly configured)
-*   `aspectran.logCharset`: The charset to be used when logging. (e.g., `UTF-8`)
+*   `aspectran.logsDir`: The directory for storing log files. (Default: `basePath/logs`). Can also be configured via `logging.logsDir` in `aspectran-config.apon`, with the JVM system property (`-Daspectran.logsDir`) taking precedence.
+*   `aspectran.archivedLogsDir`: The directory for storing archived logs. Verified and created on startup only when explicitly specified; if omitted, the default path `${logsDir}/archived` is computed and registered as the system property.
+*   `aspectran.logCharset`: The charset to be used when logging. (Default: `UTF-8`, synchronized with `logging.charset`)
+*   `aspectran.logging.console`: Forces console logging output (`CONSOLE` appender) to be enabled or disabled (`true`/`false`). Passed automatically when running `app/bin/shell.sh --debug` or `daemon.sh --debug`, attaching a temporary console appender right from boot buffering and taking precedence over `logging.console` in `aspectran-config.apon`.
 
 ### 2.4. Framework Functional Settings
 *   `aspectran.encryption.algorithm`: The algorithm used to decrypt encrypted values in configuration files. (Default: `PBEWITHHMACSHA256ANDAES_128`)
 *   `aspectran.encryption.password`: The password used for encryption and decryption.
 *   `aspectran.encryption.salt`: Specifies a fixed salt for PBE encryption when needed.
 *   `aspectran.properties.encoding`: The encoding used by `PropertiesLoaderUtils` when loading `.properties` files. (Default: **`UTF-8`**. Resolved dynamically on each load, so specify this only when another encoding such as legacy `ISO-8859-1` is required. `.xml` files are loaded via `loadFromXML()`, and `*encrypted.properties` files automatically decrypt encrypted values.)
-*   `com.aspectran.core.context.builder.debugMode`: Enables or disables debug mode for the activity context builder (`true`/`false`).
+*   `com.aspectran.core.context.builder.debugMode`: Enables or disables builder debug mode, which cross-validates XML rule configurations by converting them to APON syntax during context building (`true`/`false`). This is completely separate from log levels and console logging output (`aspectran.logging.console`).
 *   `com.aspectran.core.context.builder.useAponToLoadXml`: Specifies whether XML rule files should be converted and cached via APON during loading (`true`/`false`).
 
 ## 3. Rule-based Environment Configuration (XML `<environment>`)
@@ -111,8 +112,8 @@ When a property value definition refers to another property token (`%{...}`), As
 <environment profile="test">
     <!-- A source property that generates a new UUID on every call (not cached) -->
     <property name="db.name.uuid">#{method:java.util.UUID^randomUUID}</property>
-    
-    <!-- Defined as a fixed suffix by referencing the generated UUID. 
+
+    <!-- Defined as a fixed suffix by referencing the generated UUID.
          Contains a property token (%{...}), so it is cached and the value is fixed upon the first call. -->
     <property name="db.name.suffix">%{db.name.uuid}</property>
 

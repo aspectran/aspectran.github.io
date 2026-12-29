@@ -24,9 +24,10 @@ config.touchContextConfig()
     .touchAsyncConfig().setEnabled(true);
 ```
 
-The `aspectran-config.apon` file is loaded into an `AspectranConfig` object and consists of the following 7 main sections:
+The `aspectran-config.apon` file is loaded into an `AspectranConfig` object and consists of the following 8 main sections:
 
 *   `system`: Defines JVM system properties and encryption settings.
+*   `logging`: Configures Zero-XML logging output (file, console, scheduler, and access logs), log directories, and logger/logging-group level overrides.
 *   `context`: Configures `ActivityContext`, the core container of the application (rule files, bean scan paths, profiles, async execution, auto-reloading, etc.).
 *   `scheduler`: Settings for the built-in Quartz job scheduler.
 *   `embed`: Settings when running Aspectran embedded inside another Java application (`aspectran-embed`).
@@ -65,7 +66,48 @@ Aspectran follows these principles when setting system properties:
 > ⚠️ **Note**\
 > It is recommended that all services within a single JVM process share the same encryption settings. If different settings are configured for different services, the system will operate based on the settings of the first service that was started.
 
-## 2. Context Settings (`context`)
+## 2. Logging Settings (`logging`)
+
+Declares Aspectran's built-in logging configuration (`LoggingConfig`). Without writing separate Logback XML files, you can concisely configure standard rolling file output (`SIFT`), console output (`CONSOLE`), scheduler logs (`SIFT-SCHEDULER`), web access logs (`SIFT-ACCESSLOG`), and per-logging-group level overrides. (For a detailed guide, refer to the [Aspectran Logging Configuration Guide](/en/docs/guides/aspectran-logging/).)
+
+> 💡 **Placement Note**\
+> The `logging:` block is generally placed immediately after `system:` to keep JVM-global and foundational settings grouped at the top. However, if a project requires a very long `logging:` configuration, placing it at the bottom of `aspectran-config.apon` is better for readability. (APON parsing is independent of top-level section order.)
+
+```apon
+logging: {
+    console: false
+    logsDir: /logs
+    level: {
+        com.example.app: debug
+        org.apache.ibatis: error
+    }
+    groups: {
+        jpetstore: {
+            com.example.jpetstore: trace
+        }
+    }
+}
+```
+
+- **`config`**: Optionally specifies the path to an external Logback XML configuration file (e.g., `/config/logging/logback.xml`, `classpath:...`, `file:...`). When specified, Aspectran loads that XML once via Joran after resolving system properties and `logsDir`, then applies additional overrides from `level` and `groups` below.
+- **`logsDir`**: Specifies the directory path where active log files will be created (default: `basePath/logs`). If the `-Daspectran.logsDir` system property is specified, the system property takes precedence.
+- **`archivedLogsDir`**: Specifies the directory path where rolled archive log files will be stored (defaults to `${logsDir}/archived` if omitted). Eager directory validation and creation are performed only when explicitly specified.
+- **`charset`**: Specifies the character encoding for file and console log encoders (default: `UTF-8`, synchronized with the `aspectran.logCharset` system property).
+- **`defaultGroup`**: Specifies the default group name to use when no explicit logging group is active (default: `root`).
+- **`console`**: Configures whether the console appender (`CONSOLE`) is enabled. Supports both boolean shorthand (`console: true` / `console: false`) and a nested block `{ enabled: true, pattern: "...", target: "System.out" }`. Passing `-Daspectran.logging.console=true` on the JVM command line overrides this setting.
+- **`file`**: Defines policy settings (`LoggingFileConfig`) for the primary application log (`SIFT`, `${logsDir}/${LOGGING_GROUP}.log`).
+    - **`enabled`**: Whether file logging is enabled (default: `true`).
+    - **`maxFileSize`**: Maximum size of a single log file before rolling (default: `10MB`).
+    - **`maxHistory`**: Number of archived rollovers/periods to retain (default: `30`).
+    - **`totalSizeCap`**: Total disk size cap across all archive files (default: `1GB`).
+    - **`pattern`**: Log output layout pattern.
+    - **`fileNamePattern`**: Custom archive rollover filename pattern.
+- **`scheduler`**: Defines settings (`LoggingChannelConfig`) for the dedicated scheduler log channel (`SIFT-SCHEDULER`, `${logsDir}/${LOGGING_GROUP}-scheduler.log`). Default logger is `com.aspectran.core.scheduler.activity` (`DEBUG`) with `additivity` set to `false`, so scheduler logs go only to the dedicated file and not to the console. (Supports `enabled`, `level`, `loggers`, `maxFileSize`, `maxHistory`, `totalSizeCap`, `pattern`, and `additivity`.)
+- **`accesslog`**: Defines settings (`LoggingChannelConfig`) for the dedicated server access log channel (`SIFT-ACCESSLOG`, `${logsDir}/${LOGGING_GROUP}-access.log`). Default loggers are `com.aspectran.netty.accesslog`, `io.undertow.accesslog`, and `org.eclipse.jetty.server.RequestLog` (`INFO`) with `additivity` set to `false`, so access logs go only to the dedicated file and not to the console.
+- **`level`**: Maps logger/package names (or `"root"`) to log levels (`TRACE`, `DEBUG`, `INFO`, `WARN`, `ERROR`, `OFF`, or `INHERIT`/`NULL` to restore inheritance).
+- **`groups`**: Declares initial logger level overrides (`LoggingGroupTurboFilter`) scoped per logging group (`LOGGING_GROUP`) in a group name → `{ loggerName: level }` structure.
+
+## 3. Context Settings (`context`)
 
 Defines the settings required to create the `ActivityContext`, which constitutes the core logic of the application. This section is like the heart of Aspectran, and most application settings are concentrated here.
 
@@ -121,7 +163,7 @@ context: {
 - **`singleton`**: Prevents the application from starting concurrently if an instance is already running in the same base directory. Setting it to `true` enforces a file lock to prevent duplicate execution.
 - **`parameters`**: Allows defining Aspectran rules (`AspectranParameters`) inline in APON format directly inside `aspectran-config.apon` without a separate rule file (`rules`).
 
-## 3. Scheduler Settings (`scheduler`)
+## 4. Scheduler Settings (`scheduler`)
 
 Defines the settings required to manage scheduled tasks within the application.
 
@@ -137,7 +179,7 @@ scheduler: {
 - **`waitOnShutdown`**: Sets whether to wait for currently executing scheduled jobs to complete when the application shuts down.
 - **`enabled`**: Sets whether to enable the scheduler feature. Scheduling will only work if this is set to `true`.
 
-## 4. Shell Application Settings (`shell`)
+## 5. Shell Application Settings (`shell`)
 
 Defines the environment for running Aspectran as a standalone shell (Command-Line Interface) application.
 
@@ -174,6 +216,7 @@ These are the default commands provided by the Aspectran framework, and develope
 | :--- | :--- |
 | `aspect` | `com.aspectran.shell.command.builtins.AspectCommand`<br/>Views registered Aspect rules or changes their active/inactive state. |
 | `job` | `com.aspectran.shell.command.builtins.JobCommand`<br/>Views scheduled Job rules or changes their active/inactive state. |
+| `log` | `com.aspectran.shell.command.builtins.LogCommand`<br/>Inspects runtime logging engine status and dynamically updates or resets logger and per-group log levels. |
 | `translet` | `com.aspectran.shell.command.builtins.TransletCommand`<br/>Views registered Translet rules or executes them directly. |
 | `sysinfo` | `com.aspectran.shell.command.builtins.SysInfoCommand`<br/>Prints system information such as JVM system properties, classpath, and memory usage. |
 | `encrypt` | `com.aspectran.shell.command.builtins.PBEncryptCommand`<br/>Encrypts a string using Password-Based Encryption (PBE). |
@@ -190,7 +233,7 @@ These are the default commands provided by the Aspectran framework, and develope
 | `netty` | `com.aspectran.netty.shell.command.NettyCommand`<br/>Controls the embedded Netty server (start/stop/restart/status). |
 | `undertow` | `com.aspectran.undertow.shell.command.UndertowCommand`<br/>Controls the embedded Undertow server (start/stop/restart/status). |
 
-## 5. Daemon Application Settings (`daemon`)
+## 6. Daemon Application Settings (`daemon`)
 
 Defines the environment for running Aspectran as a background daemon process.
 
@@ -212,6 +255,7 @@ These are the default commands provided by the Aspectran framework, and develope
 | Command | Description |
 | :--- | :--- |
 | `component` | `com.aspectran.daemon.command.builtins.ComponentCommand`<br/>Views detailed information or controls the state of components like Aspect, Translet, and Job. |
+| `log` | `com.aspectran.daemon.command.builtins.LogCommand`<br/>Inspects runtime logging status and controls logger/group log levels via local or remote commands. |
 | `invokeAction` | `com.aspectran.daemon.command.builtins.InvokeActionCommand`<br/>Directly executes a method of a specified Bean. |
 | `translet` | `com.aspectran.daemon.command.builtins.TransletCommand`<br/>Executes a registered Translet. |
 | `pollingInterval` | `com.aspectran.daemon.command.builtins.PollingIntervalCommand`<br/>Dynamically changes the command polling interval for file-based commands. |
@@ -222,7 +266,7 @@ These are the default commands provided by the Aspectran framework, and develope
 | `netty` | `com.aspectran.netty.daemon.command.NettyCommand`<br/>Controls the embedded Netty server. |
 | `undertow` | `com.aspectran.undertow.daemon.command.UndertowCommand`<br/>Controls the embedded Undertow server. |
 
-## 6. Web Application Settings (`web`)
+## 7. Web Application Settings (`web`)
 
 Defines the environment for running Aspectran as a web application.
 
@@ -248,14 +292,14 @@ Defines the environment for running Aspectran as a web application.
     - **`asyncHeartbeat`**: Sets whether heartbeat writes are dispatched asynchronously via virtual threads (default: `false`; defaults to `true` in Servlet runtimes where blocking `OutputStream` writes could stall the shared heartbeat scheduler).
 - **`acceptable`**: Defines include (`+`) and exclude (`-`) wildcard patterns for Translet request URLs in the web environment, evaluated sequentially from top to bottom. `+: /**` allows all requests.
 
-## 7. Embedded Application Settings (`embed`)
+## 8. Embedded Application Settings (`embed`)
 
 Defines the environment when running Aspectran embedded as a library inside an existing Java application (`aspectran-embed`).
 
 - **`session`**: Defines session management settings for the embedded environment, sharing the same sub-items (`SessionManagerConfig`) as `shell` and `daemon`.
 - **`acceptable`**: Defines Translet request name patterns to be allowed (`+`) or denied (`-`) in the embedded environment.
 
-## 8. Full Configuration Example
+## 9. Full Configuration Example
 
 The following is a complete example of an `aspectran-config.apon` file that includes all the sections described above.
 
@@ -266,6 +310,13 @@ The following is a complete example of an `aspectran-config.apon` file that incl
         aspectran.encryption.algorithm: PBEWithMD5AndTripleDES
         jboss.threads.eqe.statistics: true
         jboss.threads.eqe.statistics.active-count: true
+    }
+}
+logging: {
+    console: false
+    level: {
+        app.root: debug
+        org.apache.ibatis: error
     }
 }
 context: {
@@ -336,6 +387,7 @@ shell: {
         com.aspectran.shell.command.builtins.TransletCommand
         com.aspectran.shell.command.builtins.AspectCommand
         com.aspectran.shell.command.builtins.JobCommand
+        com.aspectran.shell.command.builtins.LogCommand
         com.aspectran.shell.command.builtins.PBEncryptCommand
         com.aspectran.shell.command.builtins.PBDecryptCommand
         com.aspectran.shell.command.builtins.SysInfoCommand
@@ -377,6 +429,7 @@ daemon: {
         com.aspectran.daemon.command.builtins.InvokeActionCommand
         com.aspectran.daemon.command.builtins.TransletCommand
         com.aspectran.daemon.command.builtins.ComponentCommand
+        com.aspectran.daemon.command.builtins.LogCommand
         com.aspectran.daemon.command.builtins.SysInfoCommand
         com.aspectran.daemon.command.builtins.PollingIntervalCommand
         com.aspectran.daemon.command.builtins.RestartCommand

@@ -30,6 +30,8 @@ aspectran:
       tags:
         - title: Basic Config
           url: /en/docs/guides/aspectran-configuration/
+        - title: Logging Config
+          url: /en/docs/guides/aspectran-logging/
         - title: XML Config
           url: /en/docs/guides/aspectran-xml-configuration/
         - title: Rule Naming

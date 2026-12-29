@@ -30,6 +30,8 @@ aspectran:
       tags:
         - title: 기본 구성
           url: /ko/docs/guides/aspectran-configuration/
+        - title: 로깅 구성
+          url: /ko/docs/guides/aspectran-logging/
         - title: XML 설정
           url: /ko/docs/guides/aspectran-xml-configuration/
         - title: 규칙 명명

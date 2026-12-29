@@ -29,6 +29,8 @@ docs:
               items:
                 - title: Aspectran Basic Configuration Guide
                   url: /en/docs/guides/aspectran-configuration/
+                - title: Aspectran Logging Configuration Guide
+                  url: /en/docs/guides/aspectran-logging/
                 - title: Aspectran XML Configuration Guide
                   url: /en/docs/guides/aspectran-xml-configuration/
                 - title: Aspectran Rule File Naming Convention
