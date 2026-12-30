@@ -86,10 +86,23 @@ logging: {
             com.example.jpetstore: trace
         }
     }
+    profiles: {
+        dev: {
+            level: {
+                com.aspectran: debug
+            }
+        }
+        prod: {
+            console: false
+            level: {
+                com.aspectran: info
+            }
+        }
+    }
 }
 ```
 
-- **`config`**: 선택적으로 외부 Logback XML 설정 파일 경로(예: `/config/logging/logback.xml`, `classpath:...`, `file:...`)를 지정합니다. 지정하면 Aspectran이 시스템 속성과 `logsDir` 등을 확정한 뒤 Joran으로 해당 XML을 1회 로드하고, 아래의 `level` 및 `groups` 설정을 추가 오버라이드합니다.
+- **`config`**: 선택적으로 외부 Logback XML 설정 파일 경로(예: `/config/logging/logback.xml`, `classpath:...`, `file:...`)를 지정합니다. 지정하면 Aspectran이 시스템 속성과 `logsDir`, 활성 프로필을 확정한 뒤 해당 XML을 1회 로드(`<aspectranProfile>` 지원)하고, 아래의 `level` 및 `groups` 설정을 추가 오버라이드합니다.
 - **`logsDir`**: 활성 로그 파일이 생성될 디렉터리 경로를 지정합니다(기본값: `basePath/logs`). `-Daspectran.logsDir` 시스템 프로퍼티가 지정된 경우 시스템 프로퍼티가 우선합니다.
 - **`archivedLogsDir`**: 롤링되어 보관될 아카이브 로그 디렉터리 경로를 지정합니다(미지정 시 `${logsDir}/archived`). 명시적으로 지정한 경우에만 디렉터리 선행 검증 및 생성이 수행됩니다.
 - **`charset`**: 로그 파일 및 콘솔 인코더의 문자셋을 지정합니다(기본값: `UTF-8`, 시스템 프로퍼티 `aspectran.logCharset`과 연동).
@@ -106,6 +119,7 @@ logging: {
 - **`accesslog`**: 서버 액세스 로그 전용 채널(`SIFT-ACCESSLOG`, `${logsDir}/${LOGGING_GROUP}-access.log`) 설정(`LoggingChannelConfig`)을 정의합니다. 기본 로거는 `com.aspectran.netty.accesslog`, `io.undertow.accesslog`, `org.eclipse.jetty.server.RequestLog`(`INFO`)이며 `additivity`가 `false`이므로 콘솔에는 출력되지 않고 전용 파일로만 기록됩니다.
 - **`level`**: 로거/패키지 이름(또는 `"root"`)을 키로, 로그 레벨(`TRACE`, `DEBUG`, `INFO`, `WARN`, `ERROR`, `OFF`, 상속 복원은 `INHERIT`/`NULL`)을 값으로 매핑합니다.
 - **`groups`**: 로깅 그룹(`LOGGING_GROUP`)별로 차별화된 초기 로그 레벨 오버라이드(`LoggingGroupTurboFilter`)를 그룹명 → `{ 로거명: 레벨 }` 구조로 선언합니다.
+- **`profiles`**: 활성 프로필(`dev`, `prod` 등)에 따라 조건부로 병합할 프로파일별 `logging` 오버라이드 블록을 선언합니다. 프로파일 키는 단순 이름(`dev`, `prod`)이나 Aspectran 표준 프로파일 표현식(`"dev, local"`, `"(demo, !prod)"`, `"!prod"` 등)을 지원하며, 일치하는 블록이 선언 순서대로 기본 `logging:` 설정 위에 병합됩니다.
 
 ## 3. 컨텍스트 설정 (`context`)
 
@@ -276,11 +290,11 @@ Aspectran을 웹 애플리케이션으로 실행할 때의 환경을 정의합�
 - **`legacyHeadHandling`**: 레거시 시스템과의 호환성을 위해 HEAD 요청을 GET 요청처럼 처리할지 여부를 설정합니다.
 - **`proxyAddressForwarding`**: 리버스 프록시(Reverse Proxy) 환경에서 전달되는 `X-Forwarded-*` 헤더들(`X-Forwarded-For`, `X-Forwarded-Proto`, `X-Forwarded-Host`, `X-Forwarded-Port`, `X-Forwarded-Path`)을 인식하여 클라이언트의 원본 IP 주소, 프로토콜, 호스트, 포트 및 경로 정보를 사용할지 여부를 설정합니다.
   > ⚠️ **보안 주의사항 (Header Spoofing / IP Spoofing 위험)**
-  >
+  > 
   > `proxyAddressForwarding: true`로 설정하면 클라이언트가 전송한 `X-Forwarded-*` 헤더 값을 신뢰하게 됩니다.
-  >
+  > 
   > Nginx, HAProxy, AWS ALB 등 신뢰할 수 있는 리버스 프록시나 로드 밸런서가 전단에 배치되어 있지 않은 상태에서 이 옵션을 켜면, 외부 악의적 클라이언트가 `X-Forwarded-For` 헤더를 위조(Spoofing)하여 IP 기반 접근 제어(ACL) 및 차단 목록을 우회하거나, `X-Forwarded-Host`/`X-Forwarded-Proto` 헤더를 위조하여 Host 헤더 공격, 캐시 오염, 잘못된 리디렉션 등을 유발할 수 있습니다.
-  >
+  > 
   > 따라서 **신뢰할 수 있는 프록시 서버가 외부 클라이언트의 `X-Forwarded-*` 헤더를 재작성하거나 적절히 제거하도록 인프라 보안 조치가 완료된 환경에서만 이 옵션을 활성화해야 합니다.**
 - **`sse`**: `WebService` 컨텍스트 단위로 `SseEmitterRegistry`가 관리하는 Server-Sent Events(SSE) 동작 설정(`WebSseConfig`)을 정의합니다.
     - **`enabled`**: 자동 `SseEmitter` 추적 및 유휴 하트비트 전송 기능을 활성화할지 여부를 설정합니다(기본값: `true`). `false`로 설정하면 용량 검사 및 레지스트리 등록을 수행하지 않습니다.

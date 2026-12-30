@@ -61,7 +61,7 @@ context: {
 
 | 키 | 타입 | 기본값 | 설명 |
 | :--- | :--- | :--- | :--- |
-| `config` | String | `null` | 선택적 외부 Logback XML 설정 경로 (`/config/...`, `classpath:...`, `file:...`). 지정 시 Joran으로 1회 로드한 뒤 `level`/`groups`를 추가 적용 |
+| `config` | String | `null` | 선택적 외부 Logback XML 설정 경로 (`/config/...`, `classpath:...`, `file:...`). 지정 시 시스템 속성과 프로필을 확정한 뒤 1회 로드(`<aspectranProfile>` 지원)하고 `level`/`groups`를 추가 적용 |
 | `logsDir` | String | `basePath/logs` | 활성 로그 파일 저장 디렉터리 |
 | `archivedLogsDir` | String | `${logsDir}/archived` | 롤링 아카이브 로그 저장 디렉터리 (명시한 경우에만 선행 `mkdirs()` 수행) |
 | `charset` | String | `UTF-8` | 로그 인코더 문자 인코딩 (`aspectran.logCharset`과 연동) |
@@ -72,6 +72,7 @@ context: {
 | `accesslog` | `LoggingChannelConfig` | 활성화 | 서버 액세스 로그 전용 채널(`SIFT-ACCESSLOG`) 설정 |
 | `level` | Map | 내장 기본값 | 로거/패키지명(또는 `"root"`)별 로그 레벨 매핑 |
 | `groups` | Map | 비어 있음 | 특정 로깅 그룹(`LOGGING_GROUP`)에 한정된 초기 로그 레벨 오버라이드 |
+| `profiles` | Map | 비어 있음 | 활성 프로필(`dev`, `prod` 등) 조건에 따라 병합 적용할 프로파일별 로깅 설정 오버라이드 블록 |
 
 ### 3.2. 콘솔 출력 설정 (`console`)
 
@@ -174,7 +175,52 @@ logging: {
 *   상위 로거 상속으로 되돌리려면 `INHERIT`, `INHERITED`, `RESET`, `NULL`을 사용할 수 있습니다.
 *   `groups:`에 정의된 규칙은 `LoggingGroupTurboFilter`를 통해 적용되므로, 예를 들어 `jpetstore` 컨텍스트 요청을 처리할 때만 `com.example.jpetstore.mapper`가 `TRACE`로 기록되고 다른 컨텍스트나 `root`에는 영향을 주지 않습니다.
 
-### 3.6. 설정 우선순위 규칙
+### 3.6. 프로파일별 로깅 오버라이드 (`profiles`)
+
+하나의 `aspectran-config.apon` 파일을 유지하면서도 실행 환경(`dev`, `prod`, `demo` 등)에 따라 로그 레벨이나 콘솔/파일 정책을 다르게 적용하려면 `logging.profiles` 블록을 사용합니다.
+
+```apon
+logging: {
+    console: false
+    level: {
+        org.apache.ibatis: error
+        com.example.myapp.mapper: error
+    }
+    profiles: {
+        dev: {
+            level: {
+                com.aspectran: debug
+                com.example.myapp: debug
+            }
+        }
+        prod: {
+            console: false
+            file: {
+                maxHistory: 90
+            }
+            level: {
+                root: info
+                com.aspectran: info
+                com.example.myapp: info
+            }
+        }
+        "(demo, !prod)": {
+            console: true
+            level: {
+                com.aspectran: debug
+            }
+        }
+    }
+}
+```
+
+*   **프로파일 표현식 지원**: 각 키는 단순 프로파일 이름(`dev`, `prod`)뿐만 아니라 Aspectran 표준 프로필 표현식(`"dev, local"` = OR, `"(demo, !prod)"` = AND + NOT, `"!prod"` = NOT)을 지원하며, `context.profiles` 및 JVM 옵션(`-Daspectran.profiles.active=...`)으로 결정된 활성 프로필에 따라 평가됩니다.
+*   **순차 병합 규칙**: 기본 `logging:` 설정을 바탕으로, `profiles:`에 선언된 순서대로 조건이 일치하는 블록을 찾아 명시된 항목만 덮어씁니다.
+    *   `console`, `file`, `scheduler`, `accesslog` 블록은 프로파일 내에 명시된 필드(`enabled`, `maxHistory`, `level`, `pattern` 등)만 선택적으로 갱신하고 나머지 기본 설정은 그대로 보존합니다.
+    *   `level`과 `groups` 맵은 기존 키를 유지하면서 프로파일에서 지정한 로거/그룹 키를 추가하거나 덮어씁니다.
+*   **프로파일 전환 방법**: 예를 들어 `context.profiles.default: [dev]`로 설정해 두면 별도 옵션 없이 실행할 때 `dev` 로깅 설정이 적용되며, 운영 환경에서는 JVM 시작 옵션으로 `-Daspectran.profiles.active=prod`를 전달하면 즉시 `prod` 로깅 설정으로 전환됩니다.
+
+### 3.7. 설정 우선순위 규칙
 
 1.  **JVM 시스템 프로퍼티 (`-D...`)**: `-Daspectran.logsDir`, `-Daspectran.archivedLogsDir`, `-Daspectran.logCharset`, `-Daspectran.logging.console`은 항상 최우선으로 적용됩니다.
 2.  **`aspectran-config.apon` 내 `logging:` 설정**: JVM 시스템 프로퍼티로 덮어쓰이지 않은 항목을 적용합니다.
@@ -261,9 +307,25 @@ try (LoggingGroupHelper.Scope scope = LoggingGroupHelper.scope("billing")) {
 | `aspectran.logsDir` / `aspectran.archivedLogsDir` / `aspectran.logCharset` | `basePath/logs` / `${logsDir}/archived` / `UTF-8` | 경로 및 인코딩 (시스템 프로퍼티 또는 `aspectran-config.apon` 연동) |
 
 ### 5.2. `logging.config` 지정 vs 표준 Logback 탐색 (`logback.xml`, `logback-test.xml`)
-*   **`logging.config` 사용 (권장 XML 방식)**: `-Dlogback.configurationFile` 대신 `aspectran-config.apon`의 `logging.config`에 XML 경로를 지정하면, Aspectran이 `system.properties`와 `aspectran.logsDir` 및 `logging.*` 속성을 모두 확정한 뒤 부팅 버퍼를 유지한 상태에서 Joran을 단 한 번 실행합니다.
-*   **표준 Logback 자동 탐색 (`-Dlogback.configurationFile`, `logback-test.xml`, `logback.xml`)**: JVM 시작 시 해당 XML 파일이 감지되면 `AspectranLogbackConfigurator`가 기본 Joran 구성에 제어권을 양보하고, 이후 `DefaultCoreService` 부트스트랩 시 기존 앱펜더를 유지한 채 `aspectran-config.apon`의 `logging.level`과 `logging.groups`만 추가 적용합니다.
+*   **`logging.config` 사용 (권장 XML 방식)**: `-Dlogback.configurationFile` 대신 `aspectran-config.apon`의 `logging.config`에 XML 경로를 지정하면, Aspectran이 `system.properties`, `aspectran.logsDir`, 활성 프로필, `logging.*` 속성을 모두 확정한 뒤 부팅 버퍼를 유지한 상태에서 XML을 단 한 번 로드합니다.
+    *   **`<aspectranProfile name="...">` 조건부 블록**: 외부 XML 및 `<include>`로 불러온 XML 내부에서 `<aspectranProfile name="...">` 태그를 사용해 활성 프로필에 따라 `<property>`, `<appender>`, `<logger>`, `<root>`, `<include>` 구성을 선택적으로 활성화할 수 있습니다. `name` 속성에는 `"dev"`, `"prod"`, `"dev, local"`, `"(demo, dev)"`, `"!prod"` 등 Aspectran 표준 프로필 표현식을 그대로 사용할 수 있습니다.
+    *   **프로파일 컨텍스트 프로퍼티**: 외부 XML 실행 시 `ASPECTRAN_PROFILES_BASE`, `ASPECTRAN_PROFILES_DEFAULT`, `ASPECTRAN_PROFILES_ACTIVE` 프로퍼티가 자동으로 등록되므로 XML 내 `${...}` 치환에도 활용할 수 있습니다.
+*   **표준 Logback 자동 탐색 (`-Dlogback.configurationFile`, `logback-test.xml`, `logback.xml`)**: JVM 시작 시 해당 XML 파일이 감지되면 `AspectranLogbackConfigurator`가 기본 Joran 구성에 제어권을 양보하고, 이후 `DefaultCoreService` 부트스트랩 시 기존 앱펜더를 유지한 채 활성 프로파일이 반영된 `logging.level`과 `logging.groups`만 추가 적용합니다.
 *   **단위 테스트 환경 (`src/test/resources/logback-test.xml`)**: `DefaultCoreService`를 거치지 않고 `HybridActivityContextBuilder`나 개별 빈만 직접 테스트하는 JUnit 테스트에서는 콘솔 전용인 `<include resource="com/aspectran/logging/logback/logback-console.xml"/>`만 포함하거나, 통합 개발환경과 동일하게 4개 리소스를 모두 조합하여 사용할 수 있습니다.
+
+```xml
+<!-- logging.config로 지정된 외부 XML에서 <aspectranProfile> 사용 예 -->
+<configuration>
+    <aspectranProfile name="dev">
+        <property name="LOGGING_ASPECTRAN_LEVEL" value="debug"/>
+        <include resource="com/aspectran/logging/logback/logback-console.xml"/>
+    </aspectranProfile>
+    <aspectranProfile name="prod">
+        <property name="LOGGING_ASPECTRAN_LEVEL" value="info"/>
+    </aspectranProfile>
+    <include resource="com/aspectran/logging/logback/logback-file.xml"/>
+</configuration>
+```
 
 ## 6. 런타임 동적 로그 제어 및 운영 통합
 

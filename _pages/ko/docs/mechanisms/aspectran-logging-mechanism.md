@@ -110,7 +110,7 @@ Aspectran은 `logback.xml`이나 `-Dlogback.configurationFile` 없이도 `aspect
 ### 3.1. `aspectran-core` SPI 분리 설계 (`com.aspectran.core.context.logging`)
 `aspectran-core` 모듈은 Logback 클래스에 직접 의존하지 않고도 부트스트랩과 런타임 제어를 수행하기 위해 `ServiceLoader` 기반의 두 가지 SPI를 정의합니다:
 
-*   **`LoggingConfigurator`**: `DefaultCoreService.configure()`에서 `system.properties`, `logsDir`, `EnvironmentProfiles`, `LoggingConfig`가 모두 확정된 직후 `LoggingConfiguratorSupport.configure(...)`를 통해 호출되며, 실제 로깅 백엔드를 단일 패스로 구성합니다.
+*   **`LoggingConfigurator`**: `DefaultCoreService.configure()`에서 `system.properties`, `logsDir`, `EnvironmentProfiles`, `LoggingConfig`가 모두 확정된 직후 `LoggingConfiguratorSupport.configure(...)`를 통해 호출되며, 실제 로깅 백엔드를 단일 패스로 구성합니다. 이때 `AbstractActivityContextBuilder`가 `resolveContextName()` 기준으로 `getOrCreateEnvironmentProfiles()`를 통해 `EnvironmentProfiles`를 한 번만 생성·보관하고 `HybridActivityContextBuilder.doBuild()`에서 `consumeEnvironmentProfiles()`로 동일 인스턴스를 소비합니다. 또한 `CoreService`로 관리되거나 `configure(ContextConfig)`로 설정된 빌더에서는 `setBaseProfiles`/`setDefaultProfiles`/`setActiveProfiles` 직접 호출을 `IllegalStateException`으로 차단(단독 빌드 모드에서만 허용)함으로써, 로깅 설정 단계와 컨텍스트 빌드 단계가 항상 동일한 프로필 상태를 공유하도록 보장합니다.
 *   **`LoggingContextManager`**: Shell/Daemon 내장 명령(`LogCommand`)이나 Aspectow 관리 모듈(`LoggingControlService`, `LoggingActivity`)이 백엔드 구현에 종속되지 않고 런타임 로거 조회, 레벨 변경, 그룹별 오버라이드 및 엔진 상태(`LoggingStatus`, `LoggerInfo`)를 제어할 수 있게 해주는 런타임 관리 SPI입니다.
 
 ### 3.2. `AspectranLogbackConfigurator`와 `BootLogBufferAppender` 동작 흐름
@@ -124,10 +124,12 @@ Aspectran은 `logback.xml`이나 `-Dlogback.configurationFile` 없이도 `aspect
     *   부팅 도중 발생한 `ILoggingEvent`에 `prepareForDeferredProcessing()`을 호출해 스레드명·MDC·파라미터 등을 스냅샷으로 고정하고, 발생 순간의 `LoggingGroupHelper.get()` 그룹명과 함께 최대 `10,000`건(`DEFAULT_MAX_CAPACITY`) 규모의 메모리 링 버퍼에 저장합니다.
     *   만약 `DefaultCoreService.configure()`에 도달하기 전에 치명적 오류로 JVM이 비정상 종료되면, 등록된 `ShutdownHook`(`aspectran-boot-log-flush`)이 미플러시 이벤트를 `System.err`로 안전하게 배출(Safety Flush)하여 부팅 실패 원인 로그가 증발하지 않도록 보호합니다.
 3.  **Single-Pass Commit 및 Replay (`LogbackLoggingConfigurator`)**:
-    *   **Zero-XML 모드 (`PROGRAMMATIC`)**: `BootLogBufferAppender`를 드레인(drain)·중지하고 `LogbackAppenderFactory.configure()`로 `SIFT`, `CONSOLE`, `SIFT-SCHEDULER`, `SIFT-ACCESSLOG`, 패키지 레벨, `LoggingGroupTurboFilter`를 **단 한 번** 조립한 뒤 버퍼 이벤트를 저장 시점의 `LoggingGroupHelper.scope(group)`으로 감싸 리플레이합니다. (`BOOT_CONSOLE`이 이미 출력한 경우 리플레이 동안만 `CONSOLE`을 잠시 분리하여 콘솔 중복 출력을 방지합니다.)
-    *   **외부 XML 지정 모드 (`logging.config` → `EXTERNAL_XML`)**: 확정된 `aspectran.logsDir`, `logging.*` Joran 컨텍스트 프로퍼티(`applyXmlProperties`)와 함께 `JoranConfigurator`를 **단 1회** 실행한 뒤 `logging.level`/`logging.groups`를 오버라이드하고 버퍼를 리플레이합니다.
-    *   **표준 XML 공존 모드 (`-Dlogback.configurationFile`, `logback-test.xml`, `logback.xml`)**: 기존 XML로 생성된 앱펜더 구성을 그대로 보존하면서 `aspectran-config.apon`의 `logging.level` 및 `logging.groups`만 추가 적용합니다.
-    *   **자식/파생 서비스 경계 정책 (`rootService == false`)**: JVM 전역 자원인 `LoggerContext`의 앱펜더를 리셋하지 않고 `mergeChildConfiguration()`을 통해 비중복 패키지 레벨과 `groups` 규칙만 안전하게 병합합니다.
+    *   설정 적용에 앞서 `loggingConfig.resolve(profiles)`를 호출해 `logging.profiles` 블록 중 활성 `EnvironmentProfiles`와 일치하는 프로파일 오버라이드를 선언 순서대로 기본 `LoggingConfig`에 병합합니다.
+    *   **Zero-XML 모드 (`PROGRAMMATIC`)**: `BootLogBufferAppender`를 드레인(drain)·중지하고 `LogbackAppenderFactory.configure(loggerContext, loggingConfig)`로 `SIFT`, `CONSOLE`, `SIFT-SCHEDULER`, `SIFT-ACCESSLOG`, 패키지 레벨, `LoggingGroupTurboFilter`를 **단 한 번** 조립한 뒤 버퍼 이벤트를 저장 시점의 `LoggingGroupHelper.scope(group)`으로 감싸 리플레이합니다. (`BOOT_CONSOLE`이 이미 출력한 경우 리플레이 동안만 `CONSOLE`을 잠시 분리하여 콘솔 중복 출력을 방지합니다.)
+    *   **외부 XML 지정 모드 (`logging.config` → `EXTERNAL_XML`)**: 확정된 `aspectran.logsDir`, `logging.*` 및 `ASPECTRAN_PROFILES_BASE`/`_DEFAULT`/`_ACTIVE` 컨텍스트 프로퍼티(`applyXmlProperties`)와 함께 **`AspectranJoranConfigurator`**를 **단 1회** 실행한 뒤 `logging.level`/`logging.groups`를 오버라이드하고 버퍼를 리플레이합니다.
+        *   `AspectranJoranConfigurator`는 `AspectranProfileAction` → `AspectranProfileModel` → `AspectranProfileModelHandler`를 Logback 1단계(`ProcessingPhase.FIRST`, `sealModelFilters` 이전 등록) 모델 핸들러로 연결하고 `SimpleRuleStore.addTransparentPathPart("aspectranProfile")`로 투명 경로를 구성하며, `makeAnotherInstance()`로 `<include>` 하위 XML까지 `<aspectranProfile name="...">` 조건부 블록 평가를 전파합니다.
+    *   **표준 XML 공존 모드 (`-Dlogback.configurationFile`, `logback-test.xml`, `logback.xml`)**: 기존 XML로 생성된 앱펜더 구성을 그대로 보존하면서 프로파일이 해석된 `logging.level` 및 `logging.groups`만 추가 적용합니다.
+    *   **자식/파생 서비스 경계 정책 (`rootService == false`)**: JVM 전역 자원인 `LoggerContext`의 앱펜더를 리셋하지 않고 `mergeChildConfiguration()`을 통해 프로파일이 해석된 비중복 패키지 레벨과 `groups` 규칙만 안전하게 병합합니다.
 
 ## 4. Logback `SiftingAppender` 기반의 동적 로그 분리 및 내장 리소스 원리
 

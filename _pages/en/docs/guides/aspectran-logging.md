@@ -61,7 +61,7 @@ In production, keep `console: false` (or omit it) to write only to log files. Du
 
 | Key | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
-| `config` | String | `null` | Optional path to an external Logback XML file (`/config/...`, `classpath:...`, `file:...`). Loaded once via Joran after system properties and `logsDir` are resolved, followed by `level`/`groups` overrides |
+| `config` | String | `null` | Optional path to an external Logback XML file (`/config/...`, `classpath:...`, `file:...`). Loaded once after system properties, active profiles, and `logsDir` are resolved (supports `<aspectranProfile>`), followed by `level`/`groups` overrides |
 | `logsDir` | String | `basePath/logs` | Directory where active log files are written |
 | `archivedLogsDir` | String | `${logsDir}/archived` | Directory for rolled archive log files (eagerly validated/created only when explicitly specified) |
 | `charset` | String | `UTF-8` | Character encoding for log encoders (synchronized with `aspectran.logCharset`) |
@@ -72,6 +72,7 @@ In production, keep `console: false` (or omit it) to write only to log files. Du
 | `accesslog` | `LoggingChannelConfig` | Enabled | Dedicated HTTP access log channel (`SIFT-ACCESSLOG`) settings |
 | `level` | Map | Built-in defaults | Logger/package name (or `"root"`) to log level mapping |
 | `groups` | Map | Empty | Initial per-logging-group (`LOGGING_GROUP`) logger level overrides |
+| `profiles` | Map | Empty | Per-profile logging override blocks merged conditionally according to active profiles (`dev`, `prod`, etc.) |
 
 ### 3.2. Console Output (`console`)
 
@@ -174,7 +175,52 @@ logging: {
 *   To reset a logger back to parent inheritance, use `INHERIT`, `INHERITED`, `RESET`, or `NULL`.
 *   Rules declared under `groups:` are evaluated via `LoggingGroupTurboFilter`. For example, `com.example.jpetstore.mapper` logs at `TRACE` only while handling requests belonging to the `jpetstore` group, without affecting `root` or other contexts.
 
-### 3.6. Configuration Precedence
+### 3.6. Profile-Specific Logging Overrides (`profiles`)
+
+To maintain a single `aspectran-config.apon` while adapting log levels, console output, or file retention across environments (`dev`, `prod`, `demo`, etc.), declare a `logging.profiles` block:
+
+```apon
+logging: {
+    console: false
+    level: {
+        org.apache.ibatis: error
+        com.example.myapp.mapper: error
+    }
+    profiles: {
+        dev: {
+            level: {
+                com.aspectran: debug
+                com.example.myapp: debug
+            }
+        }
+        prod: {
+            console: false
+            file: {
+                maxHistory: 90
+            }
+            level: {
+                root: info
+                com.aspectran: info
+                com.example.myapp: info
+            }
+        }
+        "(demo, !prod)": {
+            console: true
+            level: {
+                com.aspectran: debug
+            }
+        }
+    }
+}
+```
+
+*   **Profile Expressions Supported**: Keys accept both simple profile names (`dev`, `prod`) and Aspectran profile expressions (`"dev, local"` for OR, `"(demo, !prod)"` for AND + NOT, `"!prod"` for NOT), evaluated against the active profiles resolved from `context.profiles` and JVM options (`-Daspectran.profiles.active=...`).
+*   **Sequential Merge Semantics**: Starting from the base `logging:` settings, Aspectran evaluates each entry under `profiles:` in declaration order and overlays only the properties specified in matching blocks:
+    *   `console`, `file`, `scheduler`, and `accesslog` update only the fields declared inside the matching profile block (`enabled`, `maxHistory`, `level`, `pattern`, etc.) while preserving unspecified base fields.
+    *   `level` and `groups` retain existing entries and add or overwrite keys declared in the matching profile block.
+*   **Switching Profiles at Startup**: For example, setting `context.profiles.default: [dev]` applies the `dev` logging settings by default during local runs, while passing `-Daspectran.profiles.active=prod` on startup switches immediately to the `prod` logging settings.
+
+### 3.7. Configuration Precedence
 
 1.  **JVM System Properties (`-D...`)**: `-Daspectran.logsDir`, `-Daspectran.archivedLogsDir`, `-Daspectran.logCharset`, and `-Daspectran.logging.console` always take highest precedence.
 2.  **`logging:` in `aspectran-config.apon`**: Applied for any setting not overridden by JVM system properties.
@@ -261,9 +307,25 @@ These fragments use `${...:-default}` property placeholders, allowing you to ove
 | `aspectran.logsDir` / `aspectran.archivedLogsDir` / `aspectran.logCharset` | `basePath/logs` / `${logsDir}/archived` / `UTF-8` | Directories and charset (synchronized with system properties or `aspectran-config.apon`) |
 
 ### 5.2. `logging.config` vs. Standard Logback Discovery (`logback.xml`, `logback-test.xml`)
-*   **Using `logging.config` (Recommended XML Approach)**: Specifying the XML path via `logging.config` in `aspectran-config.apon` instead of `-Dlogback.configurationFile` keeps the boot buffer active until `system.properties`, `aspectran.logsDir`, and `logging.*` properties are resolved, then executes Joran once cleanly.
-*   **Standard Logback Discovery (`-Dlogback.configurationFile`, `logback-test.xml`, `logback.xml`)**: When detected on JVM startup, `AspectranLogbackConfigurator` yields to Logback's default Joran configuration, and `DefaultCoreService` subsequently applies `logging.level` and `logging.groups` overrides on top of the existing appenders.
+*   **Using `logging.config` (Recommended XML Approach)**: Specifying the XML path via `logging.config` in `aspectran-config.apon` instead of `-Dlogback.configurationFile` keeps the boot buffer active until `system.properties`, `aspectran.logsDir`, active profiles, and `logging.*` properties are resolved, then loads the XML once cleanly.
+    *   **`<aspectranProfile name="...">` Conditional Blocks**: Inside external XML files and any files loaded via `<include>`, wrap `<property>`, `<appender>`, `<logger>`, `<root>`, or `<include>` elements in `<aspectranProfile name="...">` to activate them conditionally. The `name` attribute supports full Aspectran profile expressions such as `"dev"`, `"prod"`, `"dev, local"`, `"(demo, dev)"`, or `"!prod"`.
+    *   **Profile Context Properties**: When executing external XML, `ASPECTRAN_PROFILES_BASE`, `ASPECTRAN_PROFILES_DEFAULT`, and `ASPECTRAN_PROFILES_ACTIVE` are automatically registered for `${...}` property substitution.
+*   **Standard Logback Discovery (`-Dlogback.configurationFile`, `logback-test.xml`, `logback.xml`)**: When detected on JVM startup, `AspectranLogbackConfigurator` yields to Logback's default Joran configuration, and `DefaultCoreService` subsequently applies profile-resolved `logging.level` and `logging.groups` overrides on top of the existing appenders.
 *   **Unit Testing (`src/test/resources/logback-test.xml`)**: For JUnit tests that exercise `HybridActivityContextBuilder` or individual beans directly without starting `DefaultCoreService`, include only `<include resource="com/aspectran/logging/logback/logback-console.xml"/>` for console-only test output, or combine all four fragments for full integration behavior.
+
+```xml
+<!-- Using <aspectranProfile> inside external XML referenced by logging.config -->
+<configuration>
+    <aspectranProfile name="dev">
+        <property name="LOGGING_ASPECTRAN_LEVEL" value="debug"/>
+        <include resource="com/aspectran/logging/logback/logback-console.xml"/>
+    </aspectranProfile>
+    <aspectranProfile name="prod">
+        <property name="LOGGING_ASPECTRAN_LEVEL" value="info"/>
+    </aspectranProfile>
+    <include resource="com/aspectran/logging/logback/logback-file.xml"/>
+</configuration>
+```
 
 ## 6. Runtime Dynamic Log Control & Operational Integration
 

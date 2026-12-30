@@ -86,10 +86,23 @@ logging: {
             com.example.jpetstore: trace
         }
     }
+    profiles: {
+        dev: {
+            level: {
+                com.aspectran: debug
+            }
+        }
+        prod: {
+            console: false
+            level: {
+                com.aspectran: info
+            }
+        }
+    }
 }
 ```
 
-- **`config`**: Optionally specifies the path to an external Logback XML configuration file (e.g., `/config/logging/logback.xml`, `classpath:...`, `file:...`). When specified, Aspectran loads that XML once via Joran after resolving system properties and `logsDir`, then applies additional overrides from `level` and `groups` below.
+- **`config`**: Optionally specifies the path to an external Logback XML configuration file (e.g., `/config/logging/logback.xml`, `classpath:...`, `file:...`). When specified, Aspectran loads that XML once (supporting `<aspectranProfile>`) after resolving system properties, `logsDir`, and active profiles, then applies additional overrides from `level` and `groups` below.
 - **`logsDir`**: Specifies the directory path where active log files will be created (default: `basePath/logs`). If the `-Daspectran.logsDir` system property is specified, the system property takes precedence.
 - **`archivedLogsDir`**: Specifies the directory path where rolled archive log files will be stored (defaults to `${logsDir}/archived` if omitted). Eager directory validation and creation are performed only when explicitly specified.
 - **`charset`**: Specifies the character encoding for file and console log encoders (default: `UTF-8`, synchronized with the `aspectran.logCharset` system property).
@@ -106,6 +119,7 @@ logging: {
 - **`accesslog`**: Defines settings (`LoggingChannelConfig`) for the dedicated server access log channel (`SIFT-ACCESSLOG`, `${logsDir}/${LOGGING_GROUP}-access.log`). Default loggers are `com.aspectran.netty.accesslog`, `io.undertow.accesslog`, and `org.eclipse.jetty.server.RequestLog` (`INFO`) with `additivity` set to `false`, so access logs go only to the dedicated file and not to the console.
 - **`level`**: Maps logger/package names (or `"root"`) to log levels (`TRACE`, `DEBUG`, `INFO`, `WARN`, `ERROR`, `OFF`, or `INHERIT`/`NULL` to restore inheritance).
 - **`groups`**: Declares initial logger level overrides (`LoggingGroupTurboFilter`) scoped per logging group (`LOGGING_GROUP`) in a group name → `{ loggerName: level }` structure.
+- **`profiles`**: Declares per-profile `logging` override blocks merged conditionally according to the active profiles (`dev`, `prod`, etc.). Profile keys accept both simple profile names (`dev`, `prod`) and Aspectran profile expressions (`"dev, local"`, `"(demo, !prod)"`, `"!prod"`, etc.), with matching blocks merged onto the base `logging:` settings in declaration order.
 
 ## 3. Context Settings (`context`)
 
@@ -276,11 +290,11 @@ Defines the environment for running Aspectran as a web application.
 - **`legacyHeadHandling`**: Sets whether to treat HEAD requests like GET requests for compatibility with legacy systems.
 - **`proxyAddressForwarding`**: Sets whether to respect `X-Forwarded-*` headers (`X-Forwarded-For`, `X-Forwarded-Proto`, `X-Forwarded-Host`, `X-Forwarded-Port`, `X-Forwarded-Path`) passed from a reverse proxy to extract the original client IP address, protocol, host, port, and path information.
   > ⚠️ **Security Warning (Header Spoofing / IP Spoofing Risk)**
-  >
+  > 
   > Setting `proxyAddressForwarding: true` causes the application to trust incoming `X-Forwarded-*` headers.
-  >
+  > 
   > If this option is enabled without being deployed behind a trusted reverse proxy or load balancer (such as Nginx, HAProxy, or AWS ALB), external malicious clients can spoof headers like `X-Forwarded-For` to bypass IP-based access control lists (ACLs), or spoof `X-Forwarded-Host`/`X-Forwarded-Proto` to launch Host header attacks, cache poisoning, or unintended redirects.
-  >
+  > 
   > Therefore, **this option must only be enabled in environments where trusted proxy servers are configured to strip or overwrite incoming `X-Forwarded-*` headers from untrusted clients.**
 - **`sse`**: Defines Server-Sent Events (SSE) runtime settings (`WebSseConfig`) managed per `WebService` context by `SseEmitterRegistry`:
     - **`enabled`**: Enables or disables automatic `SseEmitter` tracking and idle heartbeat delivery (default: `true`). When set to `false`, capacity checks and registry tracking are bypassed.
