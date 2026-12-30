@@ -415,7 +415,7 @@ Supports environments where multiple `ActivityContext` instances run hierarchica
 
 ### 5.3. Framework Logging
 
-{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-framework-logging.png" alt="Framework Anatomy Logging" %}
+{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-framework-logging.png" alt="Framework Logging" %}
 
 The **Framework Logging** view (`/framework/logging/`, accessible via `Framework` > `Logging` in the sidebar) provides centralized, real-time inspection and dynamic runtime control over logging engine status, logger levels, and group-scoped tracing filters across local and clustered Aspectran nodes—without restarting servers or manually editing configuration files.
 

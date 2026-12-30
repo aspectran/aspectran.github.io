@@ -415,7 +415,7 @@ Aspectran의 심장부인 `ActivityContext`에 로딩된 모든 프레임워크 
 
 ### 5.3. 프레임워크 로깅 (Framework Logging)
 
-{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-framework-logging.png" alt="Framework Anatomy Logging" %}
+{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-framework-logging.png" alt="Framework Logging" %}
 
 애플리케이션 서버를 재기동하거나 설정 파일을 직접 수정하지 않고도, 로컬 및 클러스터 전체 노드의 로깅 엔진 상태와 로거(Logger)별 로그 레벨을 실시간으로 조회하고 동적으로 제어하는 **런타임 로깅 관리 화면**입니다. 좌측 사이드바의 `Framework` > `Logging` 메뉴(`/framework/logging/`)를 통해 접근할 수 있습니다.
 
