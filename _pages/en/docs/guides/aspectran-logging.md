@@ -362,5 +362,5 @@ Inside application code, obtain the active `LoggingContextManager` SPI implement
 ### 6.3. Aspectow Console Integration (Framework Logging Manager)
 In Aspectow-managed clusters, `LoggingControlService` in `aspectow-node` and the **Framework Logging (`/framework/logging`)** view in `aspectow-console` integrate directly with `LoggingContextManager`:
 
-*   Filter loggers and update or reset logger levels across a single node (`node`), node group (`group`), or entire cluster (`cluster`).
+*   Inspect logging state from an active representative node per application group, and dynamically update or reset logger levels either across the entire node group (`group`) or on a single targeted node (`node`).
 *   Use the **Group Overrides** panel to turn on fine-grained tracing for a specific `LOGGING_GROUP` (context or tenant) in production without impacting the global noise level across other contexts.

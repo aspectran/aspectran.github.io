@@ -413,6 +413,66 @@ Supports environments where multiple `ActivityContext` instances run hierarchica
 *   **APON Syntax Highlighting**: Selecting a rule on the left renders its raw definition immediately on the right with syntax highlighting in Aspectran's structured **APON (Aspectran Parameters Object Notation)** format.
 *   **Copy to Clipboard Button**: Copies the full displayed APON text to your clipboard so exact runtime rules can be ported effortlessly into local config files (`.xml`, `.apon`) or test cases.
 
+### 5.3. Framework Logging
+
+{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-framework-logging.png" alt="Framework Anatomy Logging" %}
+
+The **Framework Logging** view (`/framework/logging/`, accessible via `Framework` > `Logging` in the sidebar) provides centralized, real-time inspection and dynamic runtime control over logging engine status, logger levels, and group-scoped tracing filters across local and clustered Aspectran nodes—without restarting servers or manually editing configuration files.
+
+Powered by Aspectran's `LoggingContextManager` SPI together with `LoggingControlService` and `RemoteCommandManager` on Aspectow nodes, operators can inspect remote instances and broadcast log level changes across the cluster directly from the web console with no SSH or JMX access required.
+
+#### Target Group & Node Selection
+
+The top target selector bar unifies inspection and modification scope cleanly around application groups and their member nodes.
+
+*   **Group Selector**: Selects a configured application group in the cluster (showing the group name and node count), defaulting to the console's own local group. Because nodes within a group share the same application configuration, selecting a group reads logging state from its active representative node by default.
+*   **Target Selector (Multi-Node Groups)**: Displayed when the selected group has two or more nodes, allowing you to choose whether operations apply group-wide or to one specific instance:
+    *   `All Nodes in Group`: Default option; inspects the group's active representative node and broadcasts any level or rule changes across **all active nodes in that group** to keep them synchronized.
+    *   `Specific Node (<nodeId>)`: Inspects and applies changes **only to the selected node**, ideal for pinpointing a single instance without affecting its peers (`dead` nodes are disabled).
+*   **Viewing Indicator (`Viewing`)**: A `Viewing: <nodeId>` badge clearly identifies which node is currently supplying the displayed logging state alongside whether mutations apply to the group (`Applies to Group`) or single node (`Single Node`).
+*   **Refresh Button & Status Pill**: Triggers an immediate reload of the active target's logging state, while the status badge (`READY`, `LOADING...`, `ERROR`, `FAILED`, or `READ-ONLY (DEMO/VIEWER)`) indicates current operational state.
+
+#### Role-Based Read-Only Protection & Audit Logging
+
+Because runtime logging changes can directly affect server disk I/O and performance, write operations are protected by strict role checks and audit trails.
+
+*   **Role-Based Access Control (`SUPER_ADMIN`, `ADMIN` vs `DEMO`, `VIEWER`)**: Only operators holding `SUPER_ADMIN` or `ADMIN` privileges (without `DEMO`) can modify logger levels, reset overrides, or manage per-group rules. Accounts with the `DEMO` role or lacking admin roles (such as `VIEWER` or `BUILDER`) operate in `readOnly` mode: the UI displays a `READ-ONLY (DEMO/VIEWER)` badge and hides `Adjust Level`, `Reset`, `Reset All`, `Apply`, `Clear`, and individual rule remove (`×`) buttons. The backend `LoggingActivity` POST endpoints (`/level`, `/group-level`, `/group-reset`) also re-validate permissions server-side and reject unauthorized mutations with `403 Forbidden`.
+*   **Security Audit Trail**: Every logging mutation writes an `[AUDIT][LOGGING]` entry recording the `actor`, `scope` (`group` or `node`), `group`, `nodeId`, and exact target parameters (`logger`/`level`, `loggingGroup`, or `resetGroup`).
+
+#### Logging Status Summary Card
+
+Displays a compact snapshot of the active node's logging subsystem configuration:
+
+*   **Engine**: Displays the active engine mode badge (`PROGRAMMATIC` or `EXTERNAL_XML`), immediately showing whether Aspectran's programmatic `LoggingConfigurator` is driving the configuration or an external configuration file (such as `logback.xml`) is in control.
+*   **Boot Replay**: Displays `replayedBootEventCount`, indicating how many early bootstrap log events were buffered prior to full logging initialization and replayed afterward.
+*   **Logs Dir**: Displays the resolved log output directory (`logsDir`, or `(default)` if unspecified), cleanly truncated with a full-path hover tooltip.
+*   **Appenders**: Lists badges for all currently active appenders (e.g., `CONSOLE`, `FILE`).
+
+#### Runtime Loggers & Dynamic Level Adjustment (Left Panel)
+
+Inspects registered loggers on the target node and dynamically adjusts or resets runtime log levels (`TRACE`, `DEBUG`, `INFO`, `WARN`, `ERROR`, `OFF`).
+
+*   **Visibility Toggle (`Configured Only` / `All Loggers`)**: Defaults to `Configured Only` to focus on loggers with explicitly assigned levels or appenders, while `All Loggers` reveals every logger currently instantiated in the runtime. A counter badge shows the number of matched loggers.
+*   **Level Filter & Name Search**: Filter loggers by effective level (`All Levels` or `TRACE`–`OFF`) and substring match (`Search logger name...`, with a clear `×` button and Enter-key reload).
+*   **Configured vs Effective Levels**: Shows both the logger's explicitly assigned `Configured` level (or `(inherit)` when unset) and its actual resolved `Effective` level inherited down the logger hierarchy.
+*   **Live Update & Inheritance Reset**: Updating a level takes effect immediately without restart. For any non-`ROOT` logger with an explicit `Configured` level, a `Reset` button clears the explicit override so the logger reverts to inheriting from its parent logger.
+*   **Responsive Viewport Adaptation**: Automatically adapts its control layout across screen sizes for clean ergonomics:
+    *   **Wide Desktop (`>= xl`)**: Renders a 1-click inline button group (`TRACE`–`OFF` + `Reset`) per table row.
+    *   **Tablet / Laptop (`md` to `< xl`)**: Switches to a compact `<select>` dropdown paired with a `Reset` button inside the table to prevent horizontal crowding.
+    *   **Mobile / Narrow Screens (`< md`)**: Replaces the table with a stacked card list displaying the logger name, `Effective`/`Configured` badges, top-right `Reset` button, and a touch-friendly 3×2 level button grid.
+
+#### Per-Group Tracing (TurboFilter, Right Panel)
+
+Manages Logback `TurboFilter` overrides scoped to a specific Aspectran **Logging Group**, allowing targeted debugging (for example, elevating `com.aspectran.mybatis` to `TRACE` only for requests belonging to the `jpetstore` group) without flooding global logs.
+
+*   **Add / Update Override Form**:
+    *   `Logging Group`: Target Aspectran logging group identifier (e.g., `jpetstore`).
+    *   `Logger / Package`: Logger or package prefix (e.g., `com.aspectran.mybatis`), backed by an HTML5 `<datalist>` populated from known logger names.
+    *   `Level` & `Apply`: Selects the override level (`TRACE`–`OFF`) and applies it immediately across all active nodes in the group or the selected single node according to the `Target` selector.
+*   **Active Group Overrides Management**:
+    *   The panel header displays the total active rule count badge and a `Reset All` button to remove all per-group overrides at once.
+    *   Active rules are grouped into cards by `Logging Group`, offering both a per-group `Clear` action and individual rule remove (`×`) buttons.
+
 ## 6. Security & Vault Management
 
 A section built on Aspectran's built-in PBE (Password-Based Encryption) engine for securely registering and storing security tokens while centrally governing system encryption configurations.

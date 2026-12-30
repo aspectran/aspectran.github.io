@@ -362,5 +362,5 @@ aspectran> log group reset
 ### 6.3. Aspectow Console 통합 (Framework Logging Manager)
 Aspectow 기반 클러스터 운영 환경에서는 `aspectow-node`의 `LoggingControlService`와 `aspectow-console`의 **Framework Logging (`/framework/logging`)** 화면이 `LoggingContextManager`와 연동됩니다.
 
-*   단일 노드(`node`), 노드 그룹(`group`), 또는 전체 클러스터(`cluster`) 범위로 로거 목록을 필터링하고 레벨을 일괄 변경/초기화할 수 있습니다.
+*   애플리케이션 그룹별로 대표 활성 노드에서 로깅 상태를 조회하며, 해당 그룹 전체 노드(`group`)에 일괄 동기화하거나 특정 단일 노드(`node`)만 선택해 로거 레벨을 동적으로 변경·초기화할 수 있습니다.
 *   **Group Overrides** 패널을 통해 운영 중인 서비스 전체에 영향을 주지 않고 특정 `LOGGING_GROUP`(컨텍스트/테넌트)에 대해서만 정밀 트레이싱 레벨을 즉시 적용하거나 해제할 수 있습니다.
