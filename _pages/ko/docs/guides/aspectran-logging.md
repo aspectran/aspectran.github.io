@@ -338,16 +338,17 @@ try (LoggingGroupHelper.Scope scope = LoggingGroupHelper.scope("billing")) {
 # 현재 로깅 엔진 모드(PROGRAMMATIC / EXTERNAL_XML), 경로, 활성 앱펜더, 부팅 리플레이 건수 조회
 aspectran> log status
 
-# 레벨이 명시적으로 설정된 로거 목록 및 필터 조회 (list-all, --list-all 또는 -la 사용 시 상속 로거 포함)
+# 레벨이 명시적으로 설정되었거나 초기 기준 레벨이 있는 로거 목록 및 필터 조회 (list-all, --list-all 또는 -la 사용 시 전체 상속 로거 포함)
 aspectran> log list
 aspectran> log -l com.example
 aspectran> log list-all com.example
 aspectran> log -la com.example
 aspectran> log --list-all com.example
 
-# 특정 로거 상세 조회 및 런타임 레벨 변경 / 상속 복원
+# 특정 로거 상세 조회(Initial / Configured / Effective 레벨), 런타임 변경, 상속 전환(inherit), 초기값 복원(reset)
 aspectran> log get com.example.myapp
 aspectran> log set com.example.myapp trace
+aspectran> log set com.example.myapp inherit
 aspectran> log reset com.example.myapp
 
 # 특정 로깅 그룹(LOGGING_GROUP)만 집중 디버깅 / 해제
@@ -358,12 +359,13 @@ aspectran> log group reset
 ```
 
 ### 6.2. Daemon 내장 명령어 (`LogCommand`) 및 Java SPI (`LoggingContextManager`)
-`daemon.commands`에 `com.aspectran.daemon.command.builtins.LogCommand`를 등록하면 파일 커맨더(`.apon`)나 원격 관리 인터페이스를 통해 JSON 또는 텍스트 형식으로 동일한 조회·제어(`status`, `list`, `get`, `set`, `reset`, `group-list`, `group-set`, `group-reset`)를 수행할 수 있습니다.
+`daemon.commands`에 `com.aspectran.daemon.command.builtins.LogCommand`를 등록하면 파일 커맨더(`.apon`)나 원격 관리 인터페이스를 통해 JSON 또는 텍스트 형식으로 동일한 조회·제어(`status`, `list`, `get`, `set`, `reset`, `group-list`, `group-set`, `group-reset`)를 수행할 수 있습니다. JSON 응답의 각 로거 항목에는 `initialLevel`, `configuredLevel`, `effectiveLevel`이 함께 포함됩니다.
 
-애플리케이션 코드 내부에서 직접 런타임 로깅 상태를 조회하거나 변경해야 하는 경우에는 `LoggingContextManagerSupport.find(...)`를 통해 `LoggingContextManager` SPI를 획득해 사용할 수 있습니다.
+애플리케이션 코드 내부에서 직접 런타임 로깅 상태를 조회하거나 변경해야 하는 경우에는 `LoggingContextManagerSupport.find(...)`를 통해 `LoggingContextManager` SPI를 획득해 사용할 수 있습니다. `setLoggerLevel(loggerName, "INHERIT")`는 상위 로거로부터 상속받도록 명시적 레벨을 해제하며, `resetLoggerLevel(loggerName)`은 부팅 시 캡처된 초기 설정 레벨(`initialLevel`)이 있으면 해당 값으로 복원하고 없으면 상속 상태로 되돌립니다.
 
 ### 6.3. Aspectow Console 통합 (Framework Logging Manager)
 Aspectow 기반 클러스터 운영 환경에서는 `aspectow-node`의 `LoggingControlService`와 `aspectow-console`의 **Framework Logging (`/framework/logging`)** 화면이 `LoggingContextManager`와 연동됩니다.
 
-*   애플리케이션 그룹별로 대표 활성 노드에서 로깅 상태를 조회하며, 해당 그룹 전체 노드(`group`)에 일괄 동기화하거나 특정 단일 노드(`node`)만 선택해 로거 레벨을 동적으로 변경·초기화할 수 있습니다.
+*   애플리케이션 그룹별로 대표 활성 노드에서 로깅 상태를 조회하며, 해당 그룹 전체 노드(`group`)에 일괄 동기화하거나 특정 단일 노드(`node`)만 선택해 로거 레벨을 동적으로 변경·상속 전환(`INHERIT`)·초기값 복원(`Reset`)할 수 있습니다.
+*   각 로거의 `Initial`·`Configured`·`Effective` 레벨을 나란히 비교할 수 있으며, 초기 설정에서 변경된 항목은 **`Modified`** 배지로 강조 표시됩니다.
 *   **Group Overrides** 패널을 통해 운영 중인 서비스 전체에 영향을 주지 않고 특정 `LOGGING_GROUP`(컨텍스트/테넌트)에 대해서만 정밀 트레이싱 레벨을 즉시 적용하거나 해제할 수 있습니다.

@@ -413,7 +413,7 @@ Aspectran의 심장부인 `ActivityContext`에 로딩된 모든 프레임워크 
 *   **APON 구문 강조 렌더링**: 좌측 탐색 트리에서 특정 규칙을 선택하면, 해당 규칙의 원시 정의가 Aspectran 고유의 가독성 높은 구조적 객체 표기법인 **APON(Aspectran Parameters Object Notation)** 문법 강조(Syntax Highlighting)로 우측 패널에 즉시 렌더링됩니다.
 *   **Copy to Clipboard 버튼**: 상단 헤더의 복사 버튼을 누르면 우측에 표시된 전체 APON 텍스트가 운영자 PC의 클립보드로 즉시 복사됩니다. 개발자는 이를 활용하여 런타임에 적용된 정확한 규칙 설정을 로컬 설정 파일(`.xml`, `.apon`)이나 테스트 코드로 손쉽게 이식할 수 있습니다.
 
-### 5.3. 프레임워크 로깅 (Framework Logging)
+### 5.3. 프레임워크 로깅
 
 {% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-framework-logging.png" alt="Framework Logging" %}
 
@@ -436,7 +436,7 @@ Aspectran의 `LoggingContextManager` SPI와 Aspectow 노드의 `LoggingControlSe
 
 로깅 설정 변경은 운영 중인 서버의 디스크 I/O와 성능에 직접적인 영향을 미칠 수 있으므로 엄격한 권한 통제와 감사 기록이 적용됩니다.
 
-*   **권한별 제어 (`SUPER_ADMIN`, `ADMIN` vs `DEMO`, `VIEWER`)**: `SUPER_ADMIN` 또는 `ADMIN` 역할을 가진 관리자만 로그 레벨 변경, 초기화 및 그룹별 추적 규칙 추가/삭제를 수행할 수 있습니다. `DEMO` 역할이거나 관리자 권한이 없는 계정(`VIEWER`, `BUILDER` 등)은 `readOnly` 모드로 동작하여 화면에 `READ-ONLY (DEMO/VIEWER)` 배지가 표시되고 `Adjust Level`, `Reset`, `Reset All`, `Apply`, `Clear`, 규칙 삭제(`×`) 등 모든 수정 UI가 숨겨집니다. 또한 백엔드 `LoggingActivity` 엔드포인트(`/level`, `/group-level`, `/group-reset`)에서도 요청 시점에 권한을 재검증하여 비인가 변경 시도를 `403 Forbidden`으로 차단합니다.
+*   **권한별 제어 (`SUPER_ADMIN`, `ADMIN` vs `DEMO`, `VIEWER`)**: `SUPER_ADMIN` 또는 `ADMIN` 역할을 가진 관리자만 로그 레벨 변경, 초기화 및 그룹별 추적 규칙 추가/삭제를 수행할 수 있습니다. `DEMO` 역할이거나 관리자 권한이 없는 계정(`VIEWER`, `BUILDER` 등)은 `readOnly` 모드로 동작하여 화면에 `READ-ONLY (DEMO/VIEWER)` 배지가 표시되고 `Adjust Level`, `Reset`, `Reset All`, `Apply`, `Clear`, 규칙 삭제(`×`) 등 모든 수정 UI가 숨겨집니다. 또한 백엔드 `LoggingActivity` 엔드포인트(`/level`, `/reset`, `/group-level`, `/group-reset`)에서도 요청 시점에 권한을 재검증하여 비인가 변경 시도를 `403 Forbidden`으로 차단합니다.
 *   **보안 감사 로깅**: 로깅 변경 작업이 실행되면 백엔드 로그에 `[AUDIT][LOGGING]` 태그와 함께 수행자(`actor`), 적용 범위(`scope`: `group` 또는 `node`), 대상 그룹(`group`), 대상 노드(`nodeId`) 및 변경된 로거/레벨 상세 내역이 기록됩니다.
 
 #### Logging Status 요약 카드
@@ -452,14 +452,21 @@ Aspectran의 `LoggingContextManager` SPI와 Aspectow 노드의 `LoggingControlSe
 
 선택한 노드에 등록된 로거 목록을 필터링하고 각 로거의 런타임 로그 레벨(`TRACE`, `DEBUG`, `INFO`, `WARN`, `ERROR`, `OFF`)을 즉시 변경하거나 상속 상태로 되돌립니다.
 
-*   **표시 범위 토글 (`Configured Only` / `All Loggers`)**: 기본값인 `Configured Only`에서는 명시적으로 레벨이나 어펜더가 설정된 주요 로거만 집중적으로 보여주며, `All Loggers`로 전환하면 애플리케이션과 라이브러리 전반에 생성된 모든 런타임 로거를 조회합니다. 우측 배지에는 현재 필터 조건과 일치하는 로거 수가 실시간으로 표시됩니다.
+*   **표시 범위 토글 (`Configured Only` / `All Loggers`)**: 기본값인 `Configured Only`에서는 명시적으로 레벨이나 어펜더가 설정되었거나 초기 구성 시점의 기준 레벨(`Initial`)이 존재하는 주요 로거만 집중적으로 보여줍니다. 따라서 초기 설정이 있는 로거를 런타임에 `(inherit)` 상태로 전환하더라도 `Configured Only` 목록에서 사라지지 않고 계속 남아 변경 상태를 확인하거나 원래 설정으로 복원할 수 있습니다. `All Loggers`로 전환하면 애플리케이션과 라이브러리 전반에 생성된 모든 런타임 로거를 조회하며, 우측 배지에 현재 필터 조건과 일치하는 로거 수가 실시간으로 표시됩니다.
 *   **레벨 필터 및 이름 검색**: 레벨 드롭다운(`All Levels` 또는 `TRACE`~`OFF`)으로 특정 유효 레벨에 해당하는 로거만 추려내거나, 검색창(`Search logger name...`)에 패키지 또는 클래스명을 입력해 실시간으로 대상을 필터링할 수 있습니다. 검색어 초기화(`×`) 버튼과 엔터 키 재조회도 지원합니다.
-*   **설정 레벨(`Configured`)과 유효 레벨(`Effective`) 구분**: 각 로거 항목에는 명시적으로 지정된 레벨인 `Configured`(미지정 시 `(inherit)`)와 상위 로거 또는 `ROOT`로부터 상속받아 실제 적용 중인 `Effective` 레벨 배지가 나란히 표시됩니다.
-*   **즉시 변경 및 상속 초기화(`Reset`)**: 원하는 레벨을 선택하면 서버 재시작 없이 즉시 런타임 로거 레벨이 변경됩니다. `ROOT` 로거를 제외한 일반 로거 중 명시적 레벨이 설정(`Configured`)된 항목에는 `Reset` 버튼이 제공되어, 클릭 시 해당 로거의 개별 설정을 제거하고 상위 로거 레벨을 다시 상속(`inherit`)하도록 복원할 수 있습니다.
+*   **초기 레벨(`Initial`), 설정 레벨(`Configured`), 유효 레벨(`Effective`) 구분 및 변경 표시**:
+    *   `Initial`: 애플리케이션 부팅 및 로깅 초기화 시점에 캡처된 기준 레벨을 표시합니다(초기 설정이 없던 로거는 `(inherit)`).
+    *   `Configured`: 현재 런타임에서 해당 로거에 명시적으로 지정된 레벨을 표시합니다(미지정 또는 상속 전환 시 `(inherit)`).
+    *   `Effective`: 상위 로거 또는 `ROOT`로부터의 상속 규칙까지 반영되어 실제 런타임에 적용 중인 유효 레벨을 표시합니다.
+    *   **변경 상태 강조 (`Modified`)**: 런타임 조작으로 `Configured` 값이 `Initial` 값과 달라진 로거는 행(또는 모바일 카드)이 경고 강조 스타일로 하이라이트되고 로거 이름 옆에 **`Modified`** 배지가 표시되어, 초기 설정에서 벗어난 항목을 즉시 식별할 수 있습니다.
+*   **즉시 변경, 상속 전환(`INHERIT`) 및 초기값 복원(`Reset`)**:
+    *   원하는 레벨을 선택하면 서버 재시작 없이 즉시 런타임 로거 레벨이 변경됩니다.
+    *   `ROOT` 로거를 제외한 일반 로거는 `INHERIT` 동작(드롭다운의 `(inherit)`, 와이드 데스크톱의 `INHERIT` 버튼, 모바일의 `INHERIT (from parent)` 버튼)을 통해 초기 설정 여부와 관계없이 개별 레벨 지정을 해제하고 상위 로거 레벨을 상속하도록 전환할 수 있습니다.
+    *   **`Reset` 버튼**: 현재 `Configured` 값이 `Initial` 값과 다른(`Modified`) 로거에 한해 표시되며(`ROOT` 로거 포함), 클릭 시 초기 설정값이 있던 로거는 그 초기 레벨(`Initial`)로 복원되고, 초기 설정 없이 런타임에 새로 지정되었던 로거는 `(inherit)` 상태로 되돌아갑니다.
 *   **뷰포트 크기에 맞춘 반응형 UI**: 화면 너비에 따라 조작 편의성을 최적화한 세 가지 UI 레이아웃을 자동으로 전환합니다:
-    *   **와이드 데스크톱 (`>= xl`)**: 테이블 행 우측에 `TRACE`~`OFF` 1-클릭 버튼 그룹과 `Reset` 버튼을 배치해 단 한 번의 클릭으로 레벨을 전환할 수 있습니다.
-    *   **태블릿 / 노트북 (`md` ~ `xl` 미만)**: 테이블 폭 부족으로 버튼이 겹치지 않도록 콤팩트한 `<select>` 드롭다운과 `Reset` 버튼 조합으로 자동 전환됩니다.
-    *   **모바일 / 좁은 화면 (`< md`)**: 가로 스크롤이 필요한 테이블 대신 스택형 카드 리스트로 전환되며, 상단에 로거명·`Effective`/`Configured` 상태·`Reset` 버튼을 배치하고 하단에 3×2 격자 형태의 터치 친화적 레벨 버튼 그리드를 제공합니다.
+    *   **와이드 데스크톱 (`>= xxl`)**: 테이블 행 우측에 `TRACE`~`OFF` 및 `INHERIT` 1-클릭 버튼 그룹과 `Reset` 버튼(변경 시 노출)을 배치해 단 한 번의 클릭으로 레벨을 전환할 수 있습니다.
+    *   **태블릿 / 노트북 (`md` ~ `xxl` 미만)**: 테이블 폭 부족으로 버튼이 겹치지 않도록 `(inherit)` 옵션을 포함한 콤팩트한 `<select>` 드롭다운과 `Reset` 버튼 조합으로 자동 전환됩니다.
+    *   **모바일 / 좁은 화면 (`< md`)**: 가로 스크롤이 필요한 테이블 대신 스택형 카드 리스트로 전환되며, 상단에 로거명·`Modified` 배지·`Initial`/`Configured`/`Effective` 상태·`Reset` 버튼을 배치하고 하단에 3×2 격자 형태의 레벨 버튼 그리드와 `INHERIT (from parent)` 버튼을 제공합니다.
 
 #### 그룹별 동적 추적 필터 (`Per-Group Tracing (TurboFilter)`, 우측 패널)
 

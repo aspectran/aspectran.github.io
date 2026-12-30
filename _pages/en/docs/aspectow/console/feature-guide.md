@@ -436,7 +436,7 @@ The top target selector bar unifies inspection and modification scope cleanly ar
 
 Because runtime logging changes can directly affect server disk I/O and performance, write operations are protected by strict role checks and audit trails.
 
-*   **Role-Based Access Control (`SUPER_ADMIN`, `ADMIN` vs `DEMO`, `VIEWER`)**: Only operators holding `SUPER_ADMIN` or `ADMIN` privileges (without `DEMO`) can modify logger levels, reset overrides, or manage per-group rules. Accounts with the `DEMO` role or lacking admin roles (such as `VIEWER` or `BUILDER`) operate in `readOnly` mode: the UI displays a `READ-ONLY (DEMO/VIEWER)` badge and hides `Adjust Level`, `Reset`, `Reset All`, `Apply`, `Clear`, and individual rule remove (`×`) buttons. The backend `LoggingActivity` POST endpoints (`/level`, `/group-level`, `/group-reset`) also re-validate permissions server-side and reject unauthorized mutations with `403 Forbidden`.
+*   **Role-Based Access Control (`SUPER_ADMIN`, `ADMIN` vs `DEMO`, `VIEWER`)**: Only operators holding `SUPER_ADMIN` or `ADMIN` privileges (without `DEMO`) can modify logger levels, reset overrides, or manage per-group rules. Accounts with the `DEMO` role or lacking admin roles (such as `VIEWER` or `BUILDER`) operate in `readOnly` mode: the UI displays a `READ-ONLY (DEMO/VIEWER)` badge and hides `Adjust Level`, `Reset`, `Reset All`, `Apply`, `Clear`, and individual rule remove (`×`) buttons. The backend `LoggingActivity` POST endpoints (`/level`, `/reset`, `/group-level`, `/group-reset`) also re-validate permissions server-side and reject unauthorized mutations with `403 Forbidden`.
 *   **Security Audit Trail**: Every logging mutation writes an `[AUDIT][LOGGING]` entry recording the `actor`, `scope` (`group` or `node`), `group`, `nodeId`, and exact target parameters (`logger`/`level`, `loggingGroup`, or `resetGroup`).
 
 #### Logging Status Summary Card
@@ -452,14 +452,21 @@ Displays a compact snapshot of the active node's logging subsystem configuration
 
 Inspects registered loggers on the target node and dynamically adjusts or resets runtime log levels (`TRACE`, `DEBUG`, `INFO`, `WARN`, `ERROR`, `OFF`).
 
-*   **Visibility Toggle (`Configured Only` / `All Loggers`)**: Defaults to `Configured Only` to focus on loggers with explicitly assigned levels or appenders, while `All Loggers` reveals every logger currently instantiated in the runtime. A counter badge shows the number of matched loggers.
+*   **Visibility Toggle (`Configured Only` / `All Loggers`)**: Defaults to `Configured Only` to focus on loggers that have an explicitly assigned level, attached appenders, or an initial baseline level captured at startup (`Initial`). Consequently, switching an initially configured logger to `(inherit)` at runtime keeps it visible in `Configured Only` so you can inspect the inherited result or restore its original setting. `All Loggers` reveals every logger currently instantiated in the runtime, and a counter badge shows the number of matched loggers.
 *   **Level Filter & Name Search**: Filter loggers by effective level (`All Levels` or `TRACE`–`OFF`) and substring match (`Search logger name...`, with a clear `×` button and Enter-key reload).
-*   **Configured vs Effective Levels**: Shows both the logger's explicitly assigned `Configured` level (or `(inherit)` when unset) and its actual resolved `Effective` level inherited down the logger hierarchy.
-*   **Live Update & Inheritance Reset**: Updating a level takes effect immediately without restart. For any non-`ROOT` logger with an explicit `Configured` level, a `Reset` button clears the explicit override so the logger reverts to inheriting from its parent logger.
+*   **Initial, Configured, and Effective Levels with Modification Highlighting**:
+    *   `Initial`: Displays the baseline level captured when the logging subsystem was initialized (or `(inherit)` if the logger had no explicit startup configuration).
+    *   `Configured`: Displays the level currently assigned directly to the logger (or `(inherit)` when cleared or switched to inheritance).
+    *   `Effective`: Displays the actual resolved runtime level applied after parent-hierarchy inheritance.
+    *   **Modified Indicator (`Modified`)**: Whenever a logger's `Configured` level differs from its `Initial` baseline, its table row (or mobile card) is highlighted with a warning style and a **`Modified`** badge appears next to the logger name so runtime deviations stand out immediately.
+*   **Live Update, Inheritance (`INHERIT`), and Baseline `Reset`**:
+    *   Updating a level takes effect immediately without restarting the server.
+    *   Any non-`ROOT` logger can be switched to `INHERIT` (via the `(inherit)` dropdown option, the `INHERIT` button on wide screens, or `INHERIT (from parent)` on mobile), clearing its explicit level so it inherits from its parent logger even if it originally had a startup configuration.
+    *   **`Reset` Button**: Shown whenever `Configured` differs from `Initial` (including `ROOT` if it has a startup baseline). Clicking `Reset` restores the logger back to its `Initial` configured level—or reverts it to `(inherit)` if it had no initial level at startup.
 *   **Responsive Viewport Adaptation**: Automatically adapts its control layout across screen sizes for clean ergonomics:
-    *   **Wide Desktop (`>= xl`)**: Renders a 1-click inline button group (`TRACE`–`OFF` + `Reset`) per table row.
-    *   **Tablet / Laptop (`md` to `< xl`)**: Switches to a compact `<select>` dropdown paired with a `Reset` button inside the table to prevent horizontal crowding.
-    *   **Mobile / Narrow Screens (`< md`)**: Replaces the table with a stacked card list displaying the logger name, `Effective`/`Configured` badges, top-right `Reset` button, and a touch-friendly 3×2 level button grid.
+    *   **Wide Desktop (`>= xxl`)**: Renders a 1-click inline button group (`TRACE`–`OFF` + `INHERIT` + conditional `Reset`) per table row.
+    *   **Tablet / Laptop (`md` to `< xxl`)**: Switches to a compact `<select>` dropdown (including `(inherit)`) paired with a conditional `Reset` button inside the table to prevent horizontal crowding.
+    *   **Mobile / Narrow Screens (`< md`)**: Replaces the table with a stacked card list displaying the logger name, `Modified` badge, `Initial`/`Configured`/`Effective` badges, top-right `Reset` button, a touch-friendly 3×2 level button grid, and an `INHERIT (from parent)` button.
 
 #### Per-Group Tracing (TurboFilter, Right Panel)
 

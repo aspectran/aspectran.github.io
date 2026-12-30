@@ -338,16 +338,17 @@ Register `com.aspectran.shell.command.builtins.LogCommand` under `shell.commands
 # Inspect active engine mode (PROGRAMMATIC / EXTERNAL_XML), directories, appenders, and replayed boot events
 aspectran> log status
 
-# List configured loggers with optional keyword filtering (use list-all, --list-all, or -la to include inherited loggers)
+# List loggers with explicit levels or initial baselines (use list-all, --list-all, or -la to include all inherited loggers)
 aspectran> log list
 aspectran> log -l com.example
 aspectran> log list-all com.example
 aspectran> log -la com.example
 aspectran> log --list-all com.example
 
-# Inspect a logger, change its level at runtime, or reset to inheritance
+# Inspect a logger (Initial / Configured / Effective), update at runtime, switch to inherit, or reset to initial baseline
 aspectran> log get com.example.myapp
 aspectran> log set com.example.myapp trace
+aspectran> log set com.example.myapp inherit
 aspectran> log reset com.example.myapp
 
 # Apply or clear targeted debug logging for a specific LOGGING_GROUP
@@ -358,12 +359,13 @@ aspectran> log group reset
 ```
 
 ### 6.2. Built-in Daemon Command (`LogCommand`) & Java SPI (`LoggingContextManager`)
-Register `com.aspectran.daemon.command.builtins.LogCommand` under `daemon.commands` to execute the same operations (`status`, `list`, `get`, `set`, `reset`, `group-list`, `group-set`, `group-reset`) in JSON or text format through the file commander (`.apon`) or remote management endpoints.
+Register `com.aspectran.daemon.command.builtins.LogCommand` under `daemon.commands` to execute the same operations (`status`, `list`, `get`, `set`, `reset`, `group-list`, `group-set`, `group-reset`) in JSON or text format through the file commander (`.apon`) or remote management endpoints. Each logger entry in JSON output includes `initialLevel`, `configuredLevel`, and `effectiveLevel`.
 
-Inside application code, obtain the active `LoggingContextManager` SPI implementation via `LoggingContextManagerSupport.find(...)` to query or mutate logger states programmatically.
+Inside application code, obtain the active `LoggingContextManager` SPI implementation via `LoggingContextManagerSupport.find(...)` to query or mutate logger states programmatically. Calling `setLoggerLevel(loggerName, "INHERIT")` clears the explicit level so the logger inherits from its parent, whereas `resetLoggerLevel(loggerName)` restores the startup baseline (`initialLevel`) when present or reverts to inheritance otherwise.
 
 ### 6.3. Aspectow Console Integration (Framework Logging Manager)
 In Aspectow-managed clusters, `LoggingControlService` in `aspectow-node` and the **Framework Logging (`/framework/logging`)** view in `aspectow-console` integrate directly with `LoggingContextManager`:
 
-*   Inspect logging state from an active representative node per application group, and dynamically update or reset logger levels either across the entire node group (`group`) or on a single targeted node (`node`).
+*   Inspect logging state from an active representative node per application group, and dynamically update levels, switch loggers to `INHERIT`, or `Reset` back to their initial baseline either across the entire node group (`group`) or on a single targeted node (`node`).
+*   Compare `Initial`, `Configured`, and `Effective` levels side by side for each logger, with runtime deviations automatically highlighted by a **`Modified`** badge.
 *   Use the **Group Overrides** panel to turn on fine-grained tracing for a specific `LOGGING_GROUP` (context or tenant) in production without impacting the global noise level across other contexts.
