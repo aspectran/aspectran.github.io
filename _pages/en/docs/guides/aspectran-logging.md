@@ -338,9 +338,12 @@ Register `com.aspectran.shell.command.builtins.LogCommand` under `shell.commands
 # Inspect active engine mode (PROGRAMMATIC / EXTERNAL_XML), directories, appenders, and replayed boot events
 aspectran> log status
 
-# List configured loggers with optional keyword filtering (pass --all to include inherited loggers)
+# List configured loggers with optional keyword filtering (use list-all, --list-all, or -la to include inherited loggers)
 aspectran> log list
-aspectran> log list com.example --all
+aspectran> log -l com.example
+aspectran> log list-all com.example
+aspectran> log -la com.example
+aspectran> log --list-all com.example
 
 # Inspect a logger, change its level at runtime, or reset to inheritance
 aspectran> log get com.example.myapp

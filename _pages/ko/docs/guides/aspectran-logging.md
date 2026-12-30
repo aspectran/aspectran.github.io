@@ -338,9 +338,12 @@ try (LoggingGroupHelper.Scope scope = LoggingGroupHelper.scope("billing")) {
 # 현재 로깅 엔진 모드(PROGRAMMATIC / EXTERNAL_XML), 경로, 활성 앱펜더, 부팅 리플레이 건수 조회
 aspectran> log status
 
-# 레벨이 명시적으로 설정된 로거 목록 및 필터 조회 (--all 시 상속 로거 포함)
+# 레벨이 명시적으로 설정된 로거 목록 및 필터 조회 (list-all, --list-all 또는 -la 사용 시 상속 로거 포함)
 aspectran> log list
-aspectran> log list com.example --all
+aspectran> log -l com.example
+aspectran> log list-all com.example
+aspectran> log -la com.example
+aspectran> log --list-all com.example
 
 # 특정 로거 상세 조회 및 런타임 레벨 변경 / 상속 복원
 aspectran> log get com.example.myapp
