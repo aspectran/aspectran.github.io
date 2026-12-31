@@ -74,7 +74,7 @@ flowchart TB
 
 ### 1.1. Runtime Editions
 
-Built on Java 21+ and Aspectran 9.9.0 (Jakarta EE 11), Aspectow provides four modular editions tailored to diverse operational profiles and performance requirements:
+Built on Java 21+ and Aspectran 9, Aspectow provides four modular editions tailored to diverse operational profiles and performance requirements:
 
 1.  **Aspectow Enterprise Edition**:
     *   Designed for mission-critical enterprise web applications requiring full **Jakarta Servlet 6.1** specifications.
@@ -212,17 +212,17 @@ flowchart LR
         direction TB
         REQ["Incoming HTTP Request"] --> MATCH["URL Matching & Translet Lookup"]
         MATCH --> ACT_INIT["Activity Agent Instantiation"]
-        
+
         subgraph Pipeline["Translet Execution Pipeline"]
             direction TB
             AOP_BEFORE["AOP Before Advice<br/>(Auth, Authorization, Rate Limiting)"]
             ACTION_EXEC["Action Execution<br/>(Business Beans, Queries, Service Logic)"]
             AOP_AFTER["AOP After Advice<br/>(Transaction Commit, Audit Logging)"]
             VIEW_RENDER["Transform / View Rendering<br/>(JSON, APON, Thymeleaf, JSP)"]
-            
+
             AOP_BEFORE --> ACTION_EXEC --> AOP_AFTER --> VIEW_RENDER
         end
-        
+
         ACT_INIT --> Pipeline
         Pipeline --> RESP["Return Client Response"]
     end
@@ -308,13 +308,13 @@ flowchart TD
         ALB["AWS ALB / L4 Load Balancer"]
         INGRESS["K8s Ingress Controller"]
         REDIS_CLUSTER[("Amazon ElastiCache / Redis Cluster<br/>(Control Plane & Distributed Session)")]
-        
+
         subgraph Pods["Dynamic Auto-scaling Pods"]
             POD1["Aspectow Node 1<br/>(WAS + AppMon + Console)"]
             POD2["Aspectow Node 2<br/>(WAS + AppMon + Console)"]
             POD3["Aspectow Node N<br/>(WAS + AppMon + Console)"]
         end
-        
+
         ALB --> INGRESS --> Pods
         POD1 <-->|Self-Registration & Pulse| REDIS_CLUSTER
         POD2 <-->|Self-Registration & Pulse| REDIS_CLUSTER
@@ -326,7 +326,7 @@ flowchart TD
         NGINX["Nginx L7 Reverse Proxy"]
         SRV1["Fixed Node A (192.168.1.10)"]
         SRV2["Fixed Node B (192.168.1.11)"]
-        
+
         NGINX -->|Path Routing /proxy/...| SRV1
         NGINX -->|Path Routing /proxy/...| SRV2
         SRV1 <-->|P2P Direct Connection| SRV2

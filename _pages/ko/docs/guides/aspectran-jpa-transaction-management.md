@@ -80,7 +80,7 @@ JPA는 표준 명세(Specification)이며, 이를 실제로 동작하게 하는 
 <dependency>
     <groupId>com.aspectran</groupId>
     <artifactId>aspectran-with-jpa</artifactId>
-    <version>${aspectran.version}</version> <!-- 예: 9.9.0 -->
+    <version>${aspectran.version}</version> <!-- 예: 9.10.0 -->
 </dependency>
 ```
 

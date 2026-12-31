@@ -74,7 +74,7 @@ flowchart TB
 
 ### 1.1. Aspectow 런타임 에디션
 
-Aspectow는 Java 21 이상 및 Aspectran 9.9.0(Jakarta EE 11) 기반 위에서 서비스의 성격과 인프라 요건에 따라 최적의 성능을 낼 수 있도록 4가지 모듈화된 에디션을 제공합니다:
+Aspectow는 Java 21 이상 및 Aspectran 9 기반 위에서 서비스의 성격과 인프라 요건에 따라 최적의 성능을 낼 수 있도록 4가지 모듈화된 에디션을 제공합니다:
 
 1.  **Aspectow Enterprise Edition**:
     *   완전한 **Jakarta Servlet 6.1** 사양을 지원하는 전통적/엔터프라이즈 웹 애플리케이션 전용 에디션입니다.
@@ -212,17 +212,17 @@ flowchart LR
         direction TB
         REQ["클라이언트 HTTP 요청"] --> MATCH["URL 매핑 & Translet 검색"]
         MATCH --> ACT_INIT["Activity 에이전트 인스턴스화"]
-        
+
         subgraph Pipeline["Translet 실행 파이프라인"]
             direction TB
             AOP_BEFORE["AOP Before Advice<br/>(인증, 접근 제어, Rate Limit)"]
             ACTION_EXEC["Action 실행<br/>(비즈니스 빈 호출, DB 쿼리, 서비스 연산)"]
             AOP_AFTER["AOP After Advice<br/>(트랜잭션 커밋, 감사 로그)"]
             VIEW_RENDER["Transform / View 렌더링<br/>(JSON, APON, Thymeleaf, JSP)"]
-            
+
             AOP_BEFORE --> ACTION_EXEC --> AOP_AFTER --> VIEW_RENDER
         end
-        
+
         ACT_INIT --> Pipeline
         Pipeline --> RESP["클라이언트 응답 반환"]
     end
@@ -308,13 +308,13 @@ flowchart TD
         ALB["AWS ALB / L4 Load Balancer"]
         INGRESS["K8s Ingress Controller"]
         REDIS_CLUSTER[("Amazon ElastiCache / Redis Cluster<br/>(Control Plane & Distributed Session)")]
-        
+
         subgraph Pods["Dynamic Auto-scaling Pods"]
             POD1["Aspectow Node 1<br/>(WAS + AppMon + Console)"]
             POD2["Aspectow Node 2<br/>(WAS + AppMon + Console)"]
             POD3["Aspectow Node N<br/>(WAS + AppMon + Console)"]
         end
-        
+
         ALB --> INGRESS --> Pods
         POD1 <-->|자율 등록 & Pulse| REDIS_CLUSTER
         POD2 <-->|자율 등록 & Pulse| REDIS_CLUSTER
@@ -326,7 +326,7 @@ flowchart TD
         NGINX["Nginx L7 Reverse Proxy"]
         SRV1["Fixed Node A (192.168.1.10)"]
         SRV2["Fixed Node B (192.168.1.11)"]
-        
+
         NGINX -->|경로 라우팅 /proxy/...| SRV1
         NGINX -->|경로 라우팅 /proxy/...| SRV2
         SRV1 <-->|P2P 직접 연결| SRV2

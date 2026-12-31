@@ -46,7 +46,7 @@ app\bin\shell.bat
 
 ```shell
 ---------------------------------------------------------------------------------
- Aspectran : 9.9.0
+ Aspectran : 9.10.0
  JVM       : OpenJDK 64-Bit Server VM (build 21.0.x, mixed mode, sharing)
  OS        : Linux amd64
 ---------------------------------------------------------------------------------
@@ -58,7 +58,7 @@ app\bin\shell.bat
   / ___ |(__  ) /_/ /  __/ /__/ /_/ /_/ / |/ |/ /
  /_/  |_/____/ .___/\___/\___/\__/\____/|__/|__/    Enterprise Edition
 =========== /_/ ==========================================================
-:: Built with Aspectran :: 9.9.0
+:: Built with Aspectran : 9.10.0
 
 To see a list of all built-in commands, type help.
 To get help for a specific command, type command_name -h.

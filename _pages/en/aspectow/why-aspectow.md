@@ -91,7 +91,7 @@ Aspectow is the platform built to run these powerful and easy-to-maintain applic
 
 ## Aspectow Editions
 
-Built on Java 21+ and Aspectran 9.9.0 (Jakarta EE 11), Aspectow offers modular editions tailored to specific usage purposes and deployment environments:
+Built on Java 21+ and Aspectran 9.10.0 (Jakarta EE 11), Aspectow offers modular editions tailored to specific usage purposes and deployment environments:
 
 *   **Aspectow Enterprise Edition**
     > Fully supports the **Jakarta Servlet 6.1** specification and is suitable for building enterprise web applications. It **includes the visual management platform, Aspectow Console, by default** (toggleable via the `console.ui` profile), alongside JBoss's [Undertow](https://undertow.io) web server, [Apache Jasper](https://mvnrepository.com/artifact/org.mortbay.jasper/apache-jsp) (the JSP engine used by Apache Tomcat), and high-performance Redis session clustering (`aspectran-rss-lettuce`).

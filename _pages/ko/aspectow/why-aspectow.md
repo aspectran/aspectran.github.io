@@ -91,7 +91,7 @@ Aspectran은 어댑터 패턴을 통해 비즈니스 로직(Translet)을 런타�
 
 ## Aspectow 에디션
 
-Aspectow는 Java 21 이상 및 Aspectran 9.9.0(Jakarta EE 11) 기반 위에서 사용 목적과 배포 환경에 따라 다음과 같은 모듈화된 에디션을 제공합니다.
+Aspectow는 Java 21 이상 및 Aspectran 9 기반 위에서 사용 목적과 배포 환경에 따라 다음과 같은 모듈화된 에디션을 제공합니다.
 
 *   **Aspectow Enterprise Edition**
     > **Jakarta Servlet 6.1** 사양을 완벽하게 지원하며 엔터프라이즈 웹 애플리케이션 구축에 적합합니다. 시각적 관제 플랫폼인 **Aspectow Console이 기본 내장**(`console.ui` 프로필로 ON/OFF 제어 가능)되어 있으며, JBoss의 [Undertow](https://undertow.io) 웹서버와 Apache Tomcat의 JSP 엔진인 [Apache Jasper](https://mvnrepository.com/artifact/org.mortbay.jasper/apache-jsp), 그리고 고성능 Redis 세션 클러스터링 모듈(`aspectran-rss-lettuce`)이 포함되어 있습니다.
