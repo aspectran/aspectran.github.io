@@ -13,7 +13,7 @@ layout: default
         {% include _sidebar-toc.liquid %}
       </div>
       {% elsif page.sidebar == "toc-right" %}
-      <div class="col-lg-3 page-sidebar page-sidebar-sm order-lg-2{% if page.format contains 'article' %} py-3 py-lg-4{% endif %}">
+      <div class="col-lg-3 page-sidebar page-sidebar-right page-sidebar-sm order-lg-2{% if page.format contains 'article' %} py-3 py-lg-4{% endif %}">
         {% include _sidebar-toc.liquid side="right" %}
       </div>
       {% endif %}
