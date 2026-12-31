@@ -1768,13 +1768,60 @@ Through this file, you can include configuration files in XML format (specified 
 
 ### 5.1. Aspectran Basic Configuration
 
-The "Basic Configuration" covers the core settings required for the initial startup of an Aspectran application. It is primarily managed via the `aspectran-config.apon` file, where you define system properties, context rules, and environment-specific settings.
+The "Basic Configuration" covers the core settings required for the initial startup of an Aspectran application. It is primarily managed via the `aspectran-config.apon` file, where you define system properties, logging policies, context rules, and environment-specific runtime settings.
 
-*   **`system`**: Defines system-level properties (e.g., encryption keys, thread pool settings).
-*   **`context`**: Configures the `ActivityContext`, including paths to XML rule files (`rules`), base packages for component scanning (`scan`), and active profiles (`profiles`).
-*   **`web` / `scheduler` / `shell` / `daemon`**: Specific settings for each runtime environment.
+*   **`system`**: Defines JVM system-level properties (e.g., encryption keys and algorithms, property encoding, thread pool settings).
+*   **`logging`**: Declaratively configures application logging output and policies (`LoggingConfig`) without requiring a separate `logback.xml` file (Zero-XML logging).
+    *   Supports configuring log storage directories (`logsDir`, `archivedLogsDir`), character encoding (`charset`), and the default logging group (`defaultGroup`), along with detailed settings for console output (`console`), rolling file output (`file`), the dedicated scheduler channel (`scheduler`), and the dedicated server access-log channel (`accesslog`).
+    *   Supports per-package/logger baseline levels (`level`), per-context/logging-group overrides (`groups`), and profile-specific logging blocks (`profiles`) that merge automatically based on active profiles (such as `dev` and `prod`).
+    *   When an existing Logback XML configuration must be retained, you can specify its path via the `config` option.
+*   **`context`**: Configures the `ActivityContext`, including paths to XML rule files (`rules`), base packages for component scanning (`scan`), resource locations (`resources`), active/default profiles (`profiles`), asynchronous execution (`async`), and automatic reloading (`autoReload`).
+*   **`scheduler` / `embed` / `shell` / `daemon` / `web`**: Runtime-specific settings for the Quartz scheduler, embedded execution, CLI shell, background daemon, and web application environments.
 
-For more details, please refer to the [Aspectran Basic Configuration](/en/docs/guides/aspectran-configuration/) document.
+```apon
+system: {
+    properties: {
+        aspectran.properties.encoding: UTF-8
+    }
+}
+logging: {
+    console: false
+    logsDir: /logs
+    level: {
+        root: info
+        com.example.myapp: debug
+    }
+    profiles: {
+        prod: {
+            file: {
+                maxHistory: 90
+            }
+            level: {
+                com.example.myapp: info
+            }
+        }
+    }
+}
+context: {
+    name: root
+    rules: [
+        /config/aspectran-rules.xml
+    ]
+    scan: [
+        com.example.myapp
+    ]
+    profiles: {
+        default: [
+            dev
+        ]
+    }
+}
+```
+
+> 💡 **Placement of the `logging:` Block**\
+> Placing `logging:` right after `system:` keeps foundational settings grouped at the top, though if your logging configuration grows long, placing it at the bottom of `aspectran-config.apon` works identically.
+
+For more details, please refer to the [Aspectran Basic Configuration](/en/docs/guides/aspectran-configuration/) and [Aspectran Logging Configuration Guide](https://aspectran.com/en/docs/guides/aspectran-logging/) documents.
 
 ### 5.2. Aspectran XML Configuration
 
@@ -1883,27 +1930,135 @@ Since a singleton Bean has only one instance throughout the application, it can 
 
 After the container creates and injects dependencies into a `prototype` scope Bean, it no longer manages it. Therefore, destruction-related callbacks like `@Destroy` or `DisposableBean` are **not called.** If a `prototype` Bean holds important resources like a database connection, the developer must manually call the logic to release those resources.
 
+### 6.5. Separating Responsibilities Between Activity and Service Layers
+
+It is good practice to keep a clear separation between `*Activity` classes that receive web requests or CLI commands and `*Service` / `*Dao` Beans that implement core business logic.
+
+*   **`*Activity` Layer**: Focus on the **adapter boundary**—mapping request paths (`@RequestToGet`, `@RequestToPost`), binding and validating parameters (`@NonNull`, `@Format`), and selecting response types (`@Dispatch`, `@Transform`, `RestResponse`).
+*   **`*Service` / `*Dao` Layer**: Implement domain rules, transactions, and external integrations as plain POJO services. Keeping this separation allows the same business logic to be reused cleanly across Web (Servlet, Netty, Undertow), CLI Shell, Scheduler, and Daemon environments and makes unit testing much simpler.
+
+### 6.6. Choosing Between Selective AOP and Request-Lifecycle AOP
+
+Using Aspectran's two AOP models according to their purpose gives you both performance and structural clarity:
+
+*   **Method-Level Cross-Cutting Concerns**: For concerns tied to specific service methods—such as transactions or execution timing—combine `@Advisable` (or `@Advisable`-based annotations like `@Transactional`) with pointcuts so proxies are created only for the Beans that need them.
+*   **Request-Wide Cross-Cutting Concerns**: For concerns that apply across the entire request pipeline—such as global security response headers, common encoding/view settings, authentication/authorization checks, and global exception handling—use Activity-lifecycle advice (`before`, `after`, `thrown`, `finally`) in `<aspect>`.
+
+### 6.7. `@Transactional` and Transaction Boundaries
+
+Avoid stretching database transactions up to the controller (`*Activity`) or view-rendering layer; keep transaction boundaries tightly aligned with unit-of-work methods in the service layer (`*Service`).
+
+*   **Declarative vs. Programmatic**: Use `@Transactional` for standard business methods, and use `SqlSessionTransactionTemplate` or `JpaTransactionTemplate` when you need fine-grained programmatic propagation (`TransactionPropagation`, such as `REQUIRES_NEW`) or partial rollback control inside a method.
+*   **Read-Only Optimization**: Mark query-only methods with `readOnly = true` (or `@Hint(type = "transactional", value = "readOnly: true")`) so read-write routing setups can target replica datasources and avoid unnecessary write locks or commit overhead.
+
+### 6.8. Designing Asynchronous (`@Async`) and Background Tasks
+
+*   **Pass Needed Data Explicitly**: Because `@Async` methods run on a separate worker thread outside the caller's request lifecycle, they cannot access `request`-scoped Beans or request objects. Extract any needed request parameters, headers, or user identifiers before invoking the `@Async` method and pass them as values or DTOs.
+*   **Avoid Nested Thread Pools and Use `InstantActivitySupport`**: Creating another thread pool inside an `@Async` method (e.g., via `CompletableFuture.supplyAsync()`) breaks Aspectran context propagation. Run work synchronously inside the `@Async` method and return `CompletableFuture.completedFuture(...)`. When a scheduler or standalone background thread needs an `Activity` context and transaction support, wrap the work with `InstantActivitySupport.executeInActivity(...)` or `executeInNewActivity(...)`.
+
+### 6.9. Stateless APIs and Careful Use of Session Scope
+
+*   **Prevent Unintended Session Creation**: On stateless endpoints such as REST APIs or bot-heavy public routes, avoid injecting `@Scope("session")` Beans or forcing session creation (`getId(true)`, `getAdaptee(true)`). When you only need to inspect an existing session if present, rely on `SessionAdapter.getId()`, `SessionAdapter.getAdaptee()`, and `Translet.getSessionAdaptee()`, which return `null` when no session exists without issuing `Set-Cookie` headers.
+*   **Consider Serialization in Clustered Sessions**: In file-backed (`FileSessionStore`) or Redis-backed (`LettuceSessionStore`) clustered session setups, objects stored in the session should be `Serializable` and kept compact. Mark transient, node-local state with `NonPersistent` to reduce serialization and network overhead.
+
+### 6.10. Separating Environments with Profiles and External Properties
+
+Instead of branching on environment checks (`if`) in Java code for `dev`, staging, and `prod`, use Aspectran's declarative configuration mechanisms:
+
+*   **Environment-Specific Configuration**: Separate database connections, external HTTP client timeouts (`RestHttpClientBuilder`), logging levels (`logging.profiles`), and environment-specific modules using `profile` attributes (`@Profile`, `<append profile="...">`) and `%{...}` property placeholders, switching environments via `-Daspectran.profiles.active=prod`.
+*   **Protect Secrets and Set Production Defaults**: Never keep plaintext database passwords, API keys, or encryption passwords in production config files—use PBE encryption (`ENC(...)`) or external environment variables—and keep `context.autoReload.enabled` set to `false` in production to avoid unnecessary file scanning and context restarts.
+
+### 6.11. Fast Verification with `@AspectranTest`
+
+Rather than starting a full web server or daemon to verify every change, use `@AspectranTest` and `ActivityTester` from `aspectran-test` to validate Bean wiring, Translet routing, AOP and transaction behavior, and SQL query counts (N+1 checks) quickly in JUnit 5 tests.
+
 ## 7. Troubleshooting and Debugging
 
-Here are some tips for solving common problems that may arise during Aspectran application development.
+This section provides practical tools and troubleshooting guidance for quickly diagnosing and resolving issues during Aspectran application development and operations.
 
-### 7.1. Utilizing Logging
+### 7.1. Diagnostics and Runtime Control with Logging
 
-Aspectran builds a flexible and powerful logging system based on SLF4J and Logback. Logging is essential for understanding the application's behavior and diagnosing problems.
+Built on SLF4J and Logback, Aspectran supports Zero-XML logging via `aspectran-logging`, allowing you to control the entire logging subsystem from the `logging:` block of `aspectran-config.apon` without maintaining a `logback.xml` file.
 
-*   **Adjusting Log Levels**: You can get more detailed information by adjusting the log levels (TRACE, DEBUG, INFO, WARN, ERROR) in the `logback.xml` or `logback-test.xml` file.
-*   **Separating Scheduler Logs**: You can monitor the logs of scheduled tasks by separating them into a separate file. (Utilize the logs of the `com.aspectran.core.scheduler.activity.ActivityJobReporter` class)
+*   **Enable Console Debug Output Immediately**: Keep `logging.console: false` in production for file-only logging, and pass `--debug` to launch scripts (`shell.sh --debug`, `daemon.sh --debug`) or specify `-Daspectran.logging.console=true` on the JVM command line during local development or troubleshooting to immediately stream `DEBUG`+ logs to the console without editing configuration files.
+*   **Early Startup Log Preservation**: Logs emitted during bootstrap before log directories and profiles are finalized are preserved and written to the final log files once configuration completes. If a fatal error aborts initialization early, buffered startup logs are flushed to `System.err` so you can still inspect the root cause.
+*   **Inspect Separated Log Channels**:
+    *   **Default Application Logs**: `${logsDir}/${LOGGING_GROUP}.log`
+    *   **Scheduler Logs**: `${logsDir}/${LOGGING_GROUP}-scheduler.log` (`com.aspectran.core.scheduler.activity` logger)
+    *   **Web Access Logs**: `${logsDir}/${LOGGING_GROUP}-access.log` (Undertow/Netty/Jetty access loggers)
+*   **Profile-Specific Log Levels and `<aspectranProfile>`**: Use `logging.profiles` in `aspectran-config.apon` to lower specific packages or SQL mappers to `debug`/`trace` only in `dev` while keeping `info` in `prod`. If you use an external Logback XML file (`logging.config`), `<aspectranProfile name="...">` conditional blocks provide the same profile-based branching.
+*   **Dynamic Runtime Log Control Without Restart (`log` Command)**: When built-in `LogCommand` (`com.aspectran.shell.command.builtins.LogCommand` / `com.aspectran.daemon.command.builtins.LogCommand`) is registered in `aspectran-shell` or `aspectran-daemon`, you can inspect logger states and update or reset levels at runtime without restarting the application:
 
-For more details, please refer to the [Aspectran Logging Mechanism](/en/docs/mechanisms/aspectran-logging-mechanism/) document.
+```shell
+# View active logging engine mode, log directories, and active appenders
+aspectran> log status
 
-### 7.2. Common Error Messages and Troubleshooting Tips
+# List configured loggers (use -la or list-all to include inherited loggers)
+aspectran> log list com.example
+aspectran> log -la com.example
 
-*   **`BeanNotFoundException`**: Occurs when the requested Bean cannot be found in the container. Check the following:
-    *   Whether the Bean is correctly defined with the `@Component` or `@Bean` annotation.
-    *   Whether the package containing the Bean is correctly specified in `context.scan` of the main configuration file (`aspectran-config.apon`) or `<bean scan="...">` in an XML rule file.
-    *   Whether the Bean ID or type is correctly referenced.
-*   **`NoActivityStateException`**: Occurs when there is no `Activity` context in the current thread. This can often happen when executing code in a new thread pool, such as with `CompletableFuture.supplyAsync()` inside an `@Async` method. It is safer to handle all tasks synchronously within the thread created by `@Async` and wrap only the final result with `CompletableFuture.completedFuture()`.
-*   **Configuration File Parsing Error**: Occurs due to a syntax error in the XML or APON configuration file. Check the line number and location indicated in the error message to correct the syntax.
+# Inspect Initial / Configured / Effective levels, update temporarily, switch to inherit, or reset to baseline
+aspectran> log get com.example.order
+aspectran> log set com.example.order trace
+aspectran> log set com.example.order inherit
+aspectran> log reset com.example.order
+
+# Apply or clear debug-level overrides scoped to a specific logging group (LOGGING_GROUP)
+aspectran> log group set jpetstore com.example.jpetstore.mapper trace
+aspectran> log group reset jpetstore
+```
+
+When logs from multiple web contexts or async threads interleave, wrap work in `LoggingGroupHelper.scope("groupName")` to isolate logs into that group's dedicated files. For more details, refer to the [Aspectran Logging Configuration Guide](https://aspectran.com/en/docs/guides/aspectran-logging/) and [Aspectran Logging Mechanism](/en/docs/mechanisms/aspectran-logging-mechanism/) documents.
+
+### 7.2. Using Built-In Diagnostic Commands and Observability Utilities
+
+Beyond logging, Aspectran's built-in Shell/Daemon inspection commands and persistence observability utilities help pinpoint configuration mistakes and runtime bottlenecks quickly.
+
+*   **Built-In Shell and Daemon Inspection Commands**:
+    *   **Check Translet Mappings (`translet`)**: Use `translet -l` (or `translet -la` to include non-exposed translets) to search registered paths and HTTP methods, and `translet -d <translet_name>` to inspect resolved actions, transform/dispatch responses, and exception rules.
+    *   **Inspect AOP Aspects (`aspect`)**: Use `aspect -l` and `aspect -d <aspect_id>` to verify pointcut patterns and execution order, or temporarily toggle an aspect at runtime with `aspect -disable <aspect_id>` / `aspect -enable <aspect_id>` while isolating issues.
+    *   **Check Scheduler & Environment (`job`, `sysinfo`, `verbose`)**: Inspect registered scheduled jobs with `job -l`, check JVM system properties, classpath, and memory usage with `sysinfo -props`, `sysinfo -cp`, and `sysinfo -mem`, and turn on `verbose on` in the shell to view detailed execution metadata. (In `daemon` mode, the `component` command provides equivalent inspection and control.)
+*   **Database Query Monitoring and Health Checks (`with-mybatis`, `with-jpa`)**:
+    *   **Diagnose N+1 and Slow Queries**: Use `MyBatisQueryMonitor` / `MyBatisQueryMonitorInterceptor` in `with-mybatis` (logs statement command types, IDs, and elapsed times at `DEBUG` even without an active monitor scope, plus `WARN` alerts on slow queries) and `JpaQueryMonitor` / `JpaQueryStatistics` in `with-jpa` to measure SQL execution counts and elapsed times per request or test and catch N+1 queries early.
+    *   **Verify Connectivity**: Use `MyBatisHealthCheck` and `JpaHealthCheck` (`SELECT 1` validation and runtime statistics) to immediately check datasource connectivity and pool health.
+
+### 7.3. Common Exceptions and Troubleshooting Tips
+
+#### 1) IoC, DI, and Bean Scope Exceptions
+
+*   **`NoSuchBeanException`**: Thrown when a requested Bean ID or type cannot be found in the container.
+    *   Verify that the class is annotated with `@Component` or `@Bean`.
+    *   Verify that its package is included in `context.scan` in `aspectran-config.apon` or `<bean scan="...">` in XML rules.
+    *   Check whether `@Profile` or `<beans profile="...">` excludes the Bean under the currently active profiles.
+*   **`NoUniqueBeanException`**: Thrown when two or more Beans match the requested type and cannot be resolved uniquely.
+    *   Add `@Qualifier("beanId")` at the injection point, or switch to multi-bean collection injection (`List<T>`, `Set<T>`, `Map<String, T>`).
+*   **`BeanCreationException`**: Thrown when an error occurs during Bean instantiation, dependency injection, or `@Initialize` / `InitializableBean` initialization, or when a circular dependency is encountered.
+    *   Inspect the root cause in the stack trace and check for constructor circular dependencies; if found, extract shared responsibilities into a separate Bean to make dependencies acyclic.
+*   **`UnsupportedBeanScopeException`**: Thrown when the current execution context does not support the Bean's scope (`request` or `session`).
+    *   Most commonly occurs when accessing a `REQUEST`-scoped Bean from inside an `@Async` method or outside an HTTP request thread. Because `@Async` methods run on a background thread decoupled from the caller's HTTP request lifecycle, `SESSION`-scoped Beans can be shared, but `REQUEST`-scoped Beans are unavailable. Extract required request parameters or headers before calling the `@Async` method and pass them as arguments.
+
+#### 2) Request Mapping, Parameter Binding, Async, and Timeout Exceptions
+
+*   **`TransletNotFoundException` / `RequestMethodNotAllowedException`**: Thrown when no Translet rule matches the request path or HTTP method.
+    *   Verify HTTP method annotations (`@RequestToGet`, `@RequestToPost`, etc.) and URI path patterns (leading/trailing slashes, path variables `${...}`), and run `translet -l` to confirm registered routes.
+*   **`ParameterBindingException` / `MissingMandatoryParametersException`**: Thrown when action method parameter binding fails or a `@NonNull` mandatory parameter is missing.
+    *   Ensure the Java compiler preserves parameter names (`-parameters` / `<maven.compiler.parameters>true</maven.compiler.parameters>` in `pom.xml`).
+    *   For formatted dates or numbers, verify `@Format` patterns or registered `TypeConverter` implementations.
+*   **`NoActivityStateException`**: Thrown when no active `Activity` context is bound to the current thread.
+    *   Typically happens when spawning another thread pool (e.g., `CompletableFuture.supplyAsync()`) inside an `@Async` method and accessing framework resources (`Translet`, `SessionAdapter`, transaction advice), or when running outside a request thread such as in a custom callback or worker thread.
+    *   Run logic synchronously inside the `@Async` method and return `CompletableFuture.completedFuture(...)`; when a standalone background thread needs an `Activity` context or transaction, wrap it with `InstantActivitySupport.executeInActivity(...)` or `executeInNewActivity(...)`.
+*   **`ActivityTimeoutException`**: Thrown when request execution exceeds the timeout configured via `TransletRule.timeout` or `@Request*(timeout = ...)`.
+    *   When a timeout occurs, normal post-processing is skipped and exception/cleanup handling (`thrown`/`finally`) runs so transactions roll back and resources are released cleanly. If slow external calls or long-running tasks trigger timeouts, check `RestHttpClientBuilder` timeouts or offload work to `StreamingResponse` (SSE) or asynchronous background processing.
+*   **Unintended HTTP Session Creation on Stateless APIs**:
+    *   `SessionAdapter.getId()`, `SessionAdapter.getAdaptee()`, and `Translet.getSessionAdaptee()` return `null` when no session exists rather than creating one implicitly. Use these no-argument methods for existence checks or read-only lookups, and call `getId(true)` / `getAdaptee(true)` / `getSessionAdaptee(true)` only when session creation is explicitly intended.
+    *   Accessing `@Scope("session")` Beans or writing attributes directly to the session realizes a new session, so avoid referencing session-scoped Beans on stateless API paths.
+
+#### 3) Configuration Parsing, Encoding, and Resource Reloading Issues
+
+*   **`AponParseException` / `IllegalRuleException` / `BeanReferenceException`**: Thrown on syntax errors in XML or APON configuration files, invalid rule definitions, or unresolved Bean/pointcut references.
+    *   Check the file path and line/column number reported in the exception message for typos, missing tags, or unmatched brackets.
+*   **Garbled Non-ASCII Characters in `.properties` Files**: `PropertiesLoaderUtils` defaults to `UTF-8`. If you need to load legacy `ISO-8859-1`-encoded `.properties` files, set `-Daspectran.properties.encoding=ISO-8859-1` or specify the encoding explicitly when loading.
+*   **`autoReload` Not Picking Up Changes**: If modified classes or XML rules are not automatically reloaded during development, verify that the target class/resource directory is listed under `context.resources` and that `context.autoReload.enabled` is `true` in `aspectran-config.apon`. In production, keep `autoReload.enabled: false` to avoid unnecessary scanning and restarts.
 
 ## 8. Reference Documents
 
@@ -1913,6 +2068,7 @@ We hope this guide helps you in using Aspectran. For more detailed information o
 *   [Aspectran Basic Configuration Guide](https://aspectran.com/en/docs/guides/aspectran-configuration/)
 *   [Aspectran XML Configuration Guide](https://aspectran.com/en/docs/guides/aspectran-xml-configuration/)
 *   [Aspectran Rule File Naming Convention](https://aspectran.com/en/docs/guides/aspectran-rule-file-naming/)
+*   [Aspectran Logging Configuration Guide](https://aspectran.com/en/docs/guides/aspectran-logging/)
 *   [Aspectran Property Configuration and Utilization](https://aspectran.com/en/docs/guides/aspectran-properties/)
 *   [Aspectran Wildcard Matching Guide](https://aspectran.com/en/docs/guides/aspectran-wildcard-matching/)
 *   [Aspectran Beans](https://aspectran.com/en/docs/guides/aspectran-beans/)

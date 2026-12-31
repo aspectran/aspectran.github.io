@@ -1768,13 +1768,60 @@ Aspectran 애플리케이션의 초기 구동 설정은 `com.aspectran.core.cont
 
 ### 5.1. Aspectran 기본 구성 설정
 
-"기본 구성 설정"은 Aspectran 애플리케이션의 초기 구동에 필요한 핵심 설정을 다룹니다. 주로 `aspectran-config.apon` 파일을 통해 시스템 속성, 컨텍스트 규칙, 환경별 설정 등을 정의합니다.
+"기본 구성 설정"은 Aspectran 애플리케이션의 초기 구동에 필요한 핵심 설정을 다룹니다. 주로 `aspectran-config.apon` 파일을 통해 시스템 속성, 로깅 정책, 컨텍스트 규칙, 환경별 런타임 설정 등을 정의합니다.
 
-*   **`system`**: 시스템 레벨의 속성(예: 암호화 키, 스레드 풀 설정)을 정의합니다.
-*   **`context`**: `ActivityContext` 구성을 위한 설정으로, XML 규칙 파일 경로(`rules`), 컴포넌트 스캔 대상 패키지(`scan`), 활성 프로필(`profiles`) 등을 지정합니다.
-*   **`web` / `scheduler` / `shell` / `daemon`**: 각 런타임 환경에 특화된 상세 설정을 제공합니다.
+*   **`system`**: JVM 시스템 레벨의 속성(예: 암호화 키·알고리즘, 프로퍼티 인코딩, 스레드 풀 설정)을 정의합니다.
+*   **`logging`**: 별도의 `logback.xml` 없이도 애플리케이션의 로깅 출력과 정책을 선언적으로 구성하는 Zero-XML 로깅 설정(`LoggingConfig`)을 정의합니다.
+    *   로그 저장 경로(`logsDir`, `archivedLogsDir`), 문자셋(`charset`), 기본 로깅 그룹(`defaultGroup`)과 함께 콘솔(`console`), 기본 롤링 파일(`file`), 스케줄러 전용 채널(`scheduler`), 서버 액세스 로그 전용 채널(`accesslog`)을 세부적으로 설정할 수 있습니다.
+    *   패키지·로거별 기본 레벨(`level`), 특정 컨텍스트/로깅 그룹에 한정된 오버라이드(`groups`), 활성 프로필(`dev`, `prod` 등)에 따라 자동 병합되는 프로파일별 로깅 설정(`profiles`)을 지원합니다.
+    *   기존 Logback XML 구성을 그대로 사용해야 하는 경우에는 `config` 옵션으로 외부 XML 경로를 지정할 수 있습니다.
+*   **`context`**: `ActivityContext` 구성을 위한 설정으로, XML 규칙 파일 경로(`rules`), 컴포넌트 스캔 대상 패키지(`scan`), 리소스 경로(`resources`), 활성/기본 프로필(`profiles`), 비동기 실행(`async`), 자동 리로드(`autoReload`) 등을 지정합니다.
+*   **`scheduler` / `embed` / `shell` / `daemon` / `web`**: Quartz 스케줄러, 임베디드 실행, CLI 셸, 백그라운드 데몬, 웹 애플리케이션 등 각 런타임 환경에 특화된 상세 설정을 제공합니다.
 
-자세한 내용은 [Aspectran 기본 구성 설정](/ko/docs/guides/aspectran-configuration/) 문서를 참고하세요.
+```apon
+system: {
+    properties: {
+        aspectran.properties.encoding: UTF-8
+    }
+}
+logging: {
+    console: false
+    logsDir: /logs
+    level: {
+        root: info
+        com.example.myapp: debug
+    }
+    profiles: {
+        prod: {
+            file: {
+                maxHistory: 90
+            }
+            level: {
+                com.example.myapp: info
+            }
+        }
+    }
+}
+context: {
+    name: root
+    rules: [
+        /config/aspectran-rules.xml
+    ]
+    scan: [
+        com.example.myapp
+    ]
+    profiles: {
+        default: [
+            dev
+        ]
+    }
+}
+```
+
+> 💡 **`logging:` 블록 배치 위치**\
+> `logging:` 블록은 일반적으로 `system:` 바로 다음에 두어 기반 설정을 상단에 모으지만, 로깅 설정 항목이 길어지는 경우에는 `aspectran-config.apon`의 맨 아래에 두어도 동일하게 동작합니다.
+
+자세한 내용은 [Aspectran 기본 구성 설정](/ko/docs/guides/aspectran-configuration/) 및 [Aspectran 로깅 구성 가이드](https://aspectran.com/ko/docs/guides/aspectran-logging/) 문서를 참고하세요.
 
 ### 5.2. Aspectran XML 구성 설정
 
@@ -1883,27 +1930,135 @@ Aspectran 애플리케이션을 개발할 때 다음과 같은 팁과 모범 사
 
 `prototype` 스코프의 Bean은 컨테이너가 생성하고 의존성을 주입한 후에는 더 이상 관리하지 않습니다. 따라서 `@Destroy`나 `DisposableBean`과 같은 소멸 관련 콜백이 **호출되지 않습니다.** `prototype` Bean이 데이터베이스 커넥션과 같은 중요한 리소스를 점유하고 있다면, 해당 리소스를 해제하는 로직을 개발자가 직접 호출해야 합니다.
 
+### 6.5. Activity와 Service 계층의 역할 분리
+
+웹 요청이나 CLI 명령을 수신하는 `*Activity` 클래스와 핵심 비즈니스 로직을 수행하는 `*Service` / `*Dao` Bean의 책임을 명확히 분리하는 것이 좋습니다.
+
+*   **`*Activity` 계층**: 요청 경로 매핑(`@RequestToGet`, `@RequestToPost`), 파라미터 바인딩 및 필수값 검증(`@NonNull`, `@Format`), 응답 형식 지정(`@Dispatch`, `@Transform`, `RestResponse`) 등 **입출력 어댑터와의 접점** 역할에 집중합니다.
+*   **`*Service` / `*Dao` 계층**: 도메인 규칙, 트랜잭션 처리, 외부 연동 등 핵심 비즈니스 로직을 순수한 POJO 서비스로 구현합니다. 이렇게 계층을 분리해 두면 동일한 비즈니스 로직을 웹(Servlet, Netty, Undertow), CLI 셸, 스케줄러, 데몬 환경에서 코드 중복 없이 재사용할 수 있고 단위 테스트 작성도 훨씬 수월해집니다.
+
+### 6.6. 선택적 AOP와 요청 생명주기 AOP의 구분 활용
+
+Aspectran의 두 가지 AOP 모델을 목적에 맞게 구분하여 사용하면 성능과 구조적 명확성을 모두 얻을 수 있습니다.
+
+*   **메서드 단위 횡단 관심사**: 트랜잭션이나 실행 시간 측정처럼 특정 서비스 메서드에만 적용해야 하는 부가 기능은 `@Advisable`(또는 `@Transactional` 등 `@Advisable` 기반 어노테이션)과 포인트컷을 조합해 필요한 Bean에만 선택적으로 프록시를 적용합니다.
+*   **요청 전체 흐름 횡단 관심사**: 전역 보안 응답 헤더 주입, 공통 인코딩/뷰 설정, 인증·인가 검사, 글로벌 예외 처리처럼 요청 파이프라인 전반에 걸쳐 동작해야 하는 기능은 `<aspect>`의 Activity 생명주기 어드바이스(`before`, `after`, `thrown`, `finally`)로 구성하는 것이 간결하고 효율적입니다.
+
+### 6.7. `@Transactional`과 트랜잭션 경계 설계
+
+데이터베이스 트랜잭션은 컨트롤러(`*Activity`)나 뷰 렌더링 단계까지 끌고 가지 말고, 서비스 계층(`*Service`)의 작업 단위에 맞춰 명확하게 경계를 설정해야 합니다.
+
+*   **선언적·프로그래밍 방식 선택**: 일반적인 CRUD 비즈니스 메서드에는 `@Transactional` 어노테이션을 사용하고, 한 메서드 내에서 조건부로 `REQUIRES_NEW` 등 세밀한 전파 제어(`TransactionPropagation`)나 부분 롤백이 필요할 때는 `SqlSessionTransactionTemplate` 또는 `JpaTransactionTemplate`을 활용하세요.
+*   **읽기 전용 최적화**: 단순 조회 메서드에는 `readOnly = true`(또는 `@Hint(type = "transactional", value = "readOnly: true")`)를 명시하면 Read-Write 분리 환경에서 리플리카 데이터소스로 라우팅하거나 불필요한 쓰기·커밋 비용을 줄이는 데 유리합니다.
+
+### 6.8. 비동기(`@Async`) 및 백그라운드 작업 설계
+
+*   **필요한 데이터만 인자로 전달**: `@Async` 메서드는 호출자 요청의 생명주기와 분리된 별도 워커 스레드에서 실행되므로 `request` 스코프 빈이나 요청 객체에 직접 접근할 수 없습니다. 요청 파라미터, 헤더, 사용자 식별 정보 등은 비동기 메서드를 호출하기 전에 미리 추출하여 값 또는 DTO 형태로 전달하세요.
+*   **스레드 중첩 생성 지양 및 `InstantActivitySupport` 활용**: `@Async` 메서드 내부에서 또다시 별도 스레드 풀(`CompletableFuture.supplyAsync()` 등)을 생성하면 Aspectran 컨텍스트가 전파되지 않습니다. `@Async` 메서드 내부는 동기적으로 실행한 뒤 `CompletableFuture.completedFuture(...)`로 감싸 반환하고, 스케줄러나 독립 백그라운드 스레드에서 `Activity` 컨텍스트와 트랜잭션을 열어야 할 때는 `InstantActivitySupport.executeInActivity(...)` 또는 `executeInNewActivity(...)`를 사용하세요.
+
+### 6.9. 무상태(Stateless) API와 세션 스코프의 신중한 사용
+
+*   **불필요한 세션 생성 방지**: REST API나 외부 연동 엔드포인트처럼 상태 유지가 필요 없는 경로에서는 `@Scope("session")` 빈을 주입하거나 세션을 강제로 생성(`getId(true)`, `getAdaptee(true)`)하지 않는 것이 좋습니다. 세션이 이미 있을 때만 값을 읽어야 하는 경우에는 `SessionAdapter.getId()`, `SessionAdapter.getAdaptee()`, `Translet.getSessionAdaptee()`가 세션 부재 시 `null`을 반환한다는 점을 활용해 불필요한 세션 생성과 `Set-Cookie` 헤더 발급을 피하세요.
+*   **클러스터 세션 저장 시 직렬화 고려**: 파일(`FileSessionStore`)이나 Redis(`LettuceSessionStore`) 기반 분산 세션을 사용하는 환경에서는 세션에 저장하는 객체가 직렬화 가능(`Serializable`)해야 하며, 크기 또한 가급적 작게 유지해야 합니다. 영속화할 필요가 없는 로컬 임시 상태는 `NonPersistent`로 구분하면 네트워크·디스크 I/O 부하를 크게 줄일 수 있습니다.
+
+### 6.10. 프로필과 외부 프로퍼티를 활용한 환경 분리
+
+개발(`dev`), 스테이징, 운영(`prod`) 환경에 따라 달라지는 설정을 코드 내 조건문(`if`)으로 분기하지 말고 Aspectran의 선언적 메커니즘을 활용하세요.
+
+*   **환경별 설정 분리**: DB 연결 정보, 외부 API 타임아웃(`RestHttpClientBuilder`), 로깅 레벨(`logging.profiles`), 정적 에셋이나 리소스 경로는 `profile` 속성(`@Profile`, `<append profile="...">`)과 `%{...}` 프로퍼티 치환으로 분리하고, 운영 실행 시에는 JVM 옵션 `-Daspectran.profiles.active=prod`로 전환하세요.
+*   **민감 정보 보호 및 운영 권장값**: 운영 환경의 데이터베이스 비밀번호, API 키, 암호화 패스워드는 설정 파일에 평문으로 두지 말고 PBE 암호화(`ENC(...)`)나 외부 환경 변수로 주입하며, 운영 서버에서는 불필요한 파일 감시를 막기 위해 `context.autoReload.enabled`를 `false`로 설정하는 것을 권장합니다.
+
+### 6.11. `@AspectranTest`를 활용한 빠른 검증
+
+애플리케이션 변경 사항을 확인하기 위해 매번 전체 웹 서버나 데몬을 구동하기보다, `aspectran-test`의 `@AspectranTest`와 `ActivityTester`를 활용해 핵심 빈 구성, Translet 라우팅, AOP 및 트랜잭션 동작, 쿼리 실행 횟수(N+1 여부)를 JUnit 5 테스트로 검증하면 개발 주기를 단축하고 회귀 오류를 사전에 방지할 수 있습니다.
+
 ## 7. 문제 해결 및 디버깅
 
-Aspectran 애플리케이션 개발 중 발생할 수 있는 일반적인 문제에 대한 해결 팁입니다.
+Aspectran 애플리케이션을 개발하고 운영하는 과정에서 발생할 수 있는 문제를 신속하게 진단하고 해결하기 위한 주요 도구와 트러블슈팅 가이드입니다.
 
-### 7.1. 로깅 활용
+### 7.1. 로깅을 활용한 진단 및 런타임 제어
 
-Aspectran은 SLF4J와 Logback을 기반으로 유연하고 강력한 로깅 시스템을 구축합니다. 애플리케이션의 동작을 이해하고 문제를 진단하는 데 로깅은 필수적입니다.
+Aspectran은 SLF4J와 Logback을 기반으로 하되, `aspectran-logging` 모듈을 통해 `logback.xml` 없이도 `aspectran-config.apon`의 `logging:` 블록만으로 로깅 시스템을 제어할 수 있는 Zero-XML 로깅 구성을 지원합니다.
 
-*   **로그 레벨 조정**: `logback.xml` 또는 `logback-test.xml` 파일에서 로그 레벨(TRACE, DEBUG, INFO, WARN, ERROR)을 조정하여 필요한 정보를 더 상세하게 얻을 수 있습니다.
-*   **스케줄러 로그 분리**: 스케줄링된 작업의 로그는 별도의 파일로 분리하여 모니터링할 수 있습니다. (`com.aspectran.core.scheduler.activity.ActivityJobReporter` 클래스 로그 활용)
+*   **콘솔 디버그 출력 즉시 활성화**: 운영 환경에서는 `logging.console: false`로 파일 출력만 유지하고, 로컬 개발이나 장애 재현 시에는 실행 스크립트에 디버그 플래그(`shell.sh --debug`, `daemon.sh --debug`)를 전달하거나 JVM 옵션 `-Daspectran.logging.console=true`를 지정하면 별도 설정 수정 없이 즉시 콘솔에 `DEBUG` 이상 로그를 출력할 수 있습니다.
+*   **기동 초기 로그 보존**: 애플리케이션 초기화 중에 로그 디렉터리나 프로필이 확정되기 전 발생한 로그도 유실되지 않고 설정 완료 시 최종 로그 파일로 함께 기록됩니다. 기동 중 치명적 오류로 초기화가 중단되더라도 초기 로그가 표준 오류(`System.err`)로 출력되므로 부팅 실패 원인을 추적할 수 있습니다.
+*   **채널별 로그 파일 분리 확인**:
+    *   **기본 애플리케이션 로그**: `${logsDir}/${LOGGING_GROUP}.log`
+    *   **스케줄러 로그**: `${logsDir}/${LOGGING_GROUP}-scheduler.log` (`com.aspectran.core.scheduler.activity` 로거)
+    *   **웹 액세스 로그**: `${logsDir}/${LOGGING_GROUP}-access.log` (Undertow/Netty/Jetty 액세스 로거)
+*   **프로필별 로그 레벨 및 `<aspectranProfile>` 활용**: `aspectran-config.apon`의 `logging.profiles` 블록을 사용하면 `dev` 환경에서만 특정 패키지나 SQL 매퍼를 `debug`/`trace`로 낮추고 `prod` 환경에서는 `info`로 유지할 수 있습니다. 외부 Logback XML(`logging.config`)을 사용하는 경우에도 `<aspectranProfile name="...">` 조건부 블록으로 동일한 분기 구성이 가능합니다.
+*   **재시작 없는 런타임 동적 로그 제어 (`log` 명령어)**: `aspectran-shell`이나 `aspectran-daemon`에 내장 `LogCommand`(`com.aspectran.shell.command.builtins.LogCommand` / `com.aspectran.daemon.command.builtins.LogCommand`)가 등록되어 있다면, 애플리케이션을 재시작하지 않고도 런타임 중 로거 상태를 조회하고 레벨을 즉시 변경·복원할 수 있습니다.
 
-자세한 내용은 [Aspectran 로깅 메커니즘](/ko/docs/mechanisms/aspectran-logging-mechanism/) 문서를 참고하세요.
+```shell
+# 현재 로깅 엔진 모드, 로그 디렉터리, 활성 앱펜더 확인
+aspectran> log status
 
-### 7.2. 일반적인 오류 메시지 및 해결 팁
+# 설정된 로거 목록 조회 (-la 또는 list-all 사용 시 상속 로거 포함 전체 조회)
+aspectran> log list com.example
+aspectran> log -la com.example
 
-*   **`BeanNotFoundException`**: 요청한 Bean을 컨테이너에서 찾을 수 없을 때 발생합니다. 다음을 확인하세요:
-    *   Bean이 `@Component` 또는 `@Bean` 어노테이션으로 올바르게 정의되었는지.
-    *   메인 설정 파일(`aspectran-config.apon`)의 `context.scan` 또는 XML 규칙 파일의 `<bean scan="...">`에 해당 Bean이 포함된 패키지가 올바르게 지정되었는지.
-    *   Bean ID나 타입이 올바르게 참조되었는지.
-*   **`NoActivityStateException`**: 현재 스레드에 `Activity` 컨텍스트가 없을 때 발생합니다. 주로 `@Async` 메소드 내에서 `CompletableFuture.supplyAsync()`와 같이 새로운 스레드 풀에서 코드를 실행할 때 발생할 수 있습니다. `@Async`에 의해 생성된 스레드 내에서 모든 작업을 동기적으로 처리하고 최종 결과만 `CompletableFuture.completedFuture()`로 감싸서 반환하는 것이 안전합니다.
-*   **설정 파일 파싱 오류**: XML 또는 APON 설정 파일의 문법 오류로 인해 발생합니다. 오류 메시지에 표시된 줄 번호와 위치를 확인하여 문법을 수정하세요.
+# 특정 로거의 초기(Initial) / 설정(Configured) / 유효(Effective) 레벨 조회 및 변경·초기값 복원
+aspectran> log get com.example.order
+aspectran> log set com.example.order trace
+aspectran> log set com.example.order inherit
+aspectran> log reset com.example.order
+
+# 특정 컨텍스트/로깅 그룹(LOGGING_GROUP)에 한정하여 디버그 레벨 오버라이드 적용 및 해제
+aspectran> log group set jpetstore com.example.jpetstore.mapper trace
+aspectran> log group reset jpetstore
+```
+
+멀티 컨텍스트 웹 환경이나 비동기 스레드에서 로그가 섞일 때는 `LoggingGroupHelper.scope("groupName")` 블록을 활용하면 해당 작업의 로그만 별도 그룹 파일로 분리할 수 있습니다. 자세한 내용은 [Aspectran 로깅 구성 가이드](https://aspectran.com/ko/docs/guides/aspectran-logging/) 및 [Aspectran 로깅 메커니즘](/ko/docs/mechanisms/aspectran-logging-mechanism/) 문서를 참고하세요.
+
+### 7.2. 내장 진단 도구 및 관측 유틸리티 활용
+
+로깅 외에도 Aspectran이 기본 제공하는 셸·데몬 진단 명령어와 영속성 관측 유틸리티를 활용하면 설정 오류나 런타임 병목을 빠르게 찾아낼 수 있습니다.
+
+*   **Shell 및 Daemon 내장 검사 명령어**:
+    *   **Translet 매핑 확인 (`translet`)**: `translet -l` (또는 비노출 포함 `translet -la`)로 현재 등록된 모든 Translet 경로와 HTTP 메서드를 검색하고, `translet -d <translet_name>`으로 실제 적용된 액션, 변환·디스패치 응답, 예외 처리 규칙을 확인할 수 있습니다.
+    *   **AOP 애스펙트 확인 (`aspect`)**: `aspect -l` 및 `aspect -d <aspect_id>`로 포인트컷 패턴과 실행 순서를 점검할 수 있으며, 문제 원인 파악을 위해 런타임 중 `aspect -disable <aspect_id>` / `aspect -enable <aspect_id>`로 특정 애스펙트를 일시 비활성화해 볼 수 있습니다.
+    *   **스케줄러 및 환경 점검 (`job`, `sysinfo`, `verbose`)**: `job -l`로 등록된 스케줄 잡 상태를 조회하고, `sysinfo -props`, `sysinfo -cp`, `sysinfo -mem`으로 JVM 시스템 프로퍼티·클래스패스·메모리 사용량을 확인합니다. 셸에서 `verbose on`을 켜면 명령 실행 시 상세 실행 결과와 메타데이터를 함께 확인할 수 있습니다. (`daemon` 환경에서는 `component` 명령으로 동일한 규칙 조회·제어를 지원합니다.)
+*   **데이터베이스 쿼리 모니터링 및 헬스 체크 (`with-mybatis`, `with-jpa`)**:
+    *   **N+1 및 슬로우 쿼리 진단**: `with-mybatis`의 `MyBatisQueryMonitor` / `MyBatisQueryMonitorInterceptor`(`DEBUG` 레벨에서 SQL 명령 유형, 스테이트먼트 ID, 소요 시간 출력 및 임계치 초과 시 `WARN` 로깅)와 `with-jpa`의 `JpaQueryMonitor` / `JpaQueryStatistics`를 활용하면 요청 또는 테스트 단위로 실행된 SQL 횟수와 누적 소요 시간을 계측하여 N+1 쿼리나 슬로우 쿼리를 조기에 발견할 수 있습니다.
+    *   **연결 상태 검증**: `MyBatisHealthCheck`와 `JpaHealthCheck`(`SELECT 1` 검증 및 런타임 통계 조회)를 통해 데이터소스 연결 상태나 풀 이상 여부를 즉시 점검할 수 있습니다.
+
+### 7.3. 자주 발생하는 예외 및 오류 해결 가이드
+
+#### 1) IoC, DI 및 빈 스코프 관련 예외
+
+*   **`NoSuchBeanException`**: 요청한 ID 또는 타입의 Bean을 컨테이너에서 찾을 수 없을 때 발생합니다.
+    *   클래스에 `@Component` 또는 `@Bean` 어노테이션이 올바르게 선언되었는지 확인하세요.
+    *   `aspectran-config.apon`의 `context.scan` 또는 XML 규칙의 `<bean scan="...">`에 해당 Bean이 속한 패키지가 포함되어 있는지 점검하세요.
+    *   `@Profile`이나 `<beans profile="...">` 조건으로 인해 현재 활성 프로필에서 해당 Bean 등록이 제외된 것은 아닌지 확인하세요.
+*   **`NoUniqueBeanException`**: 동일한 타입의 Bean이 2개 이상 등록되어 있어 단일 의존성으로 결정할 수 없을 때 발생합니다.
+    *   주입 지점에 `@Qualifier("beanId")`를 지정해 특정 Bean을 선택하거나, `List<T>`, `Set<T>`, `Map<String, T>` 형태의 다중 빈 컬렉션 주입으로 전환하세요.
+*   **`BeanCreationException`**: Bean 인스턴스 생성, 의존성 주입, 또는 `@Initialize` / `InitializableBean` 초기화 과정에서 예외가 발생했거나 순환 참조가 있을 때 발생합니다.
+    *   스택 트레이스의 원인 예외(Root Cause)와 생성자 간 순환 의존 여부를 확인하고, 순환 참조가 발견되면 책임을 분리해 단방향 의존 구조로 리팩토링하세요.
+*   **`UnsupportedBeanScopeException`**: 현재 실행 환경에서 해당 Bean의 스코프(`request` 또는 `session`)를 사용할 수 없을 때 발생합니다.
+    *   대표적으로 `@Async` 메서드 내부나 HTTP 요청 스레드 외부에서 `REQUEST` 스코프 빈에 접근할 때 발생합니다. `@Async` 메서드는 호출자 요청의 생명주기와 분리된 백그라운드 스레드에서 실행되므로 `SESSION` 스코프 빈은 공유할 수 있어도 `REQUEST` 스코프 빈에는 접근할 수 없습니다. 비동기 작업에 필요한 요청 파라미터나 헤더 값은 `@Async` 메서드를 호출하기 전에 미리 추출해 인자로 전달해야 합니다.
+
+#### 2) 요청 매핑, 파라미터 바인딩, 비동기 및 타임아웃 관련 예외
+
+*   **`TransletNotFoundException` / `RequestMethodNotAllowedException`**: 요청 경로 또는 HTTP 메서드에 매칭되는 Translet 규칙이 없을 때 발생합니다.
+    *   `@RequestToGet`, `@RequestToPost` 등의 HTTP 메서드 제약과 URI 경로 패턴(선행/후행 슬래시, 경로 변수 `${...}`)이 일치하는지 확인하고, `translet -l` 명령으로 실제 등록된 Translet 목록을 점검하세요.
+*   **`ParameterBindingException` / `MissingMandatoryParametersException`**: 액션 메서드의 인자 바인딩에 실패했거나 `@NonNull` 필수 파라미터가 전달되지 않았을 때 발생합니다.
+    *   메서드 파라미터 이름 자동 매핑을 위해 컴파일 시 `-parameters` 옵션(`pom.xml`의 `<maven.compiler.parameters>true</maven.compiler.parameters>`)이 활성화되어 있는지 반드시 확인하세요.
+    *   날짜·숫자 등 커스텀 형식을 바인딩하는 경우 `@Format` 패턴이나 `TypeConverter` 등록 여부를 점검하세요.
+*   **`NoActivityStateException`**: 현재 스레드에 활성 `Activity` 컨텍스트가 없을 때 발생합니다.
+    *   주로 `@Async` 메서드 내부에서 `CompletableFuture.supplyAsync()`처럼 별도 스레드 풀을 생성해 프레임워크 자원(`Translet`, `SessionAdapter`, 트랜잭션 어드바이스 등)에 접근하거나, 스케줄러·리스너 등 일반 요청 스레드 외부에서 실행할 때 발생합니다.
+    *   `@Async` 메서드 내부에서는 작업을 동기적으로 수행해 `CompletableFuture.completedFuture(...)`로 반환하고, 요청 스레드 외부의 백그라운드 스레드에서 `Activity` 컨텍스트나 트랜잭션이 필요할 때는 `InstantActivitySupport.executeInActivity(...)` 또는 `executeInNewActivity(...)`를 사용하세요.
+*   **`ActivityTimeoutException`**: `TransletRule.timeout` 또는 `@Request*(timeout = ...)`에 설정된 제한 시간을 초과해 요청 실행이 강제 종료되었을 때 발생합니다.
+    *   타임아웃 발생 시 정상 후처리는 중단되고 예외 처리 및 자원 정리(`thrown`/`finally`)가 수행되어 트랜잭션 롤백과 리소스 해제가 이루어집니다. 외부 API 지연이나 대량 처리로 인해 타임아웃이 잦다면 `RestHttpClientBuilder` 타임아웃을 점검하거나 `StreamingResponse`(SSE) 및 비동기 백그라운드 처리로 분리하세요.
+*   **무상태(Stateless) API에서 의도치 않게 HTTP 세션이 생성되는 문제**:
+    *   `SessionAdapter.getId()`, `SessionAdapter.getAdaptee()`, `Translet.getSessionAdaptee()`는 활성 세션이 없을 때 새로 생성하지 않고 `null`을 반환합니다. 세션 존재 여부 확인이나 읽기 전용 조회에서는 인자가 없는 기본 메서드를 사용하고, 꼭 세션 생성이 필요할 때만 `getId(true)` / `getAdaptee(true)` / `getSessionAdaptee(true)`를 호출하세요.
+    *   `@Scope("session")` 빈에 접근하거나 세션에 직접 속성을 기록하면 새 세션이 생성되므로, 무상태 API 경로에서는 세션 스코프 빈 참조를 피해야 합니다.
+
+#### 3) 설정 파싱, 인코딩 및 리소스 로딩 관련 문제
+
+*   **`AponParseException` / `IllegalRuleException` / `BeanReferenceException`**: XML 또는 APON 설정 파일의 문법 오류, 잘못된 규칙 구조, 존재하지 않는 빈·포인트컷 참조 시 발생합니다.
+    *   예외 메시지에 표시된 파일 경로와 줄 번호(line/column)를 확인해 오타나 누락된 태그·괄호를 수정하세요.
+*   **`.properties` 파일의 한글/다국어 문자 깨짐**: `PropertiesLoaderUtils`는 기본 인코딩으로 `UTF-8`을 사용합니다. 만약 `ISO-8859-1`로 인코딩된 레거시 `.properties` 파일을 읽어야 한다면 `-Daspectran.properties.encoding=ISO-8859-1` 시스템 프로퍼티를 지정하거나 로드 호출 시 인코딩을 명시하세요.
+*   **리소스 자동 리로드(`autoReload`) 미동작**: 개발 중 클래스나 XML 변경이 자동 반영되지 않는다면 `aspectran-config.apon`의 `context.resources` 경로에 해당 클래스/리소스 디렉터리가 포함되어 있는지, `context.autoReload.enabled`가 `true`인지 확인하세요. 운영 환경에서는 불필요한 파일 스캔과 컨텍스트 재시작을 막기 위해 `autoReload.enabled: false`로 유지하는 것이 권장됩니다.
 
 ## 8. 참고 문서
 
@@ -1913,6 +2068,7 @@ Aspectran은 SLF4J와 Logback을 기반으로 유연하고 강력한 로깅 시�
 *   [Aspectran 기본 구성 가이드](https://aspectran.com/ko/docs/guides/aspectran-configuration/)
 *   [Aspectran XML 구성 가이드](https://aspectran.com/ko/docs/guides/aspectran-xml-configuration/)
 *   [Aspectran 규칙 파일 명명 규칙](https://aspectran.com/ko/docs/guides/aspectran-rule-file-naming/)
+*   [Aspectran 로깅 구성 가이드](https://aspectran.com/ko/docs/guides/aspectran-logging/)
 *   [Aspectran 프로퍼티 구성 및 활용](https://aspectran.com/ko/docs/guides/aspectran-properties/)
 *   [Aspectran 와일드카드 패턴 매칭 가이드](https://aspectran.com/ko/docs/guides/aspectran-wildcard-matching/)
 *   [Aspectran Beans](https://aspectran.com/ko/docs/guides/aspectran-beans/)
