@@ -172,7 +172,7 @@ Example APON command files ready to be placed into `cmd/incoming`:
 
 ### 1) Query System Statistics (`11-sysinfo.apon`)
 ```apon
-command: sysinfo 
+command: sysinfo
 arguments: {
     item: {
         value: mem
@@ -313,7 +313,7 @@ public class DemoDaemon {
 
         try {
             File baseDir = new File(ResourceUtils.getResourceAsFile(""), "../../app");
-            System.setProperty(BASE_PATH_PROPERTY, baseDir.getCanonicalPath()); // for logback
+            System.setProperty(BASE_PATH_PROPERTY, baseDir.getCanonicalPath());
 
             // Bootstrap DefaultDaemon
             DefaultDaemon.main(new String[] {

@@ -172,7 +172,7 @@ daemon: {
 
 ### 1) 시스템 정보 조회 (`11-sysinfo.apon`)
 ```apon
-command: sysinfo 
+command: sysinfo
 arguments: {
     item: {
         value: mem
@@ -313,7 +313,7 @@ public class DemoDaemon {
 
         try {
             File baseDir = new File(ResourceUtils.getResourceAsFile(""), "../../app");
-            System.setProperty(BASE_PATH_PROPERTY, baseDir.getCanonicalPath()); // for logback
+            System.setProperty(BASE_PATH_PROPERTY, baseDir.getCanonicalPath());
 
             // DefaultDaemon 부트스트래핑
             DefaultDaemon.main(new String[] {

@@ -537,7 +537,7 @@ public class DemoRichShell {
     public static void main(String[] args) {
         try {
             File baseDir = new File(ResourceUtils.getResourceAsFile(""), "../../app");
-            System.setProperty(BASE_PATH_PROPERTY, baseDir.getCanonicalPath()); // for logback
+            System.setProperty(BASE_PATH_PROPERTY, baseDir.getCanonicalPath());
 
             // 디버그 로그를 콘솔에 출력하려면 logback-debug.xml 설정 활성화 (선택 사항)
             // System.setProperty("logback.configurationFile", new File(baseDir, "config/logging/logback-debug.xml").getCanonicalPath());
@@ -574,7 +574,7 @@ public class DemoPlainShell {
     public static void main(String[] args) {
         try {
             File baseDir = new File(ResourceUtils.getResourceAsFile(""), "../../app");
-            System.setProperty(BASE_PATH_PROPERTY, baseDir.getCanonicalPath()); // for logback
+            System.setProperty(BASE_PATH_PROPERTY, baseDir.getCanonicalPath());
 
             // 기본 AspectranShell 부트스트래핑
             AspectranShell.main(new String[] {
