@@ -7,7 +7,7 @@
         {% for item in category.items %}
         <li{% if item.icon %} class="has-icon"{% endif %}>
           <i class="{{ item.icon | default: 'bi-file-text' }}"></i>
-          {% if item.strong %}<strong>{% endif %}<a href="{{ item.url }}">{{ item.title }} {% if item.has_subpage %}<i class="bi bi-arrow-right"></i>{% endif %}</a>{% if item.strong %}</strong>{% endif %}
+          {% if item.strong %}<strong>{% endif %}<a href="{{ item.url }}">{{ item.title }} {% if item.has_subpage %}<i class="bi-arrow-right"></i>{% endif %}</a>{% if item.strong %}</strong>{% endif %}
         </li>
         {% endfor %}
       </ul>
