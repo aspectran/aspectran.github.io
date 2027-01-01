@@ -34,13 +34,13 @@ Aspectow Console can be installed as a native desktop application with a single 
 
 When navigating to Aspectow Console, the browser detects PWA installability and automatically displays an `Install` button on the right side of the navigation header.
 
-{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-pwa-install-button.png" alt="PWA Install Button in Header" %}
+{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-pwa-install-button.png" class="border" alt="PWA Install Button in Header" %}
 
 1.  Click the **`Install` (download icon)** button on the right side of the header bar.
 2.  An installation confirmation dialog appears at the top center of the browser: "Install app: Aspectow Console?".
 3.  Click the **`Install`** button.
 
-{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-pwa-install-dialog.png" alt="PWA Installation Dialog" %}
+{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-pwa-install-dialog.png" class="border" alt="PWA Installation Dialog" %}
 
 ### 2.2 Installing via Browser Omnibox Icon
 
@@ -50,7 +50,7 @@ In addition to the header button, you can install the application by clicking th
 
 Upon installation, Aspectow Console immediately opens in a dedicated **standalone application window** completely decoupled from standard browser tabs.
 
-{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-pwa-standalone-window.png" alt="Aspectow Console Standalone Window" %}
+{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-pwa-standalone-window.png" class="border" alt="Aspectow Console Standalone Window" %}
 
 *   **Pinning to Taskbar & App Shortcuts**: Right-click the Aspectow icon in the Windows Taskbar or macOS Dock and select **'Pin to taskbar'** (or 'Keep in Dock') to launch the console directly as a standalone administration tool at any time. Right-clicking or long-pressing the pinned or home screen icon also exposes PWA shortcuts directly to `Cluster Nodes`, `Monitoring Dashboard`, and `Build & Deployment`.
 *   **Custom Window Controls & In-App Navigation**: Standard browser forward/back buttons are replaced by a streamlined title bar with integrated navigation controls and a dedicated application menu, with top-bar colors updating dynamically as you toggle Light and Dark themes. In standalone PWA windows or mobile views, opening detail popups navigates smoothly within the app instead of spawning extra external browser tabs.
@@ -89,7 +89,7 @@ Aspectow Console provides a centralized notification center accessible via the b
 
 The notification bell button is positioned on the right side of the navigation header to display real-time notification status.
 
-{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-notification-bell-badge.png" alt="Notification Bell and Unread Badge" %}
+{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-notification-bell-badge.png" class="border" alt="Notification Bell and Unread Badge" %}
 
 *   **Unread & App Icon Counter Badges**: When unread notifications exist, a red badge displays the count (e.g., `3`, or `99+` if exceeding 99) in the top-right corner of the bell icon, and the installed PWA app icon badge synchronizes with the same unread count on supported OS platforms.
 *   **Real-Time Multi-Channel Synchronization**:
@@ -101,7 +101,7 @@ The notification bell button is positioned on the right side of the navigation h
 
 The first tab, **Notifications**, displays recent system events and operational alerts (up to the latest 40 items) in chronological order using structured timeline cards.
 
-{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-notification-modal-history.png" alt="Notification Modal History Tab" %}
+{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-notification-modal-history.png" class="border" alt="Notification Modal History Tab" %}
 
 Each notification card presents structured diagnostic information:
 
@@ -145,7 +145,7 @@ Clicking any in-app notification card or OS Web Push banner performs these actio
 
 The **Settings** tab allows users to configure Web Push subscriptions for the current device, review the cluster-wide monitoring alert threshold policy, and customize event source subscriptions.
 
-{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-notification-modal-settings.png" alt="Notification Modal Settings Tab" %}
+{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-notification-modal-settings.png" class="border" alt="Notification Modal Settings Tab" %}
 
 ### 4.1 Master Web Push Toggle for Current Device
 
@@ -177,7 +177,7 @@ Operators can selectively toggle specific operational event categories relevant 
 
 Clicking **`Send Test Notification`** in the bottom left of the Settings tab (enabled when Web Push is active on the current device) dispatches an immediate test Web Push message and in-app notification to all devices registered under your account.
 
-{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-notification-os-toast.png" alt="OS-level Web Push Notification Toast" %}
+{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-notification-os-toast.png" class="border" alt="OS-level Web Push Notification Toast" %}
 
 *   Allows verifying that the OS notification banner (e.g., Windows Action Center or macOS Notification Center) appears with the Aspectow Console icon even when the app is minimized or behind other windows.
 *   Clicking the notification banner brings the background Aspectow Console window directly into focus and marks the test notification as read automatically.

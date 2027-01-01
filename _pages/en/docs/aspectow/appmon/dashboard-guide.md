@@ -6,7 +6,7 @@ subheadline: Aspectow AppMon
 Aspectow AppMon provides a powerful real-time dashboard that allows you to grasp the operating status of node groups, server nodes, and application instances at a glance and observe them intuitively.
 Beyond a simple listing of metrics, this guide introduces the key components and usage methods of the AppMon dashboard, which visually and dynamically expresses activities occurring within the system.
 
-{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/appmon-v4-dashboard-dark.png" alt="AppMon Dashboard Screenshot" %}
+{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/appmon-v4-dashboard-dark.png" class="border" alt="AppMon Dashboard Screenshot" %}
 
 ## 1. 3-Tier Intelligent Tab Navigation (Group - Node - App)
 AppMon provides a 3-tier hierarchical tab navigation system consisting of Groups, Nodes, and Applications to seamlessly monitor large-scale distributed architectures and microservices.
@@ -67,7 +67,7 @@ A high-precision resource monitoring area dedicated to observing system resource
 
 ## 4. Metric Trend Visualization (Inline Sparklines & Detail Popover Charts)
 
-{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/appmon-metric-visualization.png" alt="AppMon Metric Trend Sparklines and Detail Popover" %}
+{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/appmon-metric-visualization.png" class="border" alt="AppMon Metric Trend Sparklines and Detail Popover" %}
 
 The Metrics Bar located at the top of the dashboard and on each application card goes beyond merely presenting static current numbers; it provides dynamic visualization capabilities that allow operators to intuitively observe the real-time trend of metrics (retaining the **most recent 30 incoming data points**) while the dashboard remains open.
 
@@ -166,9 +166,9 @@ A charting engine that visualizes real-time request volume trends and active ses
 ### Chart Options Menu & Data Export (Chart Options Menu)
 Clicking the more options (`...`) button at the top right of the chart opens a versatile dropdown menu for advanced data interactions, enabling tabular data viewing and multiple export formats.
 
-{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectran-assets@main/assets/screenshots/appmon-chart-options-menu.png" alt="AppMon Chart Options Menu" %}
+{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectran-assets@main/assets/screenshots/appmon-chart-options-menu.png" class="border" alt="AppMon Chart Options Menu" %}
 
-{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectran-assets@main/assets/screenshots/appmon-chart-table-view.png" alt="AppMon Chart Table View" %}
+{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectran-assets@main/assets/screenshots/appmon-chart-table-view.png" class="border" alt="AppMon Chart Table View" %}
 
 *   **View as table (Interactive Table View)**:
     *   Instantly switches time-series chart data into an intuitive spreadsheet-style table view.

@@ -3,7 +3,7 @@ title: Aspectow Console PWA 앱 설치 및 알림(Web Push) 사용자 가이드
 subheadline: Aspectow Console
 ---
 
-Aspectow Console은 Aspectran 프레임워크 기반 분산 애플리케이션의 모니터링, 클러스터링, 스케줄링, 보안 및 빌드 배포를 통합 관제하는 웹 콘솔입니다. 
+Aspectow Console은 Aspectran 프레임워크 기반 분산 애플리케이션의 모니터링, 클러스터링, 스케줄링, 보안 및 빌드 배포를 통합 관제하는 웹 콘솔입니다.
 
 Aspectow Console은 단순한 웹 페이지에 머무르지 않고, 데스크톱 네이티브 애플리케이션 수준의 운영 경험을 제공하기 위해 **프로그레시브 웹 앱(PWA, Progressive Web App)**과 **W3C 표준 Web Push, 포그라운드 실시간 알림 스트리밍, 그리고 통합 인앱 알림(In-App Notification) 시스템**을 탑재하고 있습니다.
 
@@ -34,13 +34,13 @@ Aspectow Console은 Chromium 기반 브라우저(Google Chrome, Microsoft Edge �
 
 Aspectow Console에 접속하면 브라우저의 PWA 설치 가능 상태를 감지하여 상단 헤더 바 우측에 `Install` 버튼이 자동으로 표시됩니다.
 
-{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-pwa-install-button.png" alt="PWA Install Button in Header" %}
+{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-pwa-install-button.png" class="border" alt="PWA Install Button in Header" %}
 
 1.  상단 헤더 우측의 **`Install` (다운로드 아이콘)** 버튼을 클릭합니다.
 2.  브라우저 중앙 상단에 "Aspectow Console 앱을 설치하시겠습니까?" 설치 확인 다이얼로그가 나타납니다.
 3.  **`설치(Install)`** 버튼을 클릭합니다.
 
-{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-pwa-install-dialog.png" alt="PWA Installation Dialog" %}
+{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-pwa-install-dialog.png" class="border" alt="PWA Installation Dialog" %}
 
 ### 2.2 브라우저 주소창 아이콘을 통한 설치
 
@@ -50,7 +50,7 @@ Aspectow Console에 접속하면 브라우저의 PWA 설치 가능 상태를 감
 
 설치가 완료되면 웹 브라우저 창과 완전히 분리된 **독립된 Aspectow Console 앱 창**이 즉시 실행됩니다.
 
-{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-pwa-standalone-window.png" alt="Aspectow Console Standalone Window" %}
+{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-pwa-standalone-window.png" class="border" alt="Aspectow Console Standalone Window" %}
 
 *   **작업 표시줄 고정 및 앱 단축 메뉴**: 윈도우즈 작업 표시줄에 생성된 Aspectow 아이콘을 마우스 우클릭한 후 **'작업 표시줄에 고정(Pin to taskbar)'**을 선택해 두면, 웹 브라우저를 먼저 실행할 필요 없이 언제든지 단독 관리 도구로 빠르게 기동할 수 있습니다. 또한 고정된 아이콘이나 홈 화면 앱 아이콘을 길게 누르거나 우클릭하면 `Cluster Nodes`, `Monitoring Dashboard`, `Build & Deployment` 메뉴로 바로 진입할 수 있는 PWA 단축 메뉴가 표시됩니다.
 *   **전용 창 컨트롤 및 스마트 인앱 네비게이션**: 일반 웹 브라우저의 뒤로가기/새로고침 버튼 대신 상단 타이틀 바에 뒤로가기 버튼과 맞춤형 앱 제어 메뉴가 제공되며, 다크/라이트 테마 전환에 맞춰 상단 바 색상이 자동으로 동기화됩니다. 독립 실행형 PWA 창이나 모바일 화면에서는 상세 보기 팝업을 열 때도 별도의 외부 브라우저 탭이 뜨지 않고 앱 내부 화면 전환으로 매끄럽게 동작합니다.
@@ -89,7 +89,7 @@ Aspectow Console은 상단 헤더의 알림 벨 아이콘과 전용 모달을 �
 
 헤더 바 우측에는 실시간 알림 상태를 나타내는 알림 벨 버튼이 위치합니다.
 
-{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-notification-bell-badge.png" alt="Notification Bell and Unread Badge" %}
+{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-notification-bell-badge.png" class="border" alt="Notification Bell and Unread Badge" %}
 
 *   **미확인 알림 뱃지 및 앱 아이콘 뱃지 연동**: 읽지 않은 알림이 존재할 경우 벨 아이콘 우측 상단에 빨간색 카운트 뱃지(예: `3`, 99건 초과 시 `99+`)가 표시되며, 지원하는 OS 및 PWA 환경에서는 앱 아이콘에도 동일한 미확인 뱃지 숫자가 자동으로 동기화됩니다.
 *   **실시간 멀티채널 동기화**:
@@ -101,7 +101,7 @@ Aspectow Console은 상단 헤더의 알림 벨 아이콘과 전용 모달을 �
 
 모달의 첫 번째 탭인 **Notifications** 탭에서는 최근 시스템에서 발생한 이벤트와 경보 내역(최신 최대 40건)을 타임라인 카드 형태로 열람할 수 있습니다.
 
-{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-notification-modal-history.png" alt="Notification Modal History Tab" %}
+{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-notification-modal-history.png" class="border" alt="Notification Modal History Tab" %}
 
 각 알림 카드는 다음과 같은 상세 정보를 직관적으로 전달합니다:
 
@@ -145,7 +145,7 @@ Aspectow Console은 상단 헤더의 알림 벨 아이콘과 전용 모달을 �
 
 모달의 두 번째 탭인 **Settings** 탭에서는 현재 기기의 Web Push 구독 상태와 수신을 원하는 이벤트 소스를 사용자 맞춤형으로 설정할 수 있으며, 클러스터 전역 모니터링 경보 임계치 정책을 확인할 수 있습니다.
 
-{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-notification-modal-settings.png" alt="Notification Modal Settings Tab" %}
+{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-notification-modal-settings.png" class="border" alt="Notification Modal Settings Tab" %}
 
 ### 4.1 기기별 Web Push 알림 마스터 스위치
 
@@ -177,7 +177,7 @@ Aspectow Console은 상단 헤더의 알림 벨 아이콘과 전용 모달을 �
 
 설정 탭 좌측 하단의 **`Send Test Notification`** 버튼을 클릭하면(이 기기에 Web Push가 활성화된 경우 활성화) 실제 Web Push 메시지와 인앱 알림이 현재 사용자에게 등록된 모든 기기로 즉시 전송됩니다.
 
-{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-notification-os-toast.png" alt="OS-level Web Push Notification Toast" %}
+{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-notification-os-toast.png" class="border" alt="OS-level Web Push Notification Toast" %}
 
 *   PWA 창이나 브라우저를 최소화해 두거나 다른 업무 창을 보고 있을 때, 운영체제(Windows 알림 센터 등) 우측 하단에 Aspectow Console 아이콘과 함께 실제 알림 배너가 정상적으로 팝업되는지 확인할 수 있습니다.
 *   알림 배너를 클릭하면 백그라운드에 있던 Aspectow Console 창이 자동으로 전면 포커스되며, 해당 테스트 알림이 자동으로 읽음 처리됩니다.
@@ -256,7 +256,7 @@ Aspectow Console의 알림 시스템은 W3C 및 IETF 표준 기반의 공개 기
 *   **자동 안전 모드**: Aspectow Console은 외부 푸시망이 차단되더라도 애플리케이션의 정상 동작을 방해하지 않으며, 상단 헤더의 벨 아이콘 미확인 뱃지와 Notifications 탭의 **인앱 알림 기능은 내부 네트워크 상에서 100% 정상 작동**합니다.
 
 ### Q3. 상단 헤더에 'Install' 버튼이 나타나지 않습니다.
-*   **안내**: 
+*   **안내**:
     1.  이미 PWA 앱으로 설치되어 독립 창 모드로 실행 중인 경우에는 상단에 Install 버튼이 노출되지 않습니다.
     2.  PWA 설치는 웹 표준 보안 정책상 **HTTPS 프로토콜** 또는 로컬 개발 환경(`localhost`)에서만 지원됩니다. 프로덕션 환경에서는 반드시 SSL/TLS 인증서가 적용된 도메인으로 접속해 주십시오.
 

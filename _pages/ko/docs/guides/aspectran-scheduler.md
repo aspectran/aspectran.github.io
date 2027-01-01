@@ -488,7 +488,7 @@ cluster: {
 
 클러스터 전체 노드의 스케줄러 가동 상태와 통합 로그를 종합적으로 관찰하는 뷰 모드입니다.
 
-{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-scheduler-dashboard.png" alt="Scheduler Manager Dashboard View" %}
+{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-scheduler-dashboard.png" class="border" alt="Scheduler Manager Dashboard View" %}
 
 - **요약 지표 카운터**: 클러스터 전체의 활성 스케줄 수(`Active Schedules`), 활성 잡 수(`Active Jobs`), 격리 항목 수(`Isolated Items`) 및 대상 노드(`Target Node`)를 한눈에 조망합니다.
 - **전체 노드 카드 그리드**: 클러스터 내 각 노드가 카드로 렌더링되며, 노드 타이틀, ID, 연결 상태(`LIVE`/`DEAD`/`CONNECTING` LED 인디케이터) 및 스케줄/활성 잡/격리 항목 수치가 표시됩니다. 특정 노드 카드를 클릭하면 펄싱(Pulsing) 애니메이션과 함께 해당 노드의 상세 보기 뷰로 즉시 전환됩니다.
@@ -498,7 +498,7 @@ cluster: {
 
 노드 셀렉터 또는 노드 카드를 통해 선택한 특정 노드의 스케줄러 서비스를 집중 모니터링하고 스케줄/잡을 동적으로 통제하는 뷰 모드입니다.
 
-{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-scheduler-detail-view.png" alt="Scheduler Manager Detail View Screen" %}
+{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-scheduler-detail-view.png" class="border" alt="Scheduler Manager Detail View Screen" %}
 
 - **스케줄러 서비스 카드**: 선택된 노드에서 실행 중인 `SchedulerService` 이름과 컨텍스트(`Context`)별로 스케줄 목록을 표시합니다.
 - **스케줄 및 잡 상세 테이블**: 각 스케줄 ID, 트리거 표현식(`Trigger / Expression`), 현재 상태 뱃지(`ACTIVE`/`DISABLED`)를 표시하며, 행을 펼치면 해당 스케줄에 속한 개별 잡(`Jobs in this Schedule`) 목록과 상태를 확인할 수 있습니다.
@@ -509,7 +509,7 @@ cluster: {
 
 상단의 `Bulk Control` 버튼을 통해 클러스터 내 여러 노드에 분산 등록된 특정 스케줄이나 잡을 한 번에 일괄 활성화 또는 비활성화할 수 있습니다.
 
-{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-scheduler-bulk-control.png" alt="Scheduler Manager Bulk Control Modal" %}
+{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-scheduler-bulk-control.png" class="border" alt="Scheduler Manager Bulk Control Modal" %}
 
 - **대상 노드 선택**: 클러스터 내 라이브 노드 중 제어를 적용할 노드들을 선택(또는 Console 노드 제외)할 수 있습니다.
 - **대상 범위 및 액션 지정**: 서비스 이름(선택 사항), 대상 유형(`Schedule` 또는 `Job`), 대상 ID를 지정한 뒤 일괄 `ENABLE` 또는 `DISABLE` 명령을 실행합니다.

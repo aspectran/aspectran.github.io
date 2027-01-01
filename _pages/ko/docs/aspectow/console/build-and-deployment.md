@@ -12,7 +12,7 @@ Aspectow Console의 **Build & Deployment** 모듈은 분산/클러스터 환경�
 
 기존 엔터프라이즈 환경에서는 원격 서버에 소스를 배포하거나 설정을 변경하기 위해 Jenkins, GitLab CI 등의 외부 도구를 구성하거나, 운영자가 직접 대상 서버에 SSH로 접속하여 쉘 스크립트를 수동 실행해야 했습니다. Aspectow Console은 별도의 복잡한 외부 배포 도구 없이도 **콘솔 웹 UI를 통해 클러스터 전체 또는 지정된 노드 그룹을 대상으로 Git 소스 패치, Maven 컴파일, 정적 자산 및 설정 배포, 프로세스 독립적 서버 안전 재시작까지 한 번의 클릭으로 오케스트레이션**할 수 있습니다.
 
-{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-build-deploy-main.png" alt="Aspectow Console Build & Deployment Control Plane" %}
+{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-build-deploy-main.png" class="border" alt="Aspectow Console Build & Deployment Control Plane" %}
 
 ### 통합 원격 배포 아키텍처
 
@@ -98,7 +98,7 @@ Aspectow는 소스 코드 동기화부터 컴파일, 설정 배포, 웹 애플�
 > 💡 **Tip (Pipeline Flow Preview)**\
 > Console 화면에서 스크립트를 선택하면 하단에 **Pipeline Flow** 카드가 활성화되어 해당 스크립트가 내부적으로 거치는 단계(예: `1. Git Pull` → `2. Maven Build` → `3. Config Deploy` → `4. Webapps Deploy`)를 시각적 배지로 미리 확인할 수 있습니다.
 
-{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-build-pipeline-preview.png" alt="Script Selection & Pipeline Flow Preview" %}
+{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-build-pipeline-preview.png" class="border" alt="Script Selection & Pipeline Flow Preview" %}
 
 ## 4. Git Branch 및 Release Tag 지정 배포 전략
 
@@ -117,7 +117,7 @@ hotfix/security-fix  # 긴급 패치 브랜치 배포
 a1b2c3d4             # 특정 커밋 해시(Commit SHA) 고정 배포
 ```
 
-{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-build-quick-actions-branch.png" alt="Target Node Selector, Quick Actions & Git Branch Input" %}
+{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-build-quick-actions-branch.png" class="border" alt="Target Node Selector, Quick Actions & Git Branch Input" %}
 
 ### 안전한 Ref 사전 검증 (Safe Ref Validation)
 
@@ -132,7 +132,7 @@ Aspectow의 배포 스크립트는 작업 트리의 손상을 방지하기 위�
 
 Aspectow Console은 원격 노드에서 실행되는 쉘 스크립트의 표준 출력(StdOut)과 표준 에러(StdErr)를 웹소켓을 통해 실시간으로 스트리밍하는 인터랙티브 다크 터미널을 제공합니다.
 
-{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-build-terminal-multinode.png" alt="Real-time Live Terminal Stream with Dynamic Node Tabs" %}
+{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-build-terminal-multinode.png" class="border" alt="Real-time Live Terminal Stream with Dynamic Node Tabs" %}
 
 ### 5.1. 실시간 ANSI 컬러 파싱 및 렌더링
 스크립트 실행 중 출력되는 ANSI 이스케이프 색상 코드(성공 초록색, 실패 빨간색, 경고 노란색, 정보 파란색 등)를 브라우저 상에서 실시간으로 파싱하여 가독성 높은 컬러 터미널 화면을 제공합니다.
@@ -217,7 +217,7 @@ Aspectow는 이를 방지하기 위해 **원자적 파일 락(TTL 30초) 및 빌
 
 배포 중 빌드 에러가 발생하거나 서버 재시작 후 정상 기동되지 않을 때 터미널 우측 상단의 **Daemon Logs** 드롭다운 메뉴를 통해 `/cluster/build/daemon-log` 엔드포인트로 데몬 로그 최근 200줄(파일 크기 및 마지막 수정 시각 포함)을 터미널에 즉시 불러와 점검할 수 있습니다.
 
-{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-build-daemon-logs.png" alt="Real-time Daemon Logs Inspection from Terminal Header" %}
+{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-build-daemon-logs.png" class="border" alt="Real-time Daemon Logs Inspection from Terminal Header" %}
 
 *   **`daemon-stderr.log`**: JVM 초기화 오류, OutOfMemoryError, ClassNotFoundException 등 비정상 종료 시 기록되는 표준 에러 로그의 최근 200줄을 실시간 조회합니다. (현재 백엔드 `/cluster/build/daemon-log`는 콘솔 노드의 로컬 `LocalScriptRunner` 로그 파일을 직접 조회합니다.)
 *   **`daemon-stdout.log`**: 애플리케이션 기동 로그, Aspectran 컨텍스트 로딩 로그 등 표준 출력 로그의 최근 200줄을 실시간 조회합니다.
@@ -237,7 +237,7 @@ Aspectow Console은 엔터프라이즈 보안 및 규정 준수(Compliance) 요�
 
 화면 우측 상단의 **Audit Trail** 버튼을 클릭하면 **Build Audit Trail** 전용 감사 팝업 창(`cluster/build/audit/`)이 호출됩니다.
 
-{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-build-audit-trail.png" alt="Build & Deployment Audit Trail Screen" %}
+{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-build-audit-trail.png" class="border" alt="Build & Deployment Audit Trail Screen" %}
 
 ### 9.1. 감사 데이터 항목 및 보존 명세
 
@@ -270,7 +270,7 @@ Aspectow Console은 엔터프라이즈 보안 및 규정 준수(Compliance) 요�
 
 감사 테이블의 **Detail** 버튼을 클릭하면 해당 배포 작업의 무결성과 세부 정보를 검증하는 모달 창이 호출됩니다.
 
-{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-build-audit-verification-modal.png" alt="Audit Verification Report Modal" %}
+{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-build-audit-verification-modal.png" class="border" alt="Audit Verification Report Modal" %}
 
 *   **암호학적 무결성 검증 (Integrity Proof)**:
     *   `executionId | targetNodeId | scriptName | requester | status | exitCode | durationMs | gitCommitBefore | gitCommitAfter | sha256(rawLogContent)` 조합의 SHA-256 해시를 실시간 재계산하여 DB 기록값과 대조합니다.
@@ -285,7 +285,7 @@ Aspectow Console은 엔터프라이즈 보안 및 규정 준수(Compliance) 요�
 
 감사 테이블의 **Logs** 버튼을 클릭하면 해당 배포 작업 당시의 전체 터미널 출력을 확인할 수 있는 로그 모달 창이 호출됩니다.
 
-{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-build-audit-log-modal.png" alt="Console Output Stream Modal" %}
+{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-build-audit-log-modal.png" class="border" alt="Console Output Stream Modal" %}
 
 *   **실시간 ANSI 컬러 터미널 복원 및 보기 옵션**:
     *   데이터베이스에 영구 보존된 압축 로그 스트림을 실시간 복원하여 가독성 높은 다크 테마 터미널 화면으로 출력하며, 하단의 **`Line Nos`**(행 번호 표시)와 **`Word Wrap`**(자동 줄바꿈) 토글 스위치를 통해 원하는 가독성 모드로 전환할 수 있습니다(`localStorage` 유지).

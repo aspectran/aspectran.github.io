@@ -16,7 +16,7 @@ Aspectow Console은 Aspectran 프레임워크 기반 애플리케이션의 모�
 
 Console에 로그인하면 처음 나타나는 중앙 제어판으로, 전체 시스템의 가동 상태를 한눈에 파악하고 주요 모듈로 빠르게 진입할 수 있도록 돕습니다.
 
-{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-home-dashboard.png" alt="Aspectow Console Home Dashboard" %}
+{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-home-dashboard.png" class="border" alt="Aspectow Console Home Dashboard" %}
 
 ### 웰컴 헤드라인 및 안내
 
@@ -37,7 +37,7 @@ Console에 로그인하면 처음 나타나는 중앙 제어판으로, 전체 �
 
 클러스터 내 모든 활성 노드(Node)의 생존 상태를 실시간 감시하고 일괄 제어 명령을 하사하는 화면입니다.
 
-{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-cluster-nodes.png" alt="Cluster Nodes Management Screen" %}
+{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-cluster-nodes.png" class="border" alt="Cluster Nodes Management Screen" %}
 
 #### 상단 제어 바
 
@@ -69,7 +69,7 @@ Console에 로그인하면 처음 나타나는 중앙 제어판으로, 전체 �
 
 #### 일괄 제어 모달
 
-{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-cluster-nodes-bulk-control.png" alt="Cluster Nodes Bulk Control Modal" %}
+{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-cluster-nodes-bulk-control.png" class="border" alt="Cluster Nodes Bulk Control Modal" %}
 
 여러 노드를 다중 선택한 뒤 한 번의 클릭으로 일괄 제어 명령을 내릴 수 있습니다.
 *   **1. Select Target Nodes**:
@@ -86,7 +86,7 @@ Console에 로그인하면 처음 나타나는 중앙 제어판으로, 전체 �
 
 클러스터 내의 노드들을 대상으로 원격 Git 소스 패치, Maven 빌드, 설정 및 웹 애플리케이션 배포 스크립트를 비동기로 실행하고, 실시간 웹 터미널을 통해 진행 상태를 모니터링하는 화면입니다.
 
-{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-build-deploy-main.png" alt="Build & Deployment Screen" %}
+{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-build-deploy-main.png" class="border" alt="Build & Deployment Screen" %}
 
 #### 상단 제어 바
 
@@ -128,7 +128,7 @@ Console에 로그인하면 처음 나타나는 중앙 제어판으로, 전체 �
 
 화면 상단의 `Audit Trail` 버튼을 클릭하면 배포 작업의 이력과 암호학적 무결성을 검증할 수 있는 전용 감사 팝업 창(`cluster/build/audit/`)이 호출됩니다.
 
-{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-build-audit-trail.png" alt="Build & Deployment Audit Trail Screen" %}
+{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-build-audit-trail.png" class="border" alt="Build & Deployment Audit Trail Screen" %}
 
 *   **상단 도구 모음**:
     *   **Go to Build Console**: 특정 이력의 실행 컨텍스트(Execution ID)를 유지한 채 실시간 빌드 콘솔 화면으로 즉시 전환합니다.
@@ -155,7 +155,7 @@ Console에 로그인하면 처음 나타나는 중앙 제어판으로, 전체 �
 
 클러스터 내의 원하는 대상 노드로 원격 명령(System Info, Execute Translet, APON/JSON 기반 관리자 명령 등)을 발송하고 취합된 결과를 확인하는 Command Center입니다.
 
-{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-remote-commands.png" alt="Remote Commands Center Screen" %}
+{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-remote-commands.png" class="border" alt="Remote Commands Center Screen" %}
 
 #### 화면 레이아웃
 
@@ -191,7 +191,7 @@ Console에 로그인하면 처음 나타나는 중앙 제어판으로, 전체 �
 
 클러스터 전체 노드의 스케줄러 가동 상태와 통합 로그를 종합 관찰하는 뷰 모드입니다.
 
-{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-scheduler-dashboard.png" alt="Scheduler Manager Dashboard View" %}
+{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-scheduler-dashboard.png" class="border" alt="Scheduler Manager Dashboard View" %}
 
 *   **요약 지표 카운터**: 클러스터 전체의 Active Schedules(활성 스케줄 수), Active Jobs(활성 잡 수), Isolated Items(격리 항목 수) 및 Target Node 수치를 한눈에 조망합니다.
 *   **전체 노드 카드 그리드**: 클러스터 내 각 노드가 그리드 카드로 렌더링됩니다. 노드 카드에는 노드 타이틀, 소속 그룹, 헬스 상태(Live/Dead/Connecting LED 인디케이터) 및 실행 중인 스케줄/잡의 수치가 표시됩니다. 특정 노드 카드를 클릭하면 펄싱(Pulsing) 애니메이션과 함께 해당 노드의 상세 보기 뷰로 즉시 전환됩니다.
@@ -201,7 +201,7 @@ Console에 로그인하면 처음 나타나는 중앙 제어판으로, 전체 �
 
 노드 셀렉터를 통해 선택한 특정 노드의 스케줄러 서비스를 집중 모니터링하고 스케줄 및 잡(Job)을 동적으로 통제하는 뷰 모드입니다.
 
-{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-scheduler-detail-view.png" alt="Scheduler Manager Detail View Screen" %}
+{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-scheduler-detail-view.png" class="border" alt="Scheduler Manager Detail View Screen" %}
 
 *   **스케줄러 서비스 카드**: 선택된 노드에 등록된 스케줄러 서비스명(`serviceName`)과 소속 컨텍스트(`Context: {contextName}`), 전체 스케줄 및 활성 잡 수량을 한눈에 보여줍니다.
 *   **스케줄 목록 및 격리(`Isolated`) 상태 표시**: 각 스케줄 항목마다 **Schedule ID**, **Trigger / Expression**(예: Cron 표현식 `0 0/5 * * * ?` 또는 Simple Interval), 현재 상태 뱃지(`ACTIVE` / `DISABLED`), 그리고 활성/비활성 토글 스위치를 제공합니다. 특정 노드에 단독 격리 실행되도록 설정된 스케줄(`isolated`)에는 자물쇠(Lock) 아이콘이 함께 표시되며 원격 오조작을 막기 위해 토글 스위치가 비활성화(`disabled`) 상태로 보호됩니다.
@@ -210,7 +210,7 @@ Console에 로그인하면 처음 나타나는 중앙 제어판으로, 전체 �
 
 #### 스케줄러 일괄 제어 모달
 
-{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-scheduler-bulk-control.png" alt="Scheduler Manager Bulk Control Modal" %}
+{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-scheduler-bulk-control.png" class="border" alt="Scheduler Manager Bulk Control Modal" %}
 
 클러스터 내 여러 노드에 분산 등록된 특정 스케줄(Schedule)이나 잡(Job)을 상대로 한 번에 일괄 제어 명령을 실행합니다.
 *   **1. Select Target Nodes**: `Select All` / `Deselect All` 버튼 및 **`Exclude Console`** 체크박스(콘솔 노드를 일괄 제어 대상에서 제외)를 통해 클러스터 내 대상 노드를 신속하게 선택합니다. 스케줄러 서비스가 등록되지 않은 노드는 **`[NO SCHEDULER]`** 인디케이터와 함께 선택 불가 상태로 명확히 구분됩니다.
@@ -224,7 +224,7 @@ Console에 로그인하면 처음 나타나는 중앙 제어판으로, 전체 �
 
 Console 내에 통합된 AppMon 엔진을 통해 애플리케이션의 실시간 활동, JVM 리소스, 세션 및 로그 스트리밍을 감시합니다.
 
-{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/appmon-v4-dashboard-dark.png" alt="AppMon Live Monitoring Dashboard" %}
+{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/appmon-v4-dashboard-dark.png" class="border" alt="AppMon Live Monitoring Dashboard" %}
 
 ### 4.1. 노드 그룹 및 애플리케이션 탭 내비게이션
 
@@ -262,7 +262,7 @@ Aspectran 프레임워크의 런타임 가동 환경, 코어 엔진 및 인프�
 
 ### 5.1. 프레임워크 컴포넌트 뷰어
 
-{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-framework-components.png" alt="Framework Components Viewer" %}
+{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-framework-components.png" class="border" alt="Framework Components Viewer" %}
 
 현재 실행 중인 애플리케이션의 `ActivityContext` 및 `BeanRegistry`에 등록된 핵심 프레임워크 컴포넌트들의 런타임 설정 상태, 동작 파라미터 및 연결 사양을 실시간으로 탐색하고 시각화하는 진단 도구입니다.
 
@@ -344,7 +344,7 @@ Aspectran의 계층형 또는 다중 컨텍스트 구성을 완벽히 지원합�
 
 ### 5.2. 프레임워크 해부 뷰어
 
-{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-framework-anatomy.png" alt="Framework Anatomy Viewer" %}
+{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-framework-anatomy.png" class="border" alt="Framework Anatomy Viewer" %}
 
 Aspectran의 심장부인 `ActivityContext`에 로딩된 모든 프레임워크 설정, 빈(Bean), 트랜슬릿(Translet), AOP 어스펙트, 스케줄러, 템플릿 및 타입 변환 규칙을 해부학적(Anatomy) 관점에서 심층 분석하고 시각화하는 진단 도구입니다.
 
@@ -415,7 +415,7 @@ Aspectran의 심장부인 `ActivityContext`에 로딩된 모든 프레임워크 
 
 ### 5.3. 프레임워크 로깅
 
-{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-framework-logging.png" alt="Framework Logging" %}
+{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-framework-logging.png" class="border" alt="Framework Logging" %}
 
 애플리케이션 서버를 재기동하거나 설정 파일을 직접 수정하지 않고도, 로컬 및 클러스터 전체 노드의 로깅 엔진 상태와 로거(Logger)별 로그 레벨을 실시간으로 조회하고 동적으로 제어하는 **런타임 로깅 관리 화면**입니다. 좌측 사이드바의 `Framework` > `Logging` 메뉴(`/framework/logging/`)를 통해 접근할 수 있습니다.
 
@@ -488,7 +488,7 @@ Aspectran 프레임워크의 내장 PBE(Password-Based Encryption) 암호화 엔
 
 Aspectran의 PBE 암호화 기반 보안 토큰을 안전하게 보관하는 전용 저장소(Vault)를 총괄 관리하는 화면입니다. 외부 별도 Vault 솔루션 연동이 아닌, 프레임워크 자체의 PBE 암호화 규격에 맞춰 민감 자산(DB 비밀번호, API 키 등)을 암호화 토큰 형태로 격리·저장하여 평문 노출 위험을 원천 차단합니다.
 
-{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-vault-management.png" alt="Vault Management Screen" %}
+{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-vault-management.png" class="border" alt="Vault Management Screen" %}
 
 #### 상단 컨트롤 바
 
@@ -511,7 +511,7 @@ Aspectran의 PBE 암호화 기반 보안 토큰을 안전하게 보관하는 전
 
 #### 신규 보안 토큰 발급 모달
 
-{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-vault-new-token.png" alt="Vault Management New Token Modal" %}
+{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-vault-new-token.png" class="border" alt="Vault Management New Token Modal" %}
 
 새로운 보안 토큰을 생성하고 대용량/단일 암호화 데이터를 PBE 알고리즘으로 안전하게 저장합니다.
 *   **Label**: 보안 토큰의 식별 이름을 입력합니다. (예: `DB_PASSWORD`, `API_SECRET_KEY`)
@@ -526,7 +526,7 @@ Aspectran의 PBE 암호화 기반 보안 토큰을 안전하게 보관하는 전
 
 ### 6.2. Vault Tool
 
-{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-vault-tool.png" alt="Vault Interactive Tool Screen" %}
+{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-vault-tool.png" class="border" alt="Vault Interactive Tool Screen" %}
 
 개발자와 관리자가 민감한 데이터(DB 비밀번호, API 키 등)를 암호화하거나 복호화할 수 있는 대화형 실험실 도구입니다.
 
@@ -539,7 +539,7 @@ Aspectran 프레임워크 기반 애플리케이션 개발 시 표현식, 패턴
 
 ### 7.1. Wildcard Tester
 
-{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-wildcard-tester.png" alt="Wildcard Pattern Tester Tool" %}
+{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-wildcard-tester.png" class="border" alt="Wildcard Pattern Tester Tool" %}
 
 Aspectran의 와일드카드 패턴 매처 동작을 실시간 검증하는 도구입니다. 화면 상단의 **Match Guide** 버튼을 통해 [Aspectran 와일드카드 패턴 매칭 가이드](https://aspectran.com/ko/docs/guides/aspectran-wildcard-matching/) 공식 문서로 바로 이동하여 패턴 문법을 상세히 참조할 수 있습니다.
 *   **Test Configuration (패턴 테스트 설정)**:
@@ -551,7 +551,7 @@ Aspectran의 와일드카드 패턴 매처 동작을 실시간 검증하는 도�
 
 ### 7.2. AsEL Tester
 
-{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-asel-tester.png" alt="AsEL Expression Tester Tool" %}
+{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-asel-tester.png" class="border" alt="AsEL Expression Tester Tool" %}
 
 Aspectran Expression Language (AsEL) 문법을 대화형으로 실행하고 평가하는 도구입니다. 상단의 **AsEL Guide** 버튼을 통해 [AsEL(Aspectran Expression Language) 소개](https://aspectran.com/ko/docs/guides/introduce-asel/) 공식 가이드 문서로 이동하여 표현식 객체 평가 규칙 및 문법 구조를 확인할 수 있습니다.
 *   **Expression Evaluation (표현식 입력)**: AsEL 표현식(예: `#{aselTestBean^metadata}['version']`)을 작성하고 `Evaluate Expression` 버튼으로 실행합니다. `#{...}`, `@{...}` 토큰으로 객체를 탐색하고 중괄호 외부에서 OGNL(`. `, `[]`, `?:`, `+`) 문법을 조합하여 테스트할 수 있습니다.
@@ -561,7 +561,7 @@ Aspectran Expression Language (AsEL) 문법을 대화형으로 실행하고 평�
 
 ### 7.3. APON Converter
 
-{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-apon-converter.png" alt="APON Data Converter Tool" %}
+{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-apon-converter.png" class="border" alt="APON Data Converter Tool" %}
 
 APON(Aspectran Parameter Object Notation) 데이터와 JSON 형식 간의 양방향 구조 변환기입니다. 상단의 **APON Guide** 버튼을 통해 [APON(Aspectran Parameters Object Notation) 소개](https://aspectran.com/ko/docs/guides/introduce-apon/) 공식 문서로 바로 이동하여 APON 데이터 명세와 구문 규칙을 탐색할 수 있습니다.
 *   **APON 패널 (좌측)**: APON 데이터를 입력하고 `Parse to JSON` 버튼을 통해 JSON으로 변환합니다.
@@ -578,7 +578,7 @@ Console 사용자 계정과 보안 감사 로그를 관장하는 섹션입니다
 
 #### 사용자 계정 목록
 
-{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-user-management.png" alt="User Management Screen" %}
+{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-user-management.png" class="border" alt="User Management Screen" %}
 
 *   **사용자 목록 & 검색**: 콘솔에 등록된 사용자 계정(Username, Nickname, Email, Status, Roles)을 실시간으로 관리하고 필터링합니다.
 *   **Role Permissions 버튼**: `USER_MANAGE` 권한 또는 `SUPER_ADMIN` 역할을 가진 관리자에게 노출되며, 역할별 세부 권한 매핑을 설정하는 모달을 호출합니다.
@@ -586,7 +586,7 @@ Console 사용자 계정과 보안 감사 로그를 관장하는 섹션입니다
 
 #### 사용자 생성 및 수정 모달
 
-{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-user-management-modal.png" alt="User Management Modal Screen" %}
+{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-user-management-modal.png" class="border" alt="User Management Modal Screen" %}
 
 *   **기본 계정 프로필**:
     *   `Username`: 사용자 식별 계정명 (수정 모드에서는 Read-only로 안전하게 보호).
@@ -611,7 +611,7 @@ Console 사용자 계정과 보안 감사 로그를 관장하는 섹션입니다
 
 #### 역할별 권한 관리 모달
 
-{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-role-permissions-modal.png" alt="Role Permissions Modal Screen" %}
+{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-role-permissions-modal.png" class="border" alt="Role Permissions Modal Screen" %}
 
 상단 툴바의 **Role Permissions** 버튼을 클릭하여 호출하며, `USER_MANAGE` 권한 또는 `SUPER_ADMIN` 역할을 보유한 관리자가 시스템 역할별 세부 기능 권한(RBAC)을 동적으로 구성하고 관리하는 화면입니다.
 
@@ -631,7 +631,7 @@ Console 사용자 계정과 보안 감사 로그를 관장하는 섹션입니다
 
 ### 8.2. 로그인 이력 탐색
 
-{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-login-history.png" alt="Login History Audit Screen" %}
+{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-login-history.png" class="border" alt="Login History Audit Screen" %}
 
 콘솔에 로그인했던 사용자들의 접속 일시, 계정명(Username 클릭 시 해당 계정으로 즉시 필터링), 클라이언트 IP 주소(`DEMO` 계정은 개인정보 보호를 위해 IP 일부 마스킹), IP 기반 Geo Location(국가 국기 아이콘), **`Auto Login` 여부(`AUTO` 자동 로그인/Remember-Me 뱃지)**, 로그인 성공/실패 상태(`SUCCESS` / `FAILED`) 및 User-Agent 정보를 감사(Audit) 로그로 제공하여 시스템 접근 보안을 철저히 검증합니다. (로그인 실패 원인 등 세부 보안 이벤트는 [8.3. 보안 감사 로그](#83-보안-감사-로그)에서 확인할 수 있습니다.)
 
@@ -639,7 +639,7 @@ Console 사용자 계정과 보안 감사 로그를 관장하는 섹션입니다
 
 ### 8.3. 보안 감사 로그
 
-{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-audit-log.png" alt="Security Audit Log Screen" %}
+{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-audit-log.png" class="border" alt="Security Audit Log Screen" %}
 
 콘솔 제어 권한 행사, 계정 설정 변경, Vault 보안 토큰 관리 등 시스템 전반의 고위험 작업 내역을 실시간으로 추적하고 감사하는 보안 모니터링 화면입니다.
 

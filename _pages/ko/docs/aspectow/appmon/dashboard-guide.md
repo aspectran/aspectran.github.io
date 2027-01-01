@@ -6,7 +6,7 @@ subheadline: Aspectow AppMon
 Aspectow AppMon은 노드 그룹, 서버 노드, 애플리케이션 인스턴스의 가동 상태를 한눈에 파악하고 직관적으로 관찰할 수 있는 강력한 실시간 대시보드를 제공합니다.
 단순한 지표 나열을 넘어, 시스템 내부에서 발생하는 활동을 시각적이고 역동적으로 표현하는 AppMon 대시보드의 주요 구성 요소와 활용 방법을 소개합니다.
 
-{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/appmon-v4-dashboard-dark.png" alt="AppMon Dashboard Screenshot" %}
+{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/appmon-v4-dashboard-dark.png" class="border" alt="AppMon Dashboard Screenshot" %}
 
 ## 1. 3계층 지능형 탭 내비게이션 (Group - Node - App)
 AppMon은 대규모 분산 환경과 마이크로서비스 아키텍처를 원활하게 관제할 수 있도록 그룹, 노드, 애플리케이션의 3단계 계층형 탭 내비게이션 구조를 제공합니다.
@@ -67,7 +67,7 @@ AppMon은 대규모 분산 환경과 마이크로서비스 아키텍처를 원�
 
 ## 4. 메트릭 변화 추이 시각화 (인라인 스파크라인 및 상세 팝오버 차트)
 
-{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/appmon-metric-visualization.png" alt="AppMon Metric Trend Sparklines and Detail Popover" %}
+{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/appmon-metric-visualization.png" class="border" alt="AppMon Metric Trend Sparklines and Detail Popover" %}
 
 대시보드 상단 및 각 애플리케이션 카드에 배치된 메트릭 바(Metrics Bar)는 단순한 현재 수치 표시에 그치지 않고, 대시보드가 열려 있는 동안 수신된 **최근 30개 시점**의 실시간 변화 추이를 직관적으로 파악할 수 있는 동적 시각화 기능을 제공합니다.
 
@@ -166,9 +166,9 @@ AppMon은 대규모 분산 환경과 마이크로서비스 아키텍처를 원�
 ### 차트 옵션 메뉴 및 데이터 내보내기 (Chart Options Menu)
 차트 우측 상단의 더보기(`...`) 버튼을 클릭하면 차트 데이터를 다각도로 활용할 수 있는 드롭다운 메뉴가 열리며, 시계열 데이터를 표 형태로 즉시 조회하거나 파일로 내보낼 수 있습니다.
 
-{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/appmon-chart-options-menu.png" alt="AppMon Chart Options Menu" %}
+{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/appmon-chart-options-menu.png" class="border" alt="AppMon Chart Options Menu" %}
 
-{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/appmon-chart-table-view.png" alt="AppMon Chart Table View" %}
+{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/appmon-chart-table-view.png" class="border" alt="AppMon Chart Table View" %}
 
 *   **View as table (인터랙티브 테이블 뷰)**:
     *   시계열 차트 데이터를 직관적인 스프레드시트 형태의 표(Table)로 즉시 전환하여 조회합니다.

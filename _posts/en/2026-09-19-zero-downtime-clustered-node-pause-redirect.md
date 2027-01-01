@@ -24,7 +24,7 @@ In particular, it analyzes and compares pause/quiesce mechanisms across commerci
 
 Aspectran provides fine-grained lifecycle management across all web service engines (`DefaultServletWebService`, `DefaultTowService`, `DefaultNettyService`) and core services via `pause()`, `resume()`, and `pauseTimeout` mechanisms.
 
-{% include image.liquid src="/images/blog/aspectow-node-paused.png" alt="Aspectow Node Paused State" %}
+{% include image.liquid src="/images/blog/aspectow-node-paused.png" class="border" alt="Aspectow Node Paused State" %}
 
 Currently, when a node is in a paused state (`pauseTimeout != 0L`), incoming requests are rejected with an HTTP `503 Service Unavailable` response along with a `Retry-After` header and informative message.
 

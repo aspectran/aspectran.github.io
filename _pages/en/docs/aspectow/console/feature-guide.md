@@ -16,7 +16,7 @@ Aspectow Console is a unified visual operations and governance platform that con
 
 The central command dashboard displayed immediately after logging in to Console, helping you assess overall system operational health at a glance and navigate quickly into key modules.
 
-{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-home-dashboard.png" alt="Aspectow Console Home Dashboard" %}
+{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-home-dashboard.png" class="border" alt="Aspectow Console Home Dashboard" %}
 
 ### Welcome Headline & Guidance
 
@@ -37,7 +37,7 @@ A suite of screens for centrally overseeing and controlling server instances par
 
 Monitors the live operational status of every active node in the cluster in real time and dispatches bulk control commands.
 
-{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-cluster-nodes.png" alt="Cluster Nodes Management Screen" %}
+{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-cluster-nodes.png" class="border" alt="Cluster Nodes Management Screen" %}
 
 #### Top Control Bar
 
@@ -69,7 +69,7 @@ Each node is rendered as an independent card providing the following detailed in
 
 #### Bulk Control Modal
 
-{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-cluster-nodes-bulk-control.png" alt="Cluster Nodes Bulk Control Modal" %}
+{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-cluster-nodes-bulk-control.png" class="border" alt="Cluster Nodes Bulk Control Modal" %}
 
 Allows multi-selecting nodes and issuing batch control commands in a single click:
 *   **1. Select Target Nodes**:
@@ -86,7 +86,7 @@ Allows multi-selecting nodes and issuing batch control commands in a single clic
 
 Asynchronously executes remote Git source pulls, Maven builds, configuration deployments, and web application deployment scripts across cluster nodes, monitoring live progress through a web terminal.
 
-{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-build-deploy-main.png" alt="Build & Deployment Screen" %}
+{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-build-deploy-main.png" class="border" alt="Build & Deployment Screen" %}
 
 #### Top Control Bar
 
@@ -128,7 +128,7 @@ Asynchronously executes remote Git source pulls, Maven builds, configuration dep
 
 Clicking `Audit Trail` in the header toolbar opens the dedicated audit popup window (`cluster/build/audit/`) to review deployment history and verify cryptographic integrity.
 
-{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-build-audit-trail.png" alt="Build & Deployment Audit Trail Screen" %}
+{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-build-audit-trail.png" class="border" alt="Build & Deployment Audit Trail Screen" %}
 
 *   **Top Toolbar**:
     *   **Go to Build Console**: Switches directly to the live build console screen while preserving the execution context (Execution ID) of a selected audit entry.
@@ -155,7 +155,7 @@ Clicking `Audit Trail` in the header toolbar opens the dedicated audit popup win
 
 A Command Center for dispatching remote commands (System Info, Execute Translet, APON/JSON-based administrative commands, etc.) to chosen nodes in the cluster and inspecting aggregated results.
 
-{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-remote-commands.png" alt="Remote Commands Center Screen" %}
+{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-remote-commands.png" class="border" alt="Remote Commands Center Screen" %}
 
 #### Screen Layout
 
@@ -191,7 +191,7 @@ Monitors and controls Aspectran Scheduler services and distributed jobs register
 
 A view mode for comprehensively observing scheduler operational status and consolidated logs across every node in the cluster.
 
-{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-scheduler-dashboard.png" alt="Scheduler Manager Dashboard View" %}
+{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-scheduler-dashboard.png" class="border" alt="Scheduler Manager Dashboard View" %}
 
 *   **Summary Metric Counters**: Displays cluster-wide totals for Active Schedules, Active Jobs, Isolated Items, and Target Nodes at a glance.
 *   **Full Node Card Grid**: Renders each node in the cluster as a grid card displaying node title, group, health indicator (Live/Dead/Connecting LED), and running schedule/job counts. Clicking a node card triggers a pulsing animation and switches directly to that node's Detail View.
@@ -201,7 +201,7 @@ A view mode for comprehensively observing scheduler operational status and conso
 
 A view mode for intensively monitoring scheduler services on a specific node chosen via the node selector and dynamically controlling schedules and jobs.
 
-{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-scheduler-detail-view.png" alt="Scheduler Manager Detail View Screen" %}
+{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-scheduler-detail-view.png" class="border" alt="Scheduler Manager Detail View Screen" %}
 
 *   **Scheduler Service Card**: Displays the scheduler `serviceName` registered on the selected node, parent context (`Context: {contextName}`), and counts of total schedules and active jobs.
 *   **Schedules List & Isolation (`Isolated`) Status Indicator**: Each schedule entry shows its **Schedule ID**, **Trigger / Expression** (e.g., Cron expression `0 0/5 * * * ?` or Simple Interval), current status badge (`ACTIVE` / `DISABLED`), and an enable/disable toggle switch. Schedules configured to run exclusively in isolation on a single node (`isolated`) display a **Lock icon** with their toggle switch set to `disabled` to protect against accidental remote tampering.
@@ -210,7 +210,7 @@ A view mode for intensively monitoring scheduler services on a specific node cho
 
 #### Scheduler Bulk Control Modal
 
-{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-scheduler-bulk-control.png" alt="Scheduler Manager Bulk Control Modal" %}
+{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-scheduler-bulk-control.png" class="border" alt="Scheduler Manager Bulk Control Modal" %}
 
 Executes batch control commands against specific schedules or jobs registered across multiple cluster nodes at once:
 *   **1. Select Target Nodes**: Quickly selects target nodes via `Select All` / `Deselect All` buttons and the **`Exclude Console`** checkbox (excluding the Console node from bulk control). Nodes without a registered scheduler service are marked **`[NO SCHEDULER]`** and disabled for selection.
@@ -224,7 +224,7 @@ Executes batch control commands against specific schedules or jobs registered ac
 
 Monitors real-time application activity, JVM resources, active sessions, and log streams through the AppMon engine embedded inside Console.
 
-{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/appmon-v4-dashboard-dark.png" alt="AppMon Live Monitoring Dashboard" %}
+{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/appmon-v4-dashboard-dark.png" class="border" alt="AppMon Live Monitoring Dashboard" %}
 
 ### 4.1. Node Group & Application Tab Navigation
 
@@ -262,7 +262,7 @@ A section for precisely diagnosing runtime configurations and operational specs 
 
 ### 5.1. Framework Components Viewer
 
-{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-framework-components.png" alt="Framework Components Viewer" %}
+{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-framework-components.png" class="border" alt="Framework Components Viewer" %}
 
 A diagnostic tool that inspects and visualizes runtime configuration states, operational parameters, and connection specs of core framework components registered in the running application's `ActivityContext` and `BeanRegistry` in real time.
 
@@ -344,7 +344,7 @@ The top header contains the component title, category badge, and a **Raw Data to
 
 ### 5.2. Framework Anatomy Viewer
 
-{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-framework-anatomy.png" alt="Framework Anatomy Viewer" %}
+{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-framework-anatomy.png" class="border" alt="Framework Anatomy Viewer" %}
 
 A diagnostic tool that deeply analyzes and visualizes all framework settings, beans, translets, AOP aspects, schedulers, templates, and type conversion rules loaded into Aspectran's core `ActivityContext` from an anatomical perspective.
 
@@ -415,7 +415,7 @@ Supports environments where multiple `ActivityContext` instances run hierarchica
 
 ### 5.3. Framework Logging
 
-{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-framework-logging.png" alt="Framework Logging" %}
+{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-framework-logging.png" class="border" alt="Framework Logging" %}
 
 The **Framework Logging** view (`/framework/logging/`, accessible via `Framework` > `Logging` in the sidebar) provides centralized, real-time inspection and dynamic runtime control over logging engine status, logger levels, and group-scoped tracing filters across local and clustered Aspectran nodes—without restarting servers or manually editing configuration files.
 
@@ -488,7 +488,7 @@ A section built on Aspectran's built-in PBE (Password-Based Encryption) engine f
 
 A dedicated management screen overseeing Aspectran's PBE-based encrypted Vault. Rather than depending on external vault products, sensitive assets (DB passwords, API keys, etc.) are isolated and stored as framework-compliant encrypted tokens, preventing plaintext exposure at the source.
 
-{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-vault-management.png" alt="Vault Management Screen" %}
+{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-vault-management.png" class="border" alt="Vault Management Screen" %}
 
 #### Top Control Bar
 
@@ -511,7 +511,7 @@ Displays each token's label, type badge (`SIMPLE`, `PERSISTENT`, `TIME_LIMITED`)
 
 #### New Security Token Issuance Modal
 
-{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-vault-new-token.png" alt="Vault Management New Token Modal" %}
+{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-vault-new-token.png" class="border" alt="Vault Management New Token Modal" %}
 
 Creates new security tokens and stores single or multi-line encrypted data via PBE:
 *   **Label**: Identifier name for the security token (e.g., `DB_PASSWORD`, `API_SECRET_KEY`).
@@ -526,7 +526,7 @@ Creates new security tokens and stores single or multi-line encrypted data via P
 
 ### 6.2. Vault Tool
 
-{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-vault-tool.png" alt="Vault Interactive Tool Screen" %}
+{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-vault-tool.png" class="border" alt="Vault Interactive Tool Screen" %}
 
 An interactive testing workbench enabling developers and administrators to encrypt or decrypt sensitive strings such as database passwords or API keys:
 
@@ -539,7 +539,7 @@ A suite of interactive runtime developer utilities for testing expressions, wild
 
 ### 7.1. Wildcard Tester
 
-{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-wildcard-tester.png" alt="Wildcard Pattern Tester Tool" %}
+{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-wildcard-tester.png" class="border" alt="Wildcard Pattern Tester Tool" %}
 
 Tests Aspectran's wildcard pattern matcher in real time. The **Match Guide** button at the top opens the official [Aspectran Wildcard Pattern Matching Guide](https://aspectran.com/en/docs/guides/aspectran-wildcard-matching/) documentation directly.
 *   **Test Configuration**:
@@ -551,7 +551,7 @@ Tests Aspectran's wildcard pattern matcher in real time. The **Match Guide** but
 
 ### 7.2. AsEL Tester
 
-{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-asel-tester.png" alt="AsEL Expression Tester Tool" %}
+{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-asel-tester.png" class="border" alt="AsEL Expression Tester Tool" %}
 
 Interactively executes and evaluates Aspectran Expression Language (AsEL) syntax. The **AsEL Guide** button opens the official [Introducing AsEL (Aspectran Expression Language)](https://aspectran.com/en/docs/guides/introduce-asel/) guide detailing token lookup and expression evaluation rules.
 *   **Expression Evaluation**: Enter AsEL expressions (e.g., `#{aselTestBean^metadata}['version']`) and run `Evaluate Expression`. Supports finding objects via `#{...}` / `@{...}` tokens and applying OGNL operators (`.`, `[]`, `?:`, `+`) outside the braces.
@@ -561,7 +561,7 @@ Interactively executes and evaluates Aspectran Expression Language (AsEL) syntax
 
 ### 7.3. APON Converter
 
-{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-apon-converter.png" alt="APON Data Converter Tool" %}
+{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-apon-converter.png" class="border" alt="APON Data Converter Tool" %}
 
 A bidirectional converter between APON (Aspectran Parameters Object Notation) and JSON formats. The **APON Guide** button opens the official [Introducing APON](https://aspectran.com/en/docs/guides/introduce-apon/) specification.
 *   **APON Panel (Left)**: Inputs APON text and converts it to JSON via `Parse to JSON`.
@@ -578,7 +578,7 @@ Governs Console user accounts, RBAC role permissions, login histories, and secur
 
 #### User Accounts Table
 
-{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-user-management.png" alt="User Management Screen" %}
+{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-user-management.png" class="border" alt="User Management Screen" %}
 
 *   **User List & Search**: Manages and filters Console user accounts (`Username`, `Nickname`, `Email`, `Status`, `Roles`) in real time.
 *   **Role Permissions Button**: Visible to administrators with `USER_MANAGE` permission or the `SUPER_ADMIN` role to configure fine-grained role-permission mappings.
@@ -586,7 +586,7 @@ Governs Console user accounts, RBAC role permissions, login histories, and secur
 
 #### User Creation & Modification Modal
 
-{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-user-management-modal.png" alt="User Management Modal Screen" %}
+{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-user-management-modal.png" class="border" alt="User Management Modal Screen" %}
 
 *   **Basic Account Profile**:
     *   `Username`: Unique user identifier (safely locked as read-only in edit mode).
@@ -611,7 +611,7 @@ Governs Console user accounts, RBAC role permissions, login histories, and secur
 
 #### Role Permissions Management Modal
 
-{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-role-permissions-modal.png" alt="Role Permissions Modal Screen" %}
+{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-role-permissions-modal.png" class="border" alt="Role Permissions Modal Screen" %}
 
 Opened via the **Role Permissions** button in the top toolbar so administrators with `USER_MANAGE` or `SUPER_ADMIN` privileges can dynamically manage role-based feature permissions (RBAC):
 
@@ -630,7 +630,7 @@ Opened via the **Role Permissions** button in the top toolbar so administrators 
 
 ### 8.2. Login History Auditing
 
-{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-login-history.png" alt="Login History Audit Screen" %}
+{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-login-history.png" class="border" alt="Login History Audit Screen" %}
 
 Inspects login timestamps, operator usernames (clicking a username filters immediately), client IP addresses (partially masked for `DEMO` accounts to protect privacy), IP-based Geo Location country flag icons, **`Auto Login` (`AUTO` remember-me badge)**, `SUCCESS` / `FAILED` login status, and User-Agent details. (Detailed failure reasons and related security events can be inspected in [8.3. Security Audit Logging](#83-security-audit-logging).)
 
@@ -638,7 +638,7 @@ Inspects login timestamps, operator usernames (clicking a username filters immed
 
 ### 8.3. Security Audit Logging
 
-{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-audit-log.png" alt="Security Audit Log Screen" %}
+{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-audit-log.png" class="border" alt="Security Audit Log Screen" %}
 
 Real-time security monitoring screen tracking high-risk actions across Console such as privilege usage, account updates, and Vault asset changes:
 

@@ -12,7 +12,7 @@ The **Build & Deployment** module of Aspectow Console is a powerful centralized 
 
 In traditional enterprise environments, deploying source updates or modifying configurations across remote servers required configuring external tools (such as Jenkins, GitLab CI) or having operators connect via SSH to manually execute shell scripts. Aspectow Console eliminates the need for complex external deployment tools: **operators can orchestrate Git source pulls, Maven compilation, asset/configuration deployments, and process-independent safe server restarts across the entire cluster or targeted node groups directly from the web console with a single click**.
 
-{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-build-deploy-main.png" alt="Aspectow Console Build & Deployment Control Plane" %}
+{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-build-deploy-main.png" class="border" alt="Aspectow Console Build & Deployment Control Plane" %}
 
 ### Unified Remote Deployment Architecture
 
@@ -98,7 +98,7 @@ Aspectow provides a modularized suite of 9 standardized deployment scripts cover
 > 💡 **Tip (Pipeline Flow Preview)**\
 > Selecting any script dynamically displays a **Pipeline Flow** card below the selector, visually previewing the step-by-step pipeline stages (e.g., `1. Git Pull` → `2. Maven Build` → `3. Config Deploy` → `4. Webapps Deploy`) with color-coded badges.
 
-{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-build-pipeline-preview.png" alt="Script Selection & Pipeline Flow Preview" %}
+{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-build-pipeline-preview.png" class="border" alt="Script Selection & Pipeline Flow Preview" %}
 
 ## 4. Git Branch & Release Tag Deployment Strategy
 
@@ -117,7 +117,7 @@ hotfix/security-fix  # Deploy emergency patch branch
 a1b2c3d4             # Pin and deploy specific commit SHA
 ```
 
-{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-build-quick-actions-branch.png" alt="Target Node Selector, Quick Actions & Git Branch Input" %}
+{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-build-quick-actions-branch.png" class="border" alt="Target Node Selector, Quick Actions & Git Branch Input" %}
 
 ### Safe Ref Validation & Working Tree Protection
 
@@ -132,7 +132,7 @@ Aspectow deployment scripts incorporate robust reference verification logic to p
 
 Aspectow Console provides an interactive dark-themed terminal that streams standard output (StdOut) and standard error (StdErr) in real time over WebSockets.
 
-{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-build-terminal-multinode.png" alt="Real-time Live Terminal Stream with Dynamic Node Tabs" %}
+{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-build-terminal-multinode.png" class="border" alt="Real-time Live Terminal Stream with Dynamic Node Tabs" %}
 
 ### 5.1. Real-Time ANSI Color Parsing & Rendering
 The web terminal parses ANSI escape color codes in real time, rendering successful steps in green, errors in bold red, warnings in yellow, and operational information in bright blue for optimal readability.
@@ -217,7 +217,7 @@ Aspectow prevents this by combining **atomic filesystem locking (30-second TTL) 
 
 If a build fails or a server does not recover after a restart, administrators can immediately inspect the latest 200 lines of daemon logs (including file size and last-modified timestamp) in the terminal via the **Daemon Logs** dropdown menu (`/cluster/build/daemon-log`).
 
-{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-build-daemon-logs.png" alt="Real-time Daemon Logs Inspection from Terminal Header" %}
+{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-build-daemon-logs.png" class="border" alt="Real-time Daemon Logs Inspection from Terminal Header" %}
 
 *   **`daemon-stderr.log`**: Retrieves the latest 200 lines of standard error logs, displaying JVM boot errors, OutOfMemoryErrors, ClassNotFoundExceptions, or startup crash traces. (The current backend `/cluster/build/daemon-log` reads local log files from the Console node's `LocalScriptRunner`.)
 *   **`daemon-stdout.log`**: Retrieves the latest 200 lines of standard output logs, including Aspectran context initialization logs.
@@ -237,7 +237,7 @@ To satisfy enterprise security and compliance requirements, Aspectow Console per
 
 Clicking the **Audit Trail** button in the top right header opens the dedicated **Build Audit Trail** modal window (`cluster/build/audit/`).
 
-{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-build-audit-trail.png" alt="Build & Deployment Audit Trail Screen" %}
+{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-build-audit-trail.png" class="border" alt="Build & Deployment Audit Trail Screen" %}
 
 ### 9.1. Audit Record Metadata Specification
 
@@ -270,7 +270,7 @@ Every deployment execution generates an immutable audit record in the database (
 
 Clicking the **Detail** button opens a detailed verification report modal.
 
-{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-build-audit-verification-modal.png" alt="Audit Verification Report Modal" %}
+{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-build-audit-verification-modal.png" class="border" alt="Audit Verification Report Modal" %}
 
 *   **Cryptographic Integrity Proof**:
     *   Recomputes the SHA-256 hash over `executionId | targetNodeId | scriptName | requester | status | exitCode | durationMs | gitCommitBefore | gitCommitAfter | sha256(rawLogContent)` in real time and validates it against the stored database digest.
@@ -285,7 +285,7 @@ Clicking the **Detail** button opens a detailed verification report modal.
 
 Clicking the **Logs** button opens the full terminal log modal.
 
-{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-build-audit-log-modal.png" alt="Console Output Stream Modal" %}
+{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-build-audit-log-modal.png" class="border" alt="Console Output Stream Modal" %}
 
 *   **Decompressed Real-Time ANSI Color Terminal & View Controls**:
     *   Decompresses and reconstructs the full console output stream from database storage in a dark-themed terminal viewer, with **`Line Nos`** and **`Word Wrap`** switches (`localStorage`-persisted) in the modal footer.

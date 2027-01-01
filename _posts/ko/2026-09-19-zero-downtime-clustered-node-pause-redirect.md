@@ -24,7 +24,7 @@ mermaid: true
 
 Aspectran은 웹 서비스(`DefaultServletWebService`, `DefaultTowService`, `DefaultNettyService`) 및 코어 서비스 전반에 걸쳐 서비스 수명 주기 관리의 일환으로 `pause()` / `resume()` 및 `pauseTimeout` 기반의 일시정지 메커니즘을 제공하고 있습니다.
 
-{% include image.liquid src="/images/blog/aspectow-node-paused.png" alt="Aspectow Node Paused State" %}
+{% include image.liquid src="/images/blog/aspectow-node-paused.png" class="border" alt="Aspectow Node Paused State" %}
 
 현재의 일시정지 처리 방식은 노드가 일시정지 상태(`pauseTimeout != 0L`)일 때 인입되는 모든 요청에 대해 `503 Service Unavailable` 상태 코드와 함께 `Retry-After` 헤더 및 안내 메시지를 응답하는 구조입니다.
 

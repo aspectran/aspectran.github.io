@@ -489,7 +489,7 @@ Both schedule rules (`<schedule>`, `@Schedule`) and individual job rules (`<job>
 
 Provides macro-level visibility into scheduler status and aggregated logs across all nodes in the cluster.
 
-{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-scheduler-dashboard.png" alt="Scheduler Manager Dashboard View" %}
+{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-scheduler-dashboard.png" class="border" alt="Scheduler Manager Dashboard View" %}
 
 - **Summary Metric Counters**: Displays cluster-wide totals for `Active Schedules`, `Active Jobs`, `Isolated Items`, and the current `Target Node`.
 - **Cluster Nodes Card Grid**: Renders each node as a card showing its title, ID, health indicator (`LIVE`/`DEAD`/`CONNECTING` LED), and counts for schedules, active jobs, and isolated items. Clicking a node card switches immediately to its Detail View with a pulsing animation.
@@ -499,7 +499,7 @@ Provides macro-level visibility into scheduler status and aggregated logs across
 
 Focuses on monitoring and dynamically controlling scheduler services on a specific node selected via the node selector or dashboard cards.
 
-{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-scheduler-detail-view.png" alt="Scheduler Manager Detail View Screen" %}
+{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-scheduler-detail-view.png" class="border" alt="Scheduler Manager Detail View Screen" %}
 
 - **Scheduler Service Cards**: Displays each active `SchedulerService` and its `Context` name on the selected node.
 - **Schedule & Job Details Table**: Lists each Schedule ID, `Trigger / Expression`, and status badge (`ACTIVE`/`DISABLED`). Expanding a schedule row reveals the `Jobs in this Schedule` list and each job's state.
@@ -510,7 +510,7 @@ Focuses on monitoring and dynamically controlling scheduler services on a specif
 
 Clicking `Bulk Control` in the header lets you enable or disable a specific schedule or job across multiple cluster nodes at once.
 
-{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-scheduler-bulk-control.png" alt="Scheduler Manager Bulk Control Modal" %}
+{% include image.liquid src="https://cdn.jsdelivr.net/gh/aspectran/aspectow@main/assets/screenshots/console-scheduler-bulk-control.png" class="border" alt="Scheduler Manager Bulk Control Modal" %}
 
 - **Target Node Selection**: Select live cluster nodes to target (with an option to exclude Console nodes).
 - **Scope & Action**: Specify an optional service name, target type (`Schedule` or `Job`), and target ID, then execute a bulk `ENABLE` or `DISABLE` action.
