@@ -11,8 +11,9 @@ layout: page
     margin-bottom: 1.5rem;
   }
   .doc-category-row {
-    border: 1px solid var(--bs-border-color);
-    border-left: none;
+    border-top: 1px solid var(--bs-border-color);
+    border-right: 1px solid var(--bs-border-color);
+    border-bottom: 1px solid var(--bs-border-color);
     border-radius: 0.5rem;
     overflow: hidden;
   }
@@ -27,14 +28,30 @@ layout: page
   }
   .doc-category-body {
     padding: 0.65rem 1rem;
+    border-left: 1px solid var(--bs-border-color);
   }
   .doc-category-list {
     margin: 0;
+    padding: 0;
+    list-style-type: none;
+  }
+  .doc-category-list li {
+    margin-left: 0.125rem;
+    padding-left: 0;
+  }
+  .doc-category-list li i {
+    margin-right: 2px;
+  }
+  .doc-category-list li i::before {
+    opacity: 0.5;
+    color: #727f8b;
+  }
+  .doc-category-list li.has-icon i::before {
+    opacity: 1;
   }
   @media (min-width: 768px) {
     .doc-category-header {
       border-bottom: none;
-      border-right: 1px solid var(--bs-border-color);
     }
   }
 </style>

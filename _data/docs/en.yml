@@ -123,8 +123,14 @@ docs:
               items:
                 - title: Internal Mechanisms
                   url: /en/docs/mechanisms/#internal-mechanisms
+                  icon: bi-cpu
+                  strong: true
+                  has_subpage: true
                 - title: Package Specifications
                   url: /en/docs/mechanisms/#package-specifications
+                  icon: bi-box
+                  strong: true
+                  has_subpage: true
 
     - title: Aspectow
       id: aspectow

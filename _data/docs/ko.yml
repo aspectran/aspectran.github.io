@@ -123,8 +123,14 @@ docs:
               items:
                 - title: 내부 동작 메커니즘
                   url: /ko/docs/mechanisms/#내부-동작-메커니즘
+                  icon: bi-cpu
+                  strong: true
+                  has_subpage: true
                 - title: 패키지별 상세 명세
                   url: /ko/docs/mechanisms/#패키지별-상세-명세
+                  icon: bi-box
+                  strong: true
+                  has_subpage: true
 
     - title: Aspectow
       id: aspectow
